@@ -22,8 +22,8 @@ import java.util.List;
  *
  * <p>Beyond the collection identity, each entry carries the read-path enrichment locked by the
  * Phase 12 + 17.1 + 21 + quick-260714 API spikes (12-/17.1-/21-SPIKE-FINDINGS.md): {@code iconUrl}
- * (CDN base + measured filename), {@code itemGroup} (아크그리드젬/각인서 — 1부 재련 그룹은 2부 개편으로 제거, V10),
- * and {@code roleGroup} ({@code MATERIAL}/{@code DEALER}/{@code SUPPORT}). All 24 entries below carry
+ * (CDN base + measured filename), {@code itemGroup} (성장재료/생활재료/보석/아크그리드젬/각인서 — 1부 재련 그룹은 2부 개편으로 제거, V10),
+ * and {@code roleGroup} ({@code MATERIAL}/{@code DEALER}/{@code SUPPORT}). All 41 entries below carry
  * a real, spike-verified {@code Id} and {@code Icon} — no placeholders. The 18 relic engraving recipes
  * share {@code use_9_25.png} (grade-single glyph, not per-engraving), so Phase 14 always labels them by
  * name (D-06); the 35 materials carry distinct icons except the 재련보조 업화·전율 groups (야금술/재봉술 업화
@@ -44,7 +44,8 @@ import java.util.List;
 public class WatchlistSeeder implements ApplicationRunner {
 
     /** Icon CDN base from the Phase 12 spike (12-SPIKE-FINDINGS.md (b)); each iconUrl = base + filename. */
-    private static final String ICON_BASE = "https://cdn-lostark.game.onstove.com/efui_iconatlas/use/";
+    private static final String ICON_ROOT = "https://cdn-lostark.game.onstove.com/efui_iconatlas/";
+    private static final String ICON_BASE = ICON_ROOT + "use/";
 
     /**
      * A watchlist entry: stable Id, display name (ItemName filter), leaf CategoryCode, plus the
@@ -54,14 +55,36 @@ public class WatchlistSeeder implements ApplicationRunner {
                             String iconUrl, String itemGroup, String roleGroup) {
     }
 
-    // Spike-verified curation of 24 (12-/17.1-/21-/22b-/quick-260714-/quick-260811-SPIKE-FINDINGS, minus the 29
-    // 1부 재련 items removed by 2부 — V10): 6 materials (아크그리드젬 6) + 11 dealer + 7 supporter
-    // engravings. Current T4 meta — high-volatility, high-value 스펙업 picks across all 3 role groups —
+    // Spike-verified curation of 41: 1부 24 kept (12-/17.1-/21-/22b-/quick-260714-/quick-260811-SPIKE-FINDINGS,
+    // minus the 29 1부 재련 items removed by 2부 — V10) + 2부 17 (docs/renewal/part2-domain.md §6.2).
+    // 21 materials (성장재료 8 + 생활재료 1 + 보석 6 + 아크그리드젬 6) + 13 dealer + 7 supporter engravings. Current T4 meta — high-volatility, high-value 스펙업 picks across all 3 role groups —
     // judgment, not a dump.
     private static final List<SeedItem> WATCHLIST = List.of(
             // 2부(2026-12-23) 개편으로 1부 재련 계열 29품목(재련재료 11 · 상급재련 8 · 재련보조 10)은 게임에서
             //   제거·교체돼 시더에서 뺐다. 기존 DB 행은 V10이 active=false로 비활성화(삭제 아님 — 1부 시세 기록 아카이브용).
             //   2부 재련 재료는 스파이크로 Id를 실측한 뒤 추가한다(docs/renewal/part2-domain.md §6).
+            // ── 2부(2026-12-23) 신규 17 — docs/renewal/part2-domain.md §6.2 스파이크 실측 Id·icon·category.
+            // 성장재료 8 (category=50010 슬롯 성장 재료, item_group=성장재료). 1부 '재련재료' 그룹명을 재사용하지
+            //   않는다 — V10이 그 그룹을 1부로 정의해 비활성화했고, 1부 아카이브가 그룹으로 1부/2부를 가르기 때문.
+            new SeedItem("66420011", "생명의 파괴석", "50010", ICON_BASE + "use_15_232.png", "성장재료", "MATERIAL"),
+            new SeedItem("66420012", "생명의 수호석", "50010", ICON_BASE + "use_15_233.png", "성장재료", "MATERIAL"),
+            new SeedItem("66420015", "루멘테르 융화 재료", "50010", ICON_BASE + "use_15_163.png", "성장재료", "MATERIAL"),
+            new SeedItem("66420013", "위대한 불씨", "50010", ICON_BASE + "use_15_78.png", "성장재료", "MATERIAL"),
+            new SeedItem("66420014", "위대한 바늘", "50010", ICON_BASE + "use_15_79.png", "성장재료", "MATERIAL"),
+            new SeedItem("66420001", "장신구 마력핵", "50010", ICON_BASE + "use_15_235.png", "성장재료", "MATERIAL"),
+            new SeedItem("66420003", "보구 마력핵", "50010", ICON_BASE + "use_15_234.png", "성장재료", "MATERIAL"),
+            new SeedItem("66112802", "운명의 성장 주화 I", "50010", ICON_BASE + "use_15_211.png", "성장재료", "MATERIAL"),
+            // 생활재료 1 (category=90000 생활). API 이름은 끝에 공백이 있는 "생명의 결정 " — ItemName은 부분 일치라
+            //   공백 없이 검색해도 되고 매칭은 Id로 한다(D-05). BundleCount=100 → 가격은 100개 묶음 기준. 아이콘은 use/가 아닌 lifelevel/.
+            new SeedItem("6899001", "생명의 결정", "90000", ICON_ROOT + "lifelevel/lifelevel_02_115.png", "생활재료", "MATERIAL"),
+            // 보석 6 (category=210000). 2부에 거래소로 이관되어 Id·최저가·Stats[]가 있는 일반 품목이 됐다 —
+            //   1부 경매장 gem 파이프라인(gem.enabled=false) 대신 일반 수집으로 시계열을 쌓는다. 계열 구분 없음(레벨만).
+            new SeedItem("65043070", "7레벨 광휘의 보석", "210000", ICON_BASE + "use_13_52.png", "보석", "MATERIAL"),
+            new SeedItem("65043080", "8레벨 광휘의 보석", "210000", ICON_BASE + "use_13_53.png", "보석", "MATERIAL"),
+            new SeedItem("65043090", "9레벨 광휘의 보석", "210000", ICON_BASE + "use_13_54.png", "보석", "MATERIAL"),
+            new SeedItem("65043100", "10레벨 광휘의 보석", "210000", ICON_BASE + "use_13_55.png", "보석", "MATERIAL"),
+            new SeedItem("65043110", "11레벨 성휘의 보석", "210000", ICON_BASE + "use_15_238.png", "보석", "MATERIAL"),
+            new SeedItem("65043120", "12레벨 성휘의 보석", "210000", ICON_BASE + "use_15_239.png", "보석", "MATERIAL"),
             // 아크그리드 젬 6 (category=230000, item_group=아크그리드젬, 영웅 등급) — 질서 3 + 혼돈 3. 거래소에서 거래(경매장 아님).
             new SeedItem("67400003", "질서의 젬 : 안정", "230000", ICON_BASE + "use_13_110.png", "아크그리드젬", "MATERIAL"),
             new SeedItem("67400103", "질서의 젬 : 견고", "230000", ICON_BASE + "use_13_111.png", "아크그리드젬", "MATERIAL"),
@@ -81,6 +104,10 @@ public class WatchlistSeeder implements ApplicationRunner {
             new SeedItem("65203505", "유물 질량 증가 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
             new SeedItem("65200605", "유물 슈퍼 차지 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
             new SeedItem("65203205", "유물 바리케이드 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
+            // 2부 신규 딜러 각인서 2 (사용자 인터뷰 2026-12-28): 정밀 단도 — 2부부터 팔찌·장신구에서 치명타 적중률을
+            //   못 챙겨 수요 발생 / 속전속결 — 신규 직업 트레이서의 드로우 기술용.
+            new SeedItem("65204305", "유물 정밀 단도 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
+            new SeedItem("65204005", "유물 속전속결 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
             // 서포터 각인서 7 (role_group=SUPPORT, item_group=각인서, category=40000, Grade=유물) — all use_9_25.png.
             new SeedItem("65203405", "유물 각성 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "SUPPORT"),
             new SeedItem("65204105", "유물 전문의 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "SUPPORT"),

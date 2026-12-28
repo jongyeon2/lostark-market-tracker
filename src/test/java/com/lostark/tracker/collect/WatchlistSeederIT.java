@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Proves the {@link WatchlistSeeder} replaces the watchlist with the Phase 12 + 17.1 + 21 + quick-260714
- * spike-verified curation of 24 (2부 이후, 1부 재련 29품목 제거) (SEED-01, v1.5 MKT-02 + quick-260811 전율) and that {@link SyntheticDemoData} populates synthetic
+ * spike-verified curation of 41 (2부 이후: 1부 재련 29품목 제거 + 2부 17 추가) (SEED-01, v1.5 MKT-02 + quick-260811 전율) and that {@link SyntheticDemoData} populates synthetic
  * history for the resulting new items WITHOUT a key or network (SEED-02) — all on Testcontainers.
  *
  * <p>Runs under the {@code test} profile, where {@code WatchlistSeeder} is inactive
@@ -39,7 +39,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class WatchlistSeederIT extends PostgresRedisContainers {
 
-    private static final String ICON_BASE = "https://cdn-lostark.game.onstove.com/efui_iconatlas/use/";
+    private static final String ICON_ROOT = "https://cdn-lostark.game.onstove.com/efui_iconatlas/";
+    private static final String ICON_BASE = ICON_ROOT + "use/";
 
     @Autowired
     TrackedItemRepository trackedItemRepository;
@@ -73,34 +74,65 @@ class WatchlistSeederIT extends PostgresRedisContainers {
     }
 
     @Test
-    void seedsCurationOf24WithRoleDistributionAndEnrichment() {
+    void seedsCurationOf41WithRoleDistributionAndEnrichment() {
         seeder.run(null);
 
         List<TrackedItem> items = trackedItemRepository.findByActiveTrue();
-        assertThat(items).hasSize(24);
+        assertThat(items).hasSize(41);
 
         Map<String, Long> byRole = items.stream()
                 .collect(Collectors.groupingBy(TrackedItem::getRoleGroup, Collectors.counting()));
-        // 2부(2026-12-23): 1부 재련 29품목 제거(V10 비활성화) → MATERIAL은 아크그리드젬 6만 남는다. 각인서 불변.
-        assertThat(byRole).containsEntry("MATERIAL", 6L)
-                .containsEntry("DEALER", 11L)
+        // 2부(2026-12-23): 1부 재련 29품목 제거(V10) + 2부 17 추가(part2-domain.md §6.2).
+        // MATERIAL = 성장재료 8 + 생활재료 1 + 보석 6 + 아크그리드젬 6 = 21, DEALER = 11 + 정밀 단도·속전속결 2 = 13.
+        assertThat(byRole).containsEntry("MATERIAL", 21L)
+                .containsEntry("DEALER", 13L)
                 .containsEntry("SUPPORT", 7L);
 
         // Every entry carries CDN-prefixed enrichment from one of the item groups.
         assertThat(items).allSatisfy(item -> {
-            assertThat(item.getIconUrl()).startsWith(ICON_BASE);
-            assertThat(item.getItemGroup()).isIn("아크그리드젬", "각인서");
+            assertThat(item.getIconUrl()).startsWith(ICON_ROOT); // 생명의 결정만 use/가 아닌 lifelevel/
+            assertThat(item.getItemGroup()).isIn("성장재료", "생활재료", "보석", "아크그리드젬", "각인서");
         });
 
         // 1부 재련 그룹은 시더가 더 이상 만들지 않는다 — 새 환경(dev/seed)에서 죽은 품목이 다시 수집 대상이 되지 않게.
         Map<String, Long> byGroup = items.stream()
                 .collect(Collectors.groupingBy(TrackedItem::getItemGroup, Collectors.counting()));
         assertThat(byGroup).doesNotContainKeys("강화재료", "재련재료", "상급재련", "재련보조")
+                .containsEntry("성장재료", 8L)
+                .containsEntry("생활재료", 1L)
+                .containsEntry("보석", 6L)
                 .containsEntry("아크그리드젬", 6L)
-                .containsEntry("각인서", 18L);
+                .containsEntry("각인서", 20L);
 
         Map<String, TrackedItem> byId = items.stream()
                 .collect(Collectors.toMap(TrackedItem::getExternalItemId, Function.identity()));
+
+        // 2부 보석: 거래소 일반 품목(category 210000, MATERIAL/보석) — 1부 경매장 gem 파이프라인 대체.
+        TrackedItem radiant = byId.get("65043100");
+        assertThat(radiant).isNotNull();
+        assertThat(radiant.getDisplayName()).isEqualTo("10레벨 광휘의 보석");
+        assertThat(radiant.getIconUrl()).isEqualTo(ICON_BASE + "use_13_55.png");
+        assertThat(radiant.getItemGroup()).isEqualTo("보석");
+        assertThat(radiant.getCategory()).isEqualTo("210000");
+
+        // 2부 성장재료: 생명의 파괴석(category 50010).
+        TrackedItem destruction = byId.get("66420011");
+        assertThat(destruction).isNotNull();
+        assertThat(destruction.getDisplayName()).isEqualTo("생명의 파괴석");
+        assertThat(destruction.getItemGroup()).isEqualTo("성장재료");
+        assertThat(destruction.getCategory()).isEqualTo("50010");
+
+        // 생명의 결정: 생활(90000), 아이콘 경로가 lifelevel/ — ICON_BASE(use/) 밖.
+        TrackedItem lifeCrystal = byId.get("6899001");
+        assertThat(lifeCrystal).isNotNull();
+        assertThat(lifeCrystal.getIconUrl()).isEqualTo(ICON_ROOT + "lifelevel/lifelevel_02_115.png");
+        assertThat(lifeCrystal.getItemGroup()).isEqualTo("생활재료");
+        assertThat(lifeCrystal.getCategory()).isEqualTo("90000");
+
+        // 2부 신규 딜러 각인서.
+        assertThat(byId.get("65204305").getDisplayName()).isEqualTo("유물 정밀 단도 각인서");
+        assertThat(byId.get("65204305").getRoleGroup()).isEqualTo("DEALER");
+        assertThat(byId.get("65204005").getDisplayName()).isEqualTo("유물 속전속결 각인서");
 
         // Sample supporter engraving: shared engraving glyph, SUPPORT/각인서, category 40000.
         TrackedItem supporter = byId.get("65203405");
@@ -123,11 +155,11 @@ class WatchlistSeederIT extends PostgresRedisContainers {
     @Test
     void seederIsIdempotentByExternalItemId() {
         seeder.run(null);
-        assertThat(trackedItemRepository.count()).isEqualTo(24);
+        assertThat(trackedItemRepository.count()).isEqualTo(41);
 
         // A second pass upserts by external_item_id — no duplicate inserts.
         seeder.run(null);
-        assertThat(trackedItemRepository.count()).isEqualTo(24);
+        assertThat(trackedItemRepository.count()).isEqualTo(41);
     }
 
     @Test
