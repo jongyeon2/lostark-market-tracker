@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { ItemIcon } from '@/features/_shared/ItemIcon'
 import type { Category, CategoryGroup } from '@/features/_shared/categories'
 import type { TrackedItem } from '@/lib/schemas'
+import { itemLabel } from '@/features/_shared/itemLabel'
 
 /*
   TimelineItemTree — 타임라인 전용 좌측 아코디언 트리(quick-260811, 사용자 피드백). 대시보드의 flat
@@ -146,7 +147,7 @@ function LeafToggle({
                 >
                   {/* aria-hidden — 바로 옆 이름이 이미 무엇인지 말한다(대시보드 규칙 계승). */}
                   <ItemIcon iconUrl={item.iconUrl} roleGroup={item.roleGroup} size="sm" />
-                  <span className="truncate">{item.displayName}</span>
+                  <span className="truncate">{itemLabel(item)}</span>
                 </button>
               </li>
             )

@@ -166,6 +166,8 @@ export function useReactivateItem() {
         externalItemId: item.externalItemId,
         displayName: item.displayName,
         category: item.category,
+        // 같은 Id의 다른 거래 조건 행이 아니라 바로 이 행을 재활성화하도록(V11).
+        tradeRemainCount: item.tradeRemainCount,
       }),
     onSuccess: invalidateAdminItems,
   })

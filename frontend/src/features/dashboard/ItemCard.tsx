@@ -10,6 +10,7 @@ import { RoleBadge } from '@/features/_shared/RoleBadge'
 import { formatKst } from '@/lib/formatKst'
 import { cn } from '@/lib/utils'
 import type { TrackedItem } from '@/lib/schemas'
+import { itemLabel } from '@/features/_shared/itemLabel'
 
 /*
   ItemCard — one active item as one full-width horizontal row (17.1 D-12): [ItemIcon][이름][RoleBadge]
@@ -75,7 +76,7 @@ export function ItemCard({
               truncates instead of pushing anything. Measured at 375px, 2026-07-15. */}
           <div className="flex w-full min-w-0 flex-1 items-center gap-2">
             <ItemIcon iconUrl={item.iconUrl} roleGroup={item.roleGroup} size="sm" />
-            <span className="min-w-0 truncate font-medium">{item.displayName}</span>
+            <span className="min-w-0 truncate font-medium">{itemLabel(item)}</span>
             <RoleBadge roleGroup={item.roleGroup} />
           </div>
 
@@ -107,7 +108,7 @@ export function ItemCard({
         {/* 차트 링크 — 버튼의 형제(중첩 금지). 여전히 semantic <a>라 새 탭·키보드가 공짜. */}
         <Link
           to={`/timeline?item=${item.id}`}
-          aria-label={`${item.displayName} 가격 차트 보기`}
+          aria-label={`${itemLabel(item)} 가격 차트 보기`}
           className="border-border text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring flex shrink-0 items-center gap-1 rounded-r-xl border-l px-3 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
         >
           <LineChart className="size-4" aria-hidden="true" />

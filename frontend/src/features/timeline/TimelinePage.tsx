@@ -19,6 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { TrackedItem } from '@/lib/schemas'
+import { itemLabel } from '@/features/_shared/itemLabel'
 
 // last-30-days window as ISO instants — used by the 200-empty CTA to reset the range (D-03/D-09).
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
@@ -187,7 +188,7 @@ export function TimelinePage() {
   }, [itemId, sorted, setItem])
 
   const selected = sorted.find((i) => i.id === itemId)
-  const displayName = selected?.displayName ?? ''
+  const displayName = selected ? itemLabel(selected) : ''
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-12">

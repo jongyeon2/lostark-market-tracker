@@ -50,6 +50,14 @@ public class TrackedItem {
     @Column(name = "role_group")
     private String roleGroup;
 
+    /**
+     * 거래 조건(V11). 2부 주문서·에스더의 기운처럼 같은 Id가 API 응답의 {@code TradeRemainCount}로만 갈리는 품목에서
+     * 어느 조건을 추적하는지 — 0 = 구매 후 거래 불가, n = 구매 시 n회 거래 가능. 거래 조건 구분이 없는 일반 품목은
+     * {@code null}이고, 수집·백필은 null일 때 기존(Id만 매칭) 동작을 그대로 한다.
+     */
+    @Column(name = "trade_remain_count")
+    private Integer tradeRemainCount;
+
     protected TrackedItem() {
     }
 
@@ -59,6 +67,12 @@ public class TrackedItem {
 
     public TrackedItem(String externalItemId, String displayName, String category,
                        String iconUrl, String itemGroup, String roleGroup) {
+        this(externalItemId, displayName, category, iconUrl, itemGroup, roleGroup, null);
+    }
+
+    public TrackedItem(String externalItemId, String displayName, String category,
+                       String iconUrl, String itemGroup, String roleGroup, Integer tradeRemainCount) {
+        this.tradeRemainCount = tradeRemainCount;
         this.externalItemId = externalItemId;
         this.displayName = displayName;
         this.category = category;
@@ -76,6 +90,10 @@ public class TrackedItem {
 
     public Long getId() {
         return id;
+    }
+
+    public Integer getTradeRemainCount() {
+        return tradeRemainCount;
     }
 
     public String getExternalItemId() {

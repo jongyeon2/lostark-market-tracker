@@ -15,9 +15,16 @@ import java.util.List;
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ItemDetailResponse(
-        @JsonProperty("Stats") List<MarketStat> stats) {
+        @JsonProperty("Stats") List<MarketStat> stats,
+        // 상세 응답은 같은 Id의 거래 조건별 원소 배열 — 주문서는 원소마다 TradeRemainCount가 다르다.
+        @JsonProperty("TradeRemainCount") Integer tradeRemainCount) {
 
     public ItemDetailResponse {
         stats = stats == null ? List.of() : stats;
+    }
+
+    /** 거래 조건 구분이 없는 일반 품목의 상세. */
+    public ItemDetailResponse(List<MarketStat> stats) {
+        this(stats, null);
     }
 }
