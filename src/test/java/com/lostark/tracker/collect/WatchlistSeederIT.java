@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Proves the {@link WatchlistSeeder} replaces the watchlist with the Phase 12 + 17.1 + 21 + quick-260714
- * spike-verified curation of 53 (SEED-01, v1.5 MKT-02 + quick-260811 전율) and that {@link SyntheticDemoData} populates synthetic
+ * spike-verified curation of 24 (2부 이후, 1부 재련 29품목 제거) (SEED-01, v1.5 MKT-02 + quick-260811 전율) and that {@link SyntheticDemoData} populates synthetic
  * history for the resulting new items WITHOUT a key or network (SEED-02) — all on Testcontainers.
  *
  * <p>Runs under the {@code test} profile, where {@code WatchlistSeeder} is inactive
@@ -73,56 +73,34 @@ class WatchlistSeederIT extends PostgresRedisContainers {
     }
 
     @Test
-    void seedsCurationOf53WithRoleDistributionAndEnrichment() {
+    void seedsCurationOf24WithRoleDistributionAndEnrichment() {
         seeder.run(null);
 
         List<TrackedItem> items = trackedItemRepository.findByActiveTrue();
-        assertThat(items).hasSize(53);
+        assertThat(items).hasSize(24);
 
         Map<String, Long> byRole = items.stream()
                 .collect(Collectors.groupingBy(TrackedItem::getRoleGroup, Collectors.counting()));
-        // v1.5(MKT-02) + quick-260714: 장인 책 8종 → MATERIAL 31. quick-260811: 전율 4종 → MATERIAL 35. 각인서 불변.
-        assertThat(byRole).containsEntry("MATERIAL", 35L)
+        // 2부(2026-12-23): 1부 재련 29품목 제거(V10 비활성화) → MATERIAL은 아크그리드젬 6만 남는다. 각인서 불변.
+        assertThat(byRole).containsEntry("MATERIAL", 6L)
                 .containsEntry("DEALER", 11L)
                 .containsEntry("SUPPORT", 7L);
 
         // Every entry carries CDN-prefixed enrichment from one of the item groups.
         assertThat(items).allSatisfy(item -> {
             assertThat(item.getIconUrl()).startsWith(ICON_BASE);
-            assertThat(item.getItemGroup()).isIn("재련재료", "상급재련", "재련보조", "아크그리드젬", "각인서");
+            assertThat(item.getItemGroup()).isIn("아크그리드젬", "각인서");
         });
 
-        // quick-260715: 강화재료 그룹 폐지 — 융화 2종이 재련기본 9종과 합쳐져 재련재료 11. 대시보드의
-        // 재료 leaf는 item_group에서 그대로 파생되므로, 이 카운트가 곧 사용자가 보는 카테고리다.
+        // 1부 재련 그룹은 시더가 더 이상 만들지 않는다 — 새 환경(dev/seed)에서 죽은 품목이 다시 수집 대상이 되지 않게.
         Map<String, Long> byGroup = items.stream()
                 .collect(Collectors.groupingBy(TrackedItem::getItemGroup, Collectors.counting()));
-        assertThat(byGroup).doesNotContainKey("강화재료")
-                .containsEntry("재련재료", 11L)
-                .containsEntry("상급재련", 8L)
-                .containsEntry("재련보조", 10L)
+        assertThat(byGroup).doesNotContainKeys("강화재료", "재련재료", "상급재련", "재련보조")
                 .containsEntry("아크그리드젬", 6L)
                 .containsEntry("각인서", 18L);
 
         Map<String, TrackedItem> byId = items.stream()
                 .collect(Collectors.toMap(TrackedItem::getExternalItemId, Function.identity()));
-
-        // Sample fusion material: distinct icon, MATERIAL/재련재료, category 50010. quick-260715: 융화재료는
-        // 재련에 반드시 들어가므로 '강화재료' 그룹을 폐지하고 재련재료로 통합했다(기존 행은 V7이 이관).
-        TrackedItem fusion = byId.get("6861012");
-        assertThat(fusion).isNotNull();
-        assertThat(fusion.getIconUrl()).isEqualTo(ICON_BASE + "use_12_86.png");
-        assertThat(fusion.getItemGroup()).isEqualTo("재련재료");
-        assertThat(fusion.getRoleGroup()).isEqualTo("MATERIAL");
-        assertThat(fusion.getCategory()).isEqualTo("50010");
-
-        // Sample NEW refining material (17.1): distinct icon, MATERIAL/재련재료, category 50010.
-        TrackedItem refining = byId.get("66102007");
-        assertThat(refining).isNotNull();
-        assertThat(refining.getDisplayName()).isEqualTo("운명의 파괴석 결정");
-        assertThat(refining.getIconUrl()).isEqualTo(ICON_BASE + "use_13_249.png");
-        assertThat(refining.getItemGroup()).isEqualTo("재련재료");
-        assertThat(refining.getRoleGroup()).isEqualTo("MATERIAL");
-        assertThat(refining.getCategory()).isEqualTo("50010");
 
         // Sample supporter engraving: shared engraving glyph, SUPPORT/각인서, category 40000.
         TrackedItem supporter = byId.get("65203405");
@@ -140,51 +118,16 @@ class WatchlistSeederIT extends PostgresRedisContainers {
         assertThat(gem.getItemGroup()).isEqualTo("아크그리드젬");
         assertThat(gem.getRoleGroup()).isEqualTo("MATERIAL");
         assertThat(gem.getCategory()).isEqualTo("230000");
-
-        // Sample 상급 재련 (quick-260714): 진짜 상급 재련 재료 = 장인의 야금술 4단계(고대), category 50020.
-        TrackedItem master = byId.get("66112717");
-        assertThat(master).isNotNull();
-        assertThat(master.getDisplayName()).isEqualTo("장인의 야금술 : 4단계");
-        assertThat(master.getIconUrl()).isEqualTo(ICON_BASE + "use_13_223.png");
-        assertThat(master.getItemGroup()).isEqualTo("상급재련");
-        assertThat(master.getRoleGroup()).isEqualTo("MATERIAL");
-        assertThat(master.getCategory()).isEqualTo("50020");
-
-        // Sample 재련 보조 (quick-260714 교정): "업화 [15-18]"는 일반 재련 보조 재료 → item_group=재련보조(상급재련 아님).
-        TrackedItem refineAid = byId.get("66112551");
-        assertThat(refineAid).isNotNull();
-        assertThat(refineAid.getDisplayName()).isEqualTo("야금술 : 업화 [15-18]");
-        assertThat(refineAid.getItemGroup()).isEqualTo("재련보조");
-        assertThat(refineAid.getRoleGroup()).isEqualTo("MATERIAL");
-        assertThat(refineAid.getCategory()).isEqualTo("50020");
-
-        // Sample 숨결 (quick-260714 교정): 용암의 숨결은 상급 재련·일반 강화 겸용 → 상급재련 전용 아님 → item_group=재련보조.
-        TrackedItem breath = byId.get("66111131");
-        assertThat(breath).isNotNull();
-        assertThat(breath.getDisplayName()).isEqualTo("용암의 숨결");
-        assertThat(breath.getIconUrl()).isEqualTo(ICON_BASE + "use_12_171.png");
-        assertThat(breath.getItemGroup()).isEqualTo("재련보조");
-        assertThat(breath.getRoleGroup()).isEqualTo("MATERIAL");
-        assertThat(breath.getCategory()).isEqualTo("50020");
-
-        // Sample 전율 (quick-260811 신규): 벨가르딘 레이드 신규 재련보조. 아이콘은 업화와 공유 → 라벨 구분, category 50020.
-        TrackedItem awaken = byId.get("66112564");
-        assertThat(awaken).isNotNull();
-        assertThat(awaken.getDisplayName()).isEqualTo("재봉술 : 전율 [12-15]");
-        assertThat(awaken.getIconUrl()).isEqualTo(ICON_BASE + "use_12_219.png");
-        assertThat(awaken.getItemGroup()).isEqualTo("재련보조");
-        assertThat(awaken.getRoleGroup()).isEqualTo("MATERIAL");
-        assertThat(awaken.getCategory()).isEqualTo("50020");
     }
 
     @Test
     void seederIsIdempotentByExternalItemId() {
         seeder.run(null);
-        assertThat(trackedItemRepository.count()).isEqualTo(53);
+        assertThat(trackedItemRepository.count()).isEqualTo(24);
 
         // A second pass upserts by external_item_id — no duplicate inserts.
         seeder.run(null);
-        assertThat(trackedItemRepository.count()).isEqualTo(53);
+        assertThat(trackedItemRepository.count()).isEqualTo(24);
     }
 
     @Test
@@ -197,8 +140,8 @@ class WatchlistSeederIT extends PostgresRedisContainers {
         long afterFirst = priceSnapshotRepository.count();
         assertThat(afterFirst).isPositive();
 
-        // A brand-new curated item (17.1 — not in the old watchlist) has synthetic snapshots.
-        TrackedItem newItem = trackedItemRepository.findByExternalItemId("66102007").orElseThrow();
+        // A curated item added after the original watchlist (v1.5 아크그리드젬) has synthetic snapshots.
+        TrackedItem newItem = trackedItemRepository.findByExternalItemId("67400003").orElseThrow();
         assertThat(priceSnapshotRepository.findTopByTrackedItem_IdOrderByCollectedAtDesc(newItem.getId()))
                 .isPresent();
 

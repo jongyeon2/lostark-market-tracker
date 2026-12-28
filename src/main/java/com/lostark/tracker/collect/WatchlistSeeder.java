@@ -22,8 +22,8 @@ import java.util.List;
  *
  * <p>Beyond the collection identity, each entry carries the read-path enrichment locked by the
  * Phase 12 + 17.1 + 21 + quick-260714 API spikes (12-/17.1-/21-SPIKE-FINDINGS.md): {@code iconUrl}
- * (CDN base + measured filename), {@code itemGroup} (재련재료/상급재련/재련보조/아크그리드젬/각인서),
- * and {@code roleGroup} ({@code MATERIAL}/{@code DEALER}/{@code SUPPORT}). All 53 entries below carry
+ * (CDN base + measured filename), {@code itemGroup} (아크그리드젬/각인서 — 1부 재련 그룹은 2부 개편으로 제거, V10),
+ * and {@code roleGroup} ({@code MATERIAL}/{@code DEALER}/{@code SUPPORT}). All 24 entries below carry
  * a real, spike-verified {@code Id} and {@code Icon} — no placeholders. The 18 relic engraving recipes
  * share {@code use_9_25.png} (grade-single glyph, not per-engraving), so Phase 14 always labels them by
  * name (D-06); the 35 materials carry distinct icons except the 재련보조 업화·전율 groups (야금술/재봉술 업화
@@ -54,56 +54,14 @@ public class WatchlistSeeder implements ApplicationRunner {
                             String iconUrl, String itemGroup, String roleGroup) {
     }
 
-    // Spike-verified curation of 53 (12-/17.1-/21-/22b-/quick-260714-/quick-260811-SPIKE-FINDINGS): 35 materials
-    // (재련재료 11 [융화 2 + 재련기본 9] + 상급재련 8 + 재련보조 10 + 아크그리드젬 6) + 11 dealer + 7 supporter
+    // Spike-verified curation of 24 (12-/17.1-/21-/22b-/quick-260714-/quick-260811-SPIKE-FINDINGS, minus the 29
+    // 1부 재련 items removed by 2부 — V10): 6 materials (아크그리드젬 6) + 11 dealer + 7 supporter
     // engravings. Current T4 meta — high-volatility, high-value 스펙업 picks across all 3 role groups —
     // judgment, not a dump.
     private static final List<SeedItem> WATCHLIST = List.of(
-            // 재료 4 (role_group=MATERIAL, category=50010) — distinct icons. 융화재료 2 (아비도스) +
-            // 재련 재료 2 (운명 결정 — 17.1-SPIKE-FINDINGS §2). NOTE(domain, quick-260715): 융화재료는 재련에
-            // 반드시 들어가므로 별도 '강화재료' 그룹을 폐지하고 재련재료에 통합했다(V7이 기존 행을 이관 —
-            // 이 시더는 insert-only라 소스 수정만으론 기존 DB가 바뀌지 않는다).
-            new SeedItem("6861012", "아비도스 융화 재료", "50010", ICON_BASE + "use_12_86.png", "재련재료", "MATERIAL"),
-            new SeedItem("6861013", "상급 아비도스 융화 재료", "50010", ICON_BASE + "use_13_252.png", "재련재료", "MATERIAL"),
-            new SeedItem("66102007", "운명의 파괴석 결정", "50010", ICON_BASE + "use_13_249.png", "재련재료", "MATERIAL"),
-            new SeedItem("66102107", "운명의 수호석 결정", "50010", ICON_BASE + "use_13_250.png", "재련재료", "MATERIAL"),
-            // ── v1.5(MKT-02) 신규 스펙업 재련 재료 17 (21-SPIKE-FINDINGS 비준). 전부 role_group=MATERIAL,
-            //    실측 Id·icon. 파괴/수호석 결정(위 2)은 이미 있어 재추가하지 않는다(멱등).
-            // 재련 기본 7 (category=50010, item_group=재련재료) — 파괴/수호석 base + 돌파석 둘 다 + 파편 소중대.
-            new SeedItem("66102006", "운명의 파괴석", "50010", ICON_BASE + "use_12_88.png", "재련재료", "MATERIAL"),
-            new SeedItem("66102106", "운명의 수호석", "50010", ICON_BASE + "use_12_89.png", "재련재료", "MATERIAL"),
-            new SeedItem("66110225", "운명의 돌파석", "50010", ICON_BASE + "use_12_85.png", "재련재료", "MATERIAL"),
-            new SeedItem("66110226", "위대한 운명의 돌파석", "50010", ICON_BASE + "use_13_251.png", "재련재료", "MATERIAL"),
-            new SeedItem("66130141", "운명의 파편 주머니(소)", "50010", ICON_BASE + "use_12_91.png", "재련재료", "MATERIAL"),
-            new SeedItem("66130142", "운명의 파편 주머니(중)", "50010", ICON_BASE + "use_12_92.png", "재련재료", "MATERIAL"),
-            new SeedItem("66130143", "운명의 파편 주머니(대)", "50010", ICON_BASE + "use_12_93.png", "재련재료", "MATERIAL"),
-            // 상급 재련 8 (category=50020, item_group=상급재련) — 장인의 야금술/재봉술 1~4단계. 상급 재련 전용 추가 재료.
-            //   무기=야금술, 방어구=재봉술; 단계별 등급 영웅→전설→유물→고대. 3·4단계 Id·등급은 quick-260714
-            //   스파이크(captureRefineMasterBooks, DESC/ASC)로 실측·잠금. 아이콘 전부 distinct.
-            new SeedItem("66112711", "장인의 야금술 : 1단계", "50020", ICON_BASE + "use_12_242.png", "상급재련", "MATERIAL"),
-            new SeedItem("66112713", "장인의 야금술 : 2단계", "50020", ICON_BASE + "use_12_244.png", "상급재련", "MATERIAL"),
-            new SeedItem("66112715", "장인의 야금술 : 3단계", "50020", ICON_BASE + "use_13_221.png", "상급재련", "MATERIAL"),
-            new SeedItem("66112717", "장인의 야금술 : 4단계", "50020", ICON_BASE + "use_13_223.png", "상급재련", "MATERIAL"),
-            new SeedItem("66112712", "장인의 재봉술 : 1단계", "50020", ICON_BASE + "use_12_243.png", "상급재련", "MATERIAL"),
-            new SeedItem("66112714", "장인의 재봉술 : 2단계", "50020", ICON_BASE + "use_12_245.png", "상급재련", "MATERIAL"),
-            new SeedItem("66112716", "장인의 재봉술 : 3단계", "50020", ICON_BASE + "use_13_222.png", "상급재련", "MATERIAL"),
-            new SeedItem("66112718", "장인의 재봉술 : 4단계", "50020", ICON_BASE + "use_13_224.png", "상급재련", "MATERIAL"),
-            // 재련 보조 10 (category=50020, item_group=재련보조) — 재련에 넣는 보조 재료. 무기=야금술, 방어구=재봉술.
-            //   숨결 2(용암/빙하)는 상급 재련·일반 강화 겸용이라 상급재련 전용 아님 → 재련보조로 분류(도메인 교정, quick-260714).
-            //   업화 [15-18]·[19-20] 4는 일반 재련 성공률 보조 재료(아이콘은 레벨구간 공유 use_12_218/219 — 라벨로 구분).
-            new SeedItem("66111131", "용암의 숨결", "50020", ICON_BASE + "use_12_171.png", "재련보조", "MATERIAL"),
-            new SeedItem("66111132", "빙하의 숨결", "50020", ICON_BASE + "use_12_172.png", "재련보조", "MATERIAL"),
-            new SeedItem("66112551", "야금술 : 업화 [15-18]", "50020", ICON_BASE + "use_12_218.png", "재련보조", "MATERIAL"),
-            new SeedItem("66112552", "재봉술 : 업화 [15-18]", "50020", ICON_BASE + "use_12_219.png", "재련보조", "MATERIAL"),
-            new SeedItem("66112553", "야금술 : 업화 [19-20]", "50020", ICON_BASE + "use_12_218.png", "재련보조", "MATERIAL"),
-            new SeedItem("66112554", "재봉술 : 업화 [19-20]", "50020", ICON_BASE + "use_12_219.png", "재련보조", "MATERIAL"),
-            // v1.6 신규 재련보조 '전율' 4종 (벨가르딘 그림자 레이드 2026-08-05 — quick-260811 스파이크 실측). 일반 재련
-            //   성공률 보조 재료(업화 계열과 동일 성격), 전부 Grade=고대. 아이콘은 업화와 공유(야금술 use_12_218 ·
-            //   재봉술 use_12_219) → 라벨로 구분(업화 선례). 강화 업화[19-20](66112555/66112556)는 기존 미편입이라 제외.
-            new SeedItem("66112561", "야금술 : 전율 [12-15]", "50020", ICON_BASE + "use_12_218.png", "재련보조", "MATERIAL"),
-            new SeedItem("66112562", "야금술 : 전율 [16-19]", "50020", ICON_BASE + "use_12_218.png", "재련보조", "MATERIAL"),
-            new SeedItem("66112564", "재봉술 : 전율 [12-15]", "50020", ICON_BASE + "use_12_219.png", "재련보조", "MATERIAL"),
-            new SeedItem("66112565", "재봉술 : 전율 [16-19]", "50020", ICON_BASE + "use_12_219.png", "재련보조", "MATERIAL"),
+            // 2부(2026-12-23) 개편으로 1부 재련 계열 29품목(재련재료 11 · 상급재련 8 · 재련보조 10)은 게임에서
+            //   제거·교체돼 시더에서 뺐다. 기존 DB 행은 V10이 active=false로 비활성화(삭제 아님 — 1부 시세 기록 아카이브용).
+            //   2부 재련 재료는 스파이크로 Id를 실측한 뒤 추가한다(docs/renewal/part2-domain.md §6).
             // 아크그리드 젬 6 (category=230000, item_group=아크그리드젬, 영웅 등급) — 질서 3 + 혼돈 3. 거래소에서 거래(경매장 아님).
             new SeedItem("67400003", "질서의 젬 : 안정", "230000", ICON_BASE + "use_13_110.png", "아크그리드젬", "MATERIAL"),
             new SeedItem("67400103", "질서의 젬 : 견고", "230000", ICON_BASE + "use_13_111.png", "아크그리드젬", "MATERIAL"),

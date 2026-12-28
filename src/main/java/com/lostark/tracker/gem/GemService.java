@@ -5,11 +5,13 @@ import com.lostark.tracker.gem.GemDtos.GemPriceStatus;
 import com.lostark.tracker.gem.GemDtos.GemsResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Cache-aside SERVING layer for 보석 현재가 (GEM-02). One JSON snapshot lives at {@code gem:latest}
@@ -43,13 +45,21 @@ public class GemService {
     private final GemPriceFetcher fetcher;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
+    /**
+     * 2부(2026-12-23)에 경매장과 Open API의 Auction 엔드포인트(V11.0.0)가 제거되어, 끄면 경매장을 전혀 호출하지 않고
+     * 빈 목록을 돌려준다. 대시보드는 보석이 0개면 보석 카테고리를 숨긴다(deriveCategories). 보석은 2부에 거래소로
+     * 옮겨졌으므로 거래소 수집으로 전환할 때까지 꺼 둔다(docs/renewal/part2-domain.md).
+     */
+    private final boolean enabled;
 
     public GemService(GemPriceFetcher fetcher,
                       StringRedisTemplate redis,
-                      ObjectMapper objectMapper) {
+                      ObjectMapper objectMapper,
+                      @Value("${gem.enabled:false}") boolean enabled) {
         this.fetcher = fetcher;
         this.redis = redis;
         this.objectMapper = objectMapper;
+        this.enabled = enabled;
     }
 
     /**
@@ -58,6 +68,9 @@ public class GemService {
      * ({@code NewsService.getLatest} precedent).
      */
     public GemsResponse getAll() {
+        if (!enabled) {
+            return new GemsResponse(List.of(), Instant.now().toString());
+        }
         GemsResponse cached = readCache();
         if (cached != null) {
             return cached;

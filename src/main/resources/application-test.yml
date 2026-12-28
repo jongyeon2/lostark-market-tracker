@@ -18,6 +18,8 @@ news:
 # Same for the gem price recorder — ITs drive GemPriceRecorder.record() directly with a mocked
 # auction client, so push the boot-time record far out to keep it from making a live /auctions call.
 gem:
+  # 경매장 코드 경로(GemServiceIT 등)를 계속 검증하기 위해 테스트에서는 켠다 — 운영 기본값은 false(application.yml).
+  enabled: true
   initial-delay-ms: 3600000
 
 # Fixed, non-sensitive test secret. The 04-01 admin ITs inject @Value("${admin.api.secret:test-admin-secret}")

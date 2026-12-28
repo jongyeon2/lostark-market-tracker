@@ -2,6 +2,7 @@ package com.lostark.tracker.gem;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -24,8 +25,12 @@ import org.springframework.stereotype.Component;
  * (application-test.yml) so this never auto-fires during a test boot; ITs drive
  * {@link GemPriceRecorder#record()} directly with a mocked client. The {@code seed} profile pushes it
  * out too, keeping the keyless demo boot free of live 경매장 calls.
+ *
+ * <p><b>2부(2026-12-23) 이후 기본 비활성</b>: 경매장과 Auction API(V11.0.0)가 제거되어 매시간 호출이 낭비만 된다.
+ * {@code gem.enabled=true}일 때만 빈이 등록된다. 보석은 거래소 수집으로 전환 예정(docs/renewal/part2-domain.md).
  */
 @Component
+@ConditionalOnProperty(prefix = "gem", name = "enabled", havingValue = "true")
 public class GemPricePoller {
 
     private static final Logger log = LoggerFactory.getLogger(GemPricePoller.class);

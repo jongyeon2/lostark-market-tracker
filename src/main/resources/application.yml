@@ -50,6 +50,8 @@ news:
 # Recording exists because 경매장 has no history endpoint and gems have no Id (Phase 24 §H5) — an
 # unrecorded hour is lost forever, unlike 거래소 items which Stats[] can backfill (Phase 17.4).
 gem:
+  # 2부(2026-12-23) 경매장·Auction API 제거 → 기본 OFF. 켜면 poller 빈 등록 + /api/gems가 경매장 조회.
+  enabled: ${GEM_ENABLED:false}
   poll-interval-ms: ${GEM_POLL_INTERVAL_MS:3600000}     # 1h between records (fixedDelay)
   initial-delay-ms: ${GEM_INITIAL_DELAY_MS:0}           # boot-time record; tests/seed push this out
 
