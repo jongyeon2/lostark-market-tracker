@@ -15,6 +15,8 @@ Thumbs.db
 # 설계 기록은 .planning/(추적)에 남고, 여기엔 머신 로컬 설정만 들어간다.
 .claude/
 .playwright-mcp/
+# oh-my-claudecode 런타임 상태(세션·프로젝트 메모리) — 머신 로컬. frontend/.omc/ 등 하위 경로 포함.
+.omc/
 
 # Java / Gradle
 .gradle/
