@@ -46,7 +46,9 @@ public class AdminItemService {
     }
 
     public UpsertResult create(TrackedItemRequest request) {
-        return trackedItemRepository.findByExternalItemId(request.externalItemId())
+        // 식별 = (Id, 거래 조건)(V11): 주문서 거래 조건 하나를 재활성화해도 다른 조건 행이나 새 일반 행이 생기지 않게.
+        return trackedItemRepository.findByExternalItemIdAndTradeRemainCount(
+                        request.externalItemId(), request.tradeRemainCount())
                 .map(existing -> {
                     if (existing.isActive()) {
                         throw new DuplicateResourceException(
@@ -59,8 +61,19 @@ public class AdminItemService {
                     return new UpsertResult(trackedItemRepository.save(existing), false);
                 })
                 .orElseGet(() -> {
+                    // 같은 Id에 일반 행과 거래 조건 행이 섞이면 수집기가 한 검색으로 묶어 일반 행에 임의 조건의 가격을
+                    // 넣는다 — 그래서 반대 종류의 행이 이미 있으면 거부한다(V11).
+                    boolean conflict = request.tradeRemainCount() == null
+                            ? trackedItemRepository.existsByExternalItemIdAndTradeRemainCountIsNotNull(request.externalItemId())
+                            : trackedItemRepository.existsByExternalItemIdAndTradeRemainCountIsNull(request.externalItemId());
+                    if (conflict) {
+                        throw new DuplicateResourceException("Item with externalItemId " + request.externalItemId()
+                                + " is already tracked " + (request.tradeRemainCount() == null
+                                ? "per trade condition" : "without a trade condition"));
+                    }
                     TrackedItem saved = trackedItemRepository.save(new TrackedItem(
-                            request.externalItemId(), request.displayName(), request.category()));
+                            request.externalItemId(), request.displayName(), request.category(),
+                            null, null, null, request.tradeRemainCount()));
                     return new UpsertResult(saved, true);
                 });
     }

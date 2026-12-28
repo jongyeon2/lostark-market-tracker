@@ -9,6 +9,8 @@ import com.lostark.tracker.health.CollectionHeartbeat;
 import com.lostark.tracker.repository.CollectionRunRepository;
 import com.lostark.tracker.repository.PriceSnapshotRepository;
 import com.lostark.tracker.repository.TrackedItemRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -19,12 +21,15 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 /**
  * The scheduled collection tick (COLL-01/02). Every {@code fixedDelay} (10 min — fixedDelay so a
@@ -38,6 +43,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 @Component
 public class PriceCollector {
+
+    private static final Logger log = LoggerFactory.getLogger(PriceCollector.class);
 
     private record ItemFuture(TrackedItem item, CompletableFuture<ItemFetchResult> future) {
     }
@@ -96,13 +103,26 @@ public class PriceCollector {
         // Shared per-tick flag: the first 401/403 trips it so remaining items stop calling out (D-08).
         AtomicBoolean fatalAuth = new AtomicBoolean(false);
 
-        // Fan out: one async fetch per item, each bounded by the per-call timeout (D-07).
+        // Fan out: one async fetch per SEARCH (category + name), each bounded by the per-call timeout (D-07).
+        // 거래 조건별 품목(2부 주문서 등)은 같은 검색을 공유하므로 한 번만 호출하고 결과를 품목별로 나눈다 —
+        // 일반 품목은 그룹 크기 1이라 기존과 같은 "품목당 한 호출"이다.
+        Map<String, List<TrackedItem>> searches = items.stream().collect(Collectors.groupingBy(
+                item -> item.getCategory() + '\u0000' + item.getDisplayName(), LinkedHashMap::new, Collectors.toList()));
         List<ItemFuture> futures = new ArrayList<>();
-        for (TrackedItem item : items) {
-            CompletableFuture<ItemFetchResult> future = fetchService
-                    .fetch(item.getId(), item.getExternalItemId(), item.getCategory(), item.getDisplayName(), fatalAuth)
+        for (List<TrackedItem> group : searches.values()) {
+            TrackedItem first = group.get(0);
+            List<ItemFetchService.FetchTarget> targets = group.stream()
+                    .map(i -> new ItemFetchService.FetchTarget(i.getId(), i.getExternalItemId(), i.getTradeRemainCount()))
+                    .toList();
+            CompletableFuture<List<ItemFetchResult>> groupFuture = fetchService
+                    .fetchGroup(targets, first.getCategory(), first.getDisplayName(), fatalAuth)
                     .orTimeout(perCallTimeoutSeconds, TimeUnit.SECONDS);
-            futures.add(new ItemFuture(item, future));
+            for (TrackedItem item : group) {
+                futures.add(new ItemFuture(item, groupFuture.thenApply(results -> results.stream()
+                        .filter(r -> item.getId().equals(r.trackedItemId()))
+                        .findFirst()
+                        .orElse(null))));
+            }
         }
 
         // Wait for all to settle, bounded by the overall timeout (< tick interval, D-07).
@@ -110,6 +130,7 @@ public class PriceCollector {
 
         int succeeded = 0;
         int failed = 0;
+        List<Long> noListingIds = new ArrayList<>();
         boolean anyRateLimited = false;
         for (ItemFuture itf : futures) {
             ItemFetchResult result = settledResult(itf.future());
@@ -120,6 +141,9 @@ public class PriceCollector {
                 // cannot break the collection tick.
                 backfillCaptureService.captureYDayAvg(itf.item(), result);
                 succeeded++;
+            } else if (result != null && result.isNoListing()) {
+                // 거래 조건별 품목에 지금 매물이 없음 — 정상 답이라 실패로 세지 않는다(스냅샷 없음).
+                noListingIds.add(itf.item().getId());
             } else {
                 failed++;
                 if (result != null && "RATE_LIMITED".equals(result.failureReason())) {
@@ -128,7 +152,12 @@ public class PriceCollector {
             }
         }
 
-        String status = succeeded == items.size() ? "SUCCESS"
+        if (!noListingIds.isEmpty()) {
+            // 실패로 세지 않으므로 여기가 유일한 흔적: Id·이름·카테고리 설정이 틀린 품목도 "매물 없음"으로 보이기 때문에,
+            // 같은 품목이 계속 찍히면 시드 설정을 의심한다.
+            log.info("collection tick: {} trade-condition item(s) had no listing: {}", noListingIds.size(), noListingIds);
+        }
+        String status = succeeded + noListingIds.size() == items.size() ? "SUCCESS"
                 : (succeeded == 0 ? "FAILED" : "PARTIAL_SUCCESS");
         // Categorical run marker (D-08/D-14): AUTH_ERROR wins over RATE_LIMITED; never a secret.
         String summaryMessage = fatalAuth.get() ? "AUTH_ERROR" : (anyRateLimited ? "RATE_LIMITED" : null);

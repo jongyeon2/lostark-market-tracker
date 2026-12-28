@@ -121,6 +121,44 @@ class AdminItemControllerIT extends PostgresRedisContainers {
     }
 
     @Test
+    void reactivatingOneTradeConditionTouchesOnlyThatRow() {
+        // 2부 주문서(V11): 같은 Id에 거래 조건별 행이 있다. 한 조건을 끄고 다시 켜면 바로 그 행만 살아나야 한다 —
+        // 거래 조건 없이 재등록하면 새 일반 행(trade_remain_count NULL)이 생겨버린다.
+        TrackedItemResponse t0 = post(new TrackedItemRequest("66112744", "5등급 귀걸이 마력 주입 주문서", "250020", 0)).getBody();
+        TrackedItemResponse t1 = post(new TrackedItemRequest("66112744", "5등급 귀걸이 마력 주입 주문서", "250020", 1)).getBody();
+        assertThat(t0.id()).isNotEqualTo(t1.id());
+        assertThat(t1.tradeRemainCount()).isEqualTo(1);
+        delete(t1.id());
+
+        ResponseEntity<TrackedItemResponse> reactivated = post(
+                new TrackedItemRequest("66112744", "5등급 귀걸이 마력 주입 주문서", "250020", 1));
+
+        assertThat(reactivated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(reactivated.getBody().id()).isEqualTo(t1.id());
+        assertThat(trackedItemRepository.findAll())
+                .filteredOn(it -> it.getExternalItemId().equals("66112744"))
+                .extracting(TrackedItem::getTradeRemainCount)
+                .containsExactlyInAnyOrder(0, 1);
+    }
+
+    @Test
+    void plainAndTradeConditionRowsForTheSameIdAreRejectedBothWays() {
+        // 섞이면 수집기가 한 검색으로 묶어 일반 행에 임의 거래 조건의 가격을 넣는다(V11) — 양방향 409.
+        post(new TrackedItemRequest("66112754", "5등급 반지 마력 주입 주문서", "250030", 0));
+        ResponseEntity<ApiErrorResponse> plain = rest.exchange("/api/admin/items", HttpMethod.POST,
+                AdminAuth.entity(new TrackedItemRequest("66112754", "5등급 반지 마력 주입 주문서", "250030"), adminSecret),
+                ApiErrorResponse.class);
+        assertContract(plain, HttpStatus.CONFLICT);
+
+        post(new TrackedItemRequest("66420011", "생명의 파괴석", "50010"));
+        ResponseEntity<ApiErrorResponse> conditioned = rest.exchange("/api/admin/items", HttpMethod.POST,
+                AdminAuth.entity(new TrackedItemRequest("66420011", "생명의 파괴석", "50010", 1), adminSecret),
+                ApiErrorResponse.class);
+        assertContract(conditioned, HttpStatus.CONFLICT);
+        assertThat(trackedItemRepository.count()).isEqualTo(2);
+    }
+
+    @Test
     void deleteOnMissingIdReturns404Contract() {
         ResponseEntity<ApiErrorResponse> resp = rest.exchange(
                 "/api/admin/items/999999", HttpMethod.DELETE, AdminAuth.entity(adminSecret), ApiErrorResponse.class);

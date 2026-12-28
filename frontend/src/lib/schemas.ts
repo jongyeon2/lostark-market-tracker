@@ -55,6 +55,9 @@ export const trackedItemSchema = z.object({
   iconUrl: z.string().nullable(),
   itemGroup: z.string().nullable(),
   roleGroup: roleGroupSchema.nullable(),
+  // 거래 조건(V11): 2부 주문서처럼 같은 Id·이름이 거래 조건별 품목일 때만 값이 있다. 0 = 구매 후 거래 불가,
+  // n = 구매 시 거래 n회 가능. 일반 품목은 null — 화면 라벨은 itemLabel()이 붙인다.
+  tradeRemainCount: z.number().int().nullable(),
 })
 export type TrackedItem = z.infer<typeof trackedItemSchema>
 
@@ -194,6 +197,7 @@ export type AdminItemRequest = {
   externalItemId: string
   displayName: string
   category?: string
+  tradeRemainCount?: number | null
 }
 
 // ---- News panel read DTO (Phase 17.2) ----

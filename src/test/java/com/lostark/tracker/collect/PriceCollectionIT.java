@@ -9,9 +9,11 @@ import com.lostark.tracker.domain.PriceSnapshot;
 import com.lostark.tracker.domain.TrackedItem;
 import com.lostark.tracker.health.CollectionHeartbeat;
 import com.lostark.tracker.repository.CollectionRunRepository;
+import com.lostark.tracker.repository.ItemDailyStatRepository;
 import com.lostark.tracker.repository.PriceSnapshotRepository;
 import com.lostark.tracker.repository.TrackedItemRepository;
 import com.lostark.tracker.support.PostgresRedisContainers;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +27,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -54,6 +57,8 @@ class PriceCollectionIT extends PostgresRedisContainers {
     LatestPriceCache latestPriceCache;
     @Autowired
     BackfillCaptureService backfillCaptureService;
+    @Autowired
+    ItemDailyStatRepository itemDailyStatRepository;
     // A LOCAL mock (not a @MockitoBean) captures the tick's dead-man ping for verification — MONITORING §9.
     // Deliberately not the context bean: this IT has no `test` profile, so the real @Scheduled collector
     // fires a startup tick (initial-delay defaults to 0); a @MockitoBean would let that stray tick pollute
@@ -75,6 +80,13 @@ class PriceCollectionIT extends PostgresRedisContainers {
         priceSnapshotRepository.deleteAll();
         collectionRunRepository.deleteAll();
         trackedItemRepository.deleteAll();
+    }
+
+    // 거래 조건 테스트는 YDayAvgPrice를 실어 보내므로 백필 캡처가 item_daily_stats 행을 만든다 — 남기면 다른 IT의
+    // tracked_item deleteAll이 FK에 걸린다(공유 Testcontainers DB).
+    @AfterEach
+    void tidyDailyStats() {
+        itemDailyStatRepository.deleteAll();
     }
 
     private TrackedItem seed(String externalId, String name) {
@@ -149,6 +161,42 @@ class PriceCollectionIT extends PostgresRedisContainers {
         assertThat(run.getItemsSucceeded()).isEqualTo(2);
         assertThat(run.getItemsFailed()).isEqualTo(1);
         assertThat(run.getStatus()).isEqualTo("PARTIAL_SUCCESS");
+    }
+
+    @Test
+    void tradeConditionItemsShareOneSearchAndAMissingConditionIsNoListingNotAFailure() {
+        // 2부 주문서: 같은 Id·이름의 거래 조건 0/1/2 품목(V11). 검색 결과엔 조건 0과 2만 매물이 있다.
+        TrackedItem t0 = trackedItemRepository.save(scroll(0));
+        TrackedItem t1 = trackedItemRepository.save(scroll(1));
+        TrackedItem t2 = trackedItemRepository.save(scroll(2));
+        when(apiClient.searchMarketItems(eq("250020"), eq("5등급 귀걸이 마력 주입 주문서")))
+                .thenReturn(new MarketItemsResponse(1, 10, 2, List.of(
+                        new MarketItem(66112744, "5등급 귀걸이 마력 주입 주문서", 136666L, 177791.9, 2),
+                        new MarketItem(66112744, "5등급 귀걸이 마력 주입 주문서", 130000L, 176297.0, 0))));
+
+        collector(2, 3).collectTick();
+
+        // 검색은 한 번만(공유 레이트리밋 예산), 각 품목은 자기 거래 조건의 행으로 매칭.
+        verify(apiClient).searchMarketItems("250020", "5등급 귀걸이 마력 주입 주문서");
+        assertThat(priceSnapshotRepository.findAll())
+                .extracting(snap -> snap.getTrackedItem().getId(), PriceSnapshot::getMinPrice)
+                .containsExactlyInAnyOrder(
+                        tuple(t0.getId(), 130000L),
+                        tuple(t2.getId(), 136666L));
+        assertThat(priceSnapshotRepository.existsByTrackedItem_IdAndCollectedAt(t1.getId(), EXPECTED_COLLECTED_AT))
+                .isFalse();
+
+        // 조건 1은 "지금 매물 없음"이라 실패가 아니다 — 1등급 주문서처럼 흔한 상황이 PARTIAL_SUCCESS를 만들면 안 된다.
+        CollectionRun run = latestRun();
+        assertThat(run.getItemsAttempted()).isEqualTo(3);
+        assertThat(run.getItemsSucceeded()).isEqualTo(2);
+        assertThat(run.getItemsFailed()).isEqualTo(0);
+        assertThat(run.getStatus()).isEqualTo("SUCCESS");
+    }
+
+    private static TrackedItem scroll(int tradeRemainCount) {
+        return new TrackedItem("66112744", "5등급 귀걸이 마력 주입 주문서", "250020", null, "주문서", "MATERIAL",
+                tradeRemainCount);
     }
 
     @Test

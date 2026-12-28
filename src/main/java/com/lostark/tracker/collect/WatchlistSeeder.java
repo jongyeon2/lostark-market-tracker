@@ -8,7 +8,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Seeds the curated watchlist into {@code tracked_item} on startup (D-01/D-02). Idempotent: each
@@ -22,8 +24,8 @@ import java.util.List;
  *
  * <p>Beyond the collection identity, each entry carries the read-path enrichment locked by the
  * Phase 12 + 17.1 + 21 + quick-260714 API spikes (12-/17.1-/21-SPIKE-FINDINGS.md): {@code iconUrl}
- * (CDN base + measured filename), {@code itemGroup} (성장재료/생활재료/보석/아크그리드젬/각인서 — 1부 재련 그룹은 2부 개편으로 제거, V10),
- * and {@code roleGroup} ({@code MATERIAL}/{@code DEALER}/{@code SUPPORT}). All 41 entries below carry
+ * (CDN base + measured filename), {@code itemGroup} (성장재료/생활재료/보석/주문서/아크그리드젬/각인서 — 1부 재련 그룹은 2부 개편으로 제거, V10),
+ * and {@code roleGroup} ({@code MATERIAL}/{@code DEALER}/{@code SUPPORT}). All 88 entries below carry
  * a real, spike-verified {@code Id} and {@code Icon} — no placeholders. The 18 relic engraving recipes
  * share {@code use_9_25.png} (grade-single glyph, not per-engraving), so Phase 14 always labels them by
  * name (D-06); the 35 materials carry distinct icons except the 재련보조 업화·전율 groups (야금술/재봉술 업화
@@ -52,14 +54,49 @@ public class WatchlistSeeder implements ApplicationRunner {
      * spike-locked enrichment (icon URL, item group, role group).
      */
     private record SeedItem(String externalItemId, String displayName, String category,
-                            String iconUrl, String itemGroup, String roleGroup) {
+                            String iconUrl, String itemGroup, String roleGroup, Integer tradeRemainCount) {
+        /** 거래 조건 구분이 없는 일반 품목. */
+        SeedItem(String externalItemId, String displayName, String category,
+                 String iconUrl, String itemGroup, String roleGroup) {
+            this(externalItemId, displayName, category, iconUrl, itemGroup, roleGroup, null);
+        }
     }
 
-    // Spike-verified curation of 41: 1부 24 kept (12-/17.1-/21-/22b-/quick-260714-/quick-260811-SPIKE-FINDINGS,
+    /*
+      2부 마력 주입 주문서 45 = 1~5등급 × 목걸이·귀걸이·반지 × 거래 조건 3종(TradeRemainCount 0/1/2, V11).
+      스파이크 실측(part2-domain.md §6.2): Id = 부위 base + (등급-1), 아이콘 = use_15_{부위 base + (등급-1)}.
+        목걸이 66112730~34 / 250010 / use_15_164~168 · 귀걸이 66112740~44 / 250020 / use_15_170~174
+        반지   66112750~54 / 250030 / use_15_176~180
+      같은 Id·이름의 세 조건은 수집 때 한 번의 검색을 공유한다(ItemFetchService.fetchGroup).
+      6등급 이하는 가치가 거의 없어 제외(사용자 인터뷰 2026-12-28).
+    */
+    private static List<SeedItem> scrolls() {
+        record Part(String name, int idBase, String category, int iconBase) {
+        }
+        List<Part> parts = List.of(
+                new Part("목걸이", 66112730, "250010", 164),
+                new Part("귀걸이", 66112740, "250020", 170),
+                new Part("반지", 66112750, "250030", 176));
+        List<SeedItem> out = new ArrayList<>();
+        for (Part part : parts) {
+            for (int grade = 1; grade <= 5; grade++) {
+                for (int trade = 0; trade <= 2; trade++) {
+                    out.add(new SeedItem(String.valueOf(part.idBase() + grade - 1),
+                            grade + "등급 " + part.name() + " 마력 주입 주문서", part.category(),
+                            ICON_BASE + "use_15_" + (part.iconBase() + grade - 1) + ".png",
+                            "주문서", "MATERIAL", trade));
+                }
+            }
+        }
+        return out;
+    }
+
+    // WATCHLIST = CURATED 43 + scrolls() 45 = 88. CURATED — spike-verified curation of 43: 1부 24 kept (12-/17.1-/21-/22b-/quick-260714-/quick-260811-SPIKE-FINDINGS,
     // minus the 29 1부 재련 items removed by 2부 — V10) + 2부 17 (docs/renewal/part2-domain.md §6.2).
-    // 21 materials (성장재료 8 + 생활재료 1 + 보석 6 + 아크그리드젬 6) + 13 dealer + 7 supporter engravings. Current T4 meta — high-volatility, high-value 스펙업 picks across all 3 role groups —
+    // 23 materials (성장재료 8 + 에스더의 기운 2[거래 조건별] + 생활재료 1 + 보석 6 + 아크그리드젬 6) + 13 dealer
+    // + 7 supporter engravings. Current T4 meta — high-volatility, high-value 스펙업 picks across all 3 role groups —
     // judgment, not a dump.
-    private static final List<SeedItem> WATCHLIST = List.of(
+    private static final List<SeedItem> CURATED = List.of(
             // 2부(2026-12-23) 개편으로 1부 재련 계열 29품목(재련재료 11 · 상급재련 8 · 재련보조 10)은 게임에서
             //   제거·교체돼 시더에서 뺐다. 기존 DB 행은 V10이 active=false로 비활성화(삭제 아님 — 1부 시세 기록 아카이브용).
             //   2부 재련 재료는 스파이크로 Id를 실측한 뒤 추가한다(docs/renewal/part2-domain.md §6).
@@ -74,6 +111,9 @@ public class WatchlistSeeder implements ApplicationRunner {
             new SeedItem("66420001", "장신구 마력핵", "50010", ICON_BASE + "use_15_235.png", "성장재료", "MATERIAL"),
             new SeedItem("66420003", "보구 마력핵", "50010", ICON_BASE + "use_15_234.png", "성장재료", "MATERIAL"),
             new SeedItem("66112802", "운명의 성장 주화 I", "50010", ICON_BASE + "use_15_211.png", "성장재료", "MATERIAL"),
+            // 에스더의 기운 (51100 무기 진화 재료, 에스더 등급) — 주문서처럼 거래 조건별 품목(0 = 구매 후 불가 / 1 = 1회 가능).
+            new SeedItem("66150010", "에스더의 기운", "51100", ICON_BASE + "use_10_81.png", "성장재료", "MATERIAL", 0),
+            new SeedItem("66150010", "에스더의 기운", "51100", ICON_BASE + "use_10_81.png", "성장재료", "MATERIAL", 1),
             // 생활재료 1 (category=90000 생활). API 이름은 끝에 공백이 있는 "생명의 결정 " — ItemName은 부분 일치라
             //   공백 없이 검색해도 되고 매칭은 Id로 한다(D-05). BundleCount=100 → 가격은 100개 묶음 기준. 아이콘은 use/가 아닌 lifelevel/.
             new SeedItem("6899001", "생명의 결정", "90000", ICON_ROOT + "lifelevel/lifelevel_02_115.png", "생활재료", "MATERIAL"),
@@ -118,6 +158,8 @@ public class WatchlistSeeder implements ApplicationRunner {
             new SeedItem("65202105", "유물 중갑 착용 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "SUPPORT")
     );
 
+    private static final List<SeedItem> WATCHLIST = Stream.concat(CURATED.stream(), scrolls().stream()).toList();
+
     private final TrackedItemRepository trackedItemRepository;
 
     public WatchlistSeeder(TrackedItemRepository trackedItemRepository) {
@@ -127,12 +169,12 @@ public class WatchlistSeeder implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         for (SeedItem seed : WATCHLIST) {
-            // Idempotent upsert by external_item_id: insert when absent, otherwise leave existing
-            // (Phase 4 admin CRUD owns later edits — the seeder must not clobber manual changes).
-            trackedItemRepository.findByExternalItemId(seed.externalItemId())
+            // Idempotent upsert by (external_item_id, trade_remain_count) — V11: insert when absent, otherwise
+            // leave existing (Phase 4 admin CRUD owns later edits — the seeder must not clobber manual changes).
+            trackedItemRepository.findByExternalItemIdAndTradeRemainCount(seed.externalItemId(), seed.tradeRemainCount())
                     .orElseGet(() -> trackedItemRepository.save(new TrackedItem(
                             seed.externalItemId(), seed.displayName(), seed.category(),
-                            seed.iconUrl(), seed.itemGroup(), seed.roleGroup())));
+                            seed.iconUrl(), seed.itemGroup(), seed.roleGroup(), seed.tradeRemainCount())));
         }
     }
 }

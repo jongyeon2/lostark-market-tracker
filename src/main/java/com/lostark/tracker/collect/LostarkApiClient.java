@@ -117,6 +117,15 @@ public class LostarkApiClient {
      * @throws NonRetryableApiException any other 4xx (skip-light)
      */
     public ItemDetailResponse getItemDetail(long itemId) {
+        return selectTradedDetail(getItemDetails(itemId));
+    }
+
+    /**
+     * 같은 Id의 상세 원소 배열을 그대로 돌려준다(오류 분류는 {@link #getItemDetail}과 같다). 2부 주문서처럼 원소마다
+     * {@code TradeRemainCount}가 다른 품목은 호출자가 거래 조건으로 원소를 고른다 — Id당 한 번만 호출해 거래 조건별
+     * 품목들이 나눠 쓰게 하려는 것(공유 레이트리밋 예산 절약, part2-domain.md §6.3).
+     */
+    public List<ItemDetailResponse> getItemDetails(long itemId) {
         try {
             ItemDetailResponse[] details = restClient.get()
                     .uri("/markets/items/{id}", itemId)
@@ -139,7 +148,7 @@ public class LostarkApiClient {
                                 throw new NonRetryableApiException("Lostark client error (HTTP " + res.getStatusCode().value() + ")");
                             })
                     .body(ItemDetailResponse[].class);
-            return selectTradedDetail(details);
+            return details == null ? List.of() : List.of(details);
         } catch (ResourceAccessException e) {
             // Connect/read timeout or other I/O — transient (D-10). No key in the message.
             throw new TransientApiException("Lostark I/O or timeout", e);
@@ -241,11 +250,12 @@ public class LostarkApiClient {
      * TradeRemainCount-independent. Materials return a single element (a no-op); an empty or all-zero
      * array yields the first element's (empty) Stats.
      */
-    private static ItemDetailResponse selectTradedDetail(ItemDetailResponse[] details) {
-        if (details == null || details.length == 0) {
+    /** 거래 조건 구분이 없는 품목용: 실제 거래가 가장 많은 원소(각인서의 귀속 1회 원소는 Stats가 전부 0). */
+    public static ItemDetailResponse selectTradedDetail(List<ItemDetailResponse> details) {
+        if (details == null || details.isEmpty()) {
             return new ItemDetailResponse(List.of());
         }
-        ItemDetailResponse best = details[0];
+        ItemDetailResponse best = details.get(0);
         long bestTrades = totalTradeCount(best);
         for (ItemDetailResponse candidate : details) {
             long trades = totalTradeCount(candidate);

@@ -41,9 +41,9 @@ interface CategoryDef {
   보석은 2부에 거래소 일반 품목(TrackedItem)이 되어 여기 재료 leaf로 들어온다 — 아래 GEM_CATEGORY_ID(1부 경매장
   /api/gems 전용 leaf)는 gem.enabled=false라 항상 비어 숨겨진다. 화면 구성 개편은 리뉴얼 UI 단계에서.
 */
-const MATERIAL_GROUPS = ['성장재료', '보석', '생활재료', '아크그리드젬'] as const
+const MATERIAL_GROUPS = ['성장재료', '보석', '주문서', '생활재료', '아크그리드젬'] as const
 
-// Canonical display order: 각인서(딜러→서포터) → 재료(성장재료→보석→생활재료→아크그리드젬).
+// Canonical display order: 각인서(딜러→서포터) → 재료(성장재료→보석→주문서→생활재료→아크그리드젬).
 const CATEGORY_DEFS: readonly CategoryDef[] = [
   { id: 'dealer', label: '딜러 각인', group: '각인서', match: (i) => i.roleGroup === 'DEALER' },
   { id: 'support', label: '서포터 각인', group: '각인서', match: (i) => i.roleGroup === 'SUPPORT' },

@@ -10,7 +10,8 @@ public record TrackedItemResponse(
         boolean active,
         String iconUrl,
         String itemGroup,
-        String roleGroup
+        String roleGroup,
+        Integer tradeRemainCount
 ) {
     public static TrackedItemResponse from(TrackedItem item) {
         return new TrackedItemResponse(
@@ -21,7 +22,8 @@ public record TrackedItemResponse(
                 item.isActive(),
                 item.getIconUrl(),
                 item.getItemGroup(),
-                item.getRoleGroup()
+                item.getRoleGroup(),
+                item.getTradeRemainCount()
         );
     }
 }

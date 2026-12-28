@@ -17,5 +17,12 @@ public record MarketItem(
         @JsonProperty("Id") long id,
         @JsonProperty("Name") String name,
         @JsonProperty("CurrentMinPrice") Long currentMinPrice,
-        @JsonProperty("YDayAvgPrice") Double yDayAvgPrice) {
+        @JsonProperty("YDayAvgPrice") Double yDayAvgPrice,
+        // 같은 Id의 거래 조건 구분(2부 주문서 등). 일반 품목은 null — V11 / part2-domain.md §6.3.
+        @JsonProperty("TradeRemainCount") Integer tradeRemainCount) {
+
+    /** 거래 조건 구분이 없는 일반 품목. */
+    public MarketItem(long id, String name, Long currentMinPrice, Double yDayAvgPrice) {
+        this(id, name, currentMinPrice, yDayAvgPrice, null);
+    }
 }

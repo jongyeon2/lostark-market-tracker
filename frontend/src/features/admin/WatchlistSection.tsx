@@ -19,6 +19,7 @@ import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useAddItem, useAdminItems, useDeactivateItem, useReactivateItem } from '@/lib/queries'
 import type { AdminItemRequest, TrackedItem } from '@/lib/schemas'
+import { itemLabel } from '@/features/_shared/itemLabel'
 
 /*
   워치리스트 CRUD section (ADMINUI-04), replacing the 15-02 placeholder. Consumes 15-01's
@@ -198,7 +199,7 @@ export function WatchlistSection() {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <ItemIcon iconUrl={item.iconUrl} roleGroup={item.roleGroup} size="sm" />
-                        <span className="font-semibold whitespace-normal">{item.displayName}</span>
+                        <span className="font-semibold whitespace-normal">{itemLabel(item)}</span>
                         <RoleBadge roleGroup={item.roleGroup} />
                       </div>
                     </TableCell>

@@ -118,6 +118,40 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
     }
 
     @Test
+    void tradeConditionItemsSharingAnIdGetTheirOwnElementFromOneDetailCall() {
+        // 2부 주문서: 같은 Id에 거래 조건 0/1/2 품목. 상세 배열은 원소마다 TradeRemainCount가 다르고, 실측상
+        // Stats가 전부 0인 원소(3)도 섞여 온다(part2-domain.md §6.3).
+        String id = "7" + System.nanoTime();
+        List<TrackedItem> scrolls = new ArrayList<>();
+        for (int trade = 0; trade <= 2; trade++) {
+            scrolls.add(trackedItemRepository.save(new TrackedItem(
+                    id, "5등급 귀걸이 마력 주입 주문서", "250020", null, "주문서", "MATERIAL", trade)));
+        }
+        List<ItemDetailResponse> details = new ArrayList<>();
+        for (int trade = 3; trade >= 0; trade--) {
+            double avg = trade == 3 ? 0.0 : 170000.0 + trade * 1000;
+            details.add(new ItemDetailResponse(List.of(new MarketStat(BASE.toString(), avg, trade == 3 ? 0L : 100L)), trade));
+        }
+        when(apiClient.getItemDetails(Long.parseLong(id))).thenReturn(details);
+        try {
+            runner.backfill();
+
+            // 거래 조건 품목 셋이 상세 호출 한 번을 나눠 쓴다(레이트리밋 예산).
+            verify(apiClient).getItemDetails(Long.parseLong(id));
+            for (TrackedItem scroll : scrolls) {
+                List<ItemDailyStat> rows = itemDailyStatRepository
+                        .findByTrackedItemIdAndStatDateBetweenOrderByStatDateAsc(scroll.getId(), BASE, BASE);
+                assertThat(rows).hasSize(1);
+                assertThat(rows.get(0).getAvgPrice().doubleValue())
+                        .isEqualTo(170000.0 + scroll.getTradeRemainCount() * 1000);
+            }
+        } finally {
+            itemDailyStatRepository.deleteAll();
+            scrolls.forEach(t -> trackedItemRepository.deleteById(t.getId()));
+        }
+    }
+
+    @Test
     void engravingItemsAreAlsoBackfilled() {
         runner.backfill();
 
