@@ -32,7 +32,7 @@
 
 ## Deployment
 
-**`main`에 push(머지)하면 곧바로 운영 배포된다** (`.github/workflows/ci.yml`, 저장소 변수 `DEPLOY_ENABLED=true`).
+**`main`에 머지하면 테스트·이미지 빌드까지 자동, 운영 배포(`deploy` job)는 GitHub environment `production`의 필수 승인(jongyeon2) 후 실행된다** (`.github/workflows/ci.yml`, 저장소 변수 `DEPLOY_ENABLED=true`). 승인은 Actions 실행 화면의 Review deployments.
 
 - 문서·기록만 바뀐 push(`docs/`, `.planning/`, `frontend/docs/`, `*.md`, `.gitignore`, `.github/dependabot.yml`)는 `changes` job이 판정해 `images`·`deploy`를 skip한다. 이 목록 밖 파일이 하나라도 바뀌면 배포된다.
 - 흐름: `backend` + `frontend` 테스트 → `changes`(경로 판정) → `images`(arm64 이미지를 GHCR에 push, 태그 `sha-<7자리>`·`latest`) → `deploy`(Tailscale SSH → VM에서 `docker compose pull && up -d` → `https://loaket.kr` 스모크)
