@@ -54,12 +54,49 @@ jobs:
       - name: Type-check and build
         run: npm run build
 
-  # main push가 백엔드+프론트 게이트를 통과하면 app·web 이미지를 GHCR에 push.
+  # main push가 런타임에 영향을 주는 파일을 바꿨는지 판정한다. 문서·기록만 바뀐 머지는
+  # images·deploy를 skip해서 같은 코드의 불필요한 재기동(수집 공백)을 막는다. 테스트 job은 그대로 돈다.
+  # 판정이 불확실하면(첫 push·force push로 before 커밋 없음 등) 안전하게 runtime=true로 배포한다.
+  changes:
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    outputs:
+      runtime: ${{ steps.filter.outputs.runtime }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Detect runtime-affecting changes
+        id: filter
+        env:
+          BEFORE: ${{ github.event.before }}
+          # 이미지·배포 결과에 영향 없는 경로(.dockerignore가 빼거나 dist에 안 들어가는 것들).
+          SKIP_RE: '^(docs/|\.planning/|frontend/docs/)|\.md$|^\.gitignore$|^\.github/dependabot\.yml$'
+        run: |
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "before 커밋을 확인할 수 없음 → 배포 진행"
+            echo "runtime=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git -c core.quotepath=false diff --name-only "$BEFORE" "$GITHUB_SHA")
+          echo "변경 파일:"; printf '  %s\n' $changed
+          runtime_files=$(printf '%s\n' "$changed" | grep -vE "$SKIP_RE" | grep -v '^$' || true)
+          if [ -n "$runtime_files" ]; then
+            echo "런타임 영향 파일 있음 → 배포 진행:"; printf '  %s\n' $runtime_files
+            echo "runtime=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "문서·기록만 변경 → images·deploy skip"
+            echo "runtime=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # main push가 백엔드+프론트 게이트를 통과하고 런타임 변경이 있으면 app·web 이미지를 GHCR에 push.
   # runs-on 네이티브 arm64(GitHub-hosted, VM Ampere와 동일 arch라 QEMU 없이 빠름). 미가용 시
   # ubuntu-latest + docker/setup-qemu-action@v3 + platforms 유지로 폴백(빌드는 느려짐).
   images:
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
-    needs: [backend, frontend]
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.changes.outputs.runtime == 'true' }}
+    needs: [backend, frontend, changes]
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
