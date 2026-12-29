@@ -10,19 +10,17 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
- * The 4A shared window query (D-06, design decision 4A / Task T6).
+ * 4A 공용 기간 쿼리(D-06, 설계 결정 4A / Task T6).
  *
- * <p>For one {@code [from, to]} window it composes exactly TWO read queries — the item's snapshots
- * (ascending) and the events overlapping the window — and returns them bundled, doing NO
- * item-existence check and NO DTO mapping. Keeping it pure data-access (two queries, no per-row
- * N+1) is deliberate: the timeline endpoint maps the bundle here, and Phase 5 event-impact reuses
- * this exact method to gather pre/post-event snapshots, so the inclusive UTC boundary semantics are
- * defined and tested in one place.
+ * <p>{@code [from, to]} 기간 하나에 대해 정확히 두 개의 조회 쿼리, 즉 품목의 스냅샷(오름차순)과 기간에 겹치는
+ * 이벤트를 실행해 묶어서 반환한다. 품목 존재 확인도 DTO 변환도 하지 않는다. 순수한 데이터 접근(쿼리 두 개, 행별 N+1
+ * 없음)으로 유지한 것은 의도적이다. 타임라인 엔드포인트가 이 묶음을 변환해 쓰고, Phase 5 이벤트 영향도 바로 이
+ * 메서드를 재사용해 이벤트 전후 스냅샷을 모으므로, 양 끝을 포함하는 UTC 경계의 의미를 한곳에서 정의하고 테스트한다.
  */
 @Service
 public class WindowQueryService {
 
-    /** The window bundle: the item's window snapshots (ascending) and the events overlapping it. */
+    /** 기간 묶음: 품목의 기간 내 스냅샷(오름차순)과 겹치는 이벤트. */
     public record WindowResult(List<PriceSnapshot> snapshots, List<GameEvent> events) {
     }
 

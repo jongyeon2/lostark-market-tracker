@@ -5,10 +5,9 @@ import com.lostark.tracker.collection.domain.CollectionRun;
 import java.time.OffsetDateTime;
 
 /**
- * The collection-pipeline health snapshot (OPS-01, D-12): the latest run's timestamps, per-item
- * counts, status, and the categorical {@code summaryMessage} marker (AUTH_ERROR / RATE_LIMITED or
- * null). Counts/timestamps/markers ONLY — there is deliberately no field for the API key,
- * Authorization header, or any secret (the marker is already safe by Phase 2 construction).
+ * 수집 파이프라인 상태 스냅샷(OPS-01, D-12): 최근 실행의 시각, 품목별 건수, 상태, 분류 마커
+ * {@code summaryMessage}(AUTH_ERROR / RATE_LIMITED 또는 null). 건수·시각·마커만 담는다. API 키, Authorization 헤더
+ * 등 비밀값을 담을 필드는 의도적으로 두지 않았다(마커는 Phase 2에서 만들 때부터 안전하다).
  */
 public record CollectionHealthResponse(
         OffsetDateTime lastRunAt,
@@ -19,7 +18,7 @@ public record CollectionHealthResponse(
         String status,
         String summaryMessage
 ) {
-    /** Map the latest run; {@code lastRunAt} is its finish instant (D-12). */
+    /** 최근 실행을 응답으로 변환한다. {@code lastRunAt}은 종료 시각이다(D-12). */
     public static CollectionHealthResponse from(CollectionRun run) {
         return new CollectionHealthResponse(
                 run.getFinishedAt(),
@@ -31,7 +30,7 @@ public record CollectionHealthResponse(
                 run.getSummaryMessage());
     }
 
-    /** Defined response when the pipeline has not run yet — no crash, status {@code NO_RUNS}. */
+    /** 파이프라인이 아직 한 번도 실행되지 않았을 때의 응답. 오류 없이 상태 {@code NO_RUNS}를 반환한다. */
     public static CollectionHealthResponse noRuns() {
         return new CollectionHealthResponse(null, null, 0, 0, 0, "NO_RUNS", null);
     }

@@ -17,14 +17,14 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
- * One backfilled daily-average price for an item on a given calendar day, tagged with its
- * {@link DailyStatSource} (Phase 17.4, D-05). A purely additive layer alongside — never inside —
- * {@code price_snapshot}: collect/cache/event-impact never touch this table.
+ * 특정 날짜의 품목 하나에 대해 백필된 일별 평균가. {@link DailyStatSource}로 출처를 표시한다(Phase 17.4, D-05).
+ * {@code price_snapshot} 안이 아니라 옆에 순수하게 추가한 계층이며, collect/cache/event-impact는 이 테이블을
+ * 건드리지 않는다.
  *
- * <p>This entity backs read/validation ({@code ddl-auto=validate} against V6). The actual write is
- * an idempotent native upsert in {@link com.lostark.tracker.price.repository.ItemDailyStatRepository}, so
- * a re-run refreshes {@code avgPrice} in place instead of appending duplicates (D-03). Timestamps
- * follow the {@code GameEvent} @PrePersist/@PreUpdate pattern.
+ * <p>이 엔티티는 조회와 검증(V6에 대한 {@code ddl-auto=validate})에 쓴다. 실제 쓰기는
+ * {@link com.lostark.tracker.price.repository.ItemDailyStatRepository}의 멱등 네이티브 upsert이므로, 다시 실행하면
+ * 중복 행을 추가하지 않고 {@code avgPrice}를 그 자리에서 갱신한다(D-03). 타임스탬프는 {@code GameEvent}의
+ * {@code @PrePersist}/{@code @PreUpdate} 패턴을 따른다.
  */
 @Entity
 @Table(name = "item_daily_stats")
@@ -34,8 +34,8 @@ public class ItemDailyStat {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Scalar FK column (no @ManyToOne): the backfill layer references tracked_item by id only,
-    // keeping this table decoupled from the price_snapshot association graph.
+    // 스칼라 FK 컬럼(@ManyToOne 없음): 백필 계층은 tracked_item을 id로만 참조해, 이 테이블을 price_snapshot 연관
+    // 그래프와 분리한다.
     @Column(name = "tracked_item_id", nullable = false)
     private Long trackedItemId;
 

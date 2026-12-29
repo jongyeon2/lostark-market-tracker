@@ -1,9 +1,6 @@
 package com.lostark.tracker.event.domain;
 
-/**
- * Kinds of game events that can be correlated with price movements.
- * Persisted as a string (see {@link GameEvent#getEventType()}).
- */
+/** 가격 변동과 상관을 볼 수 있는 게임 이벤트의 종류. 문자열로 저장한다({@link GameEvent#getEventType()} 참고). */
 public enum EventType {
     LOA_ON,
     MAJOR_UPDATE,

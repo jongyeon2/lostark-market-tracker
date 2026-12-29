@@ -18,10 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Admin CRUD for game events behind the (04-02) shared-secret gate (ADMIN-01): POST 201 + created
- * resource, GET 200 (occurred_at desc), PUT 200 full replace, DELETE 204 empty body (D-06, D-08).
- * Binds {@link GameEventRequest} (never the entity) to block mass-assignment of id/timestamps
- * (D-09, D-10). Never logs request bodies or any header.
+ * (04-02의) 공유 비밀값 게이트 뒤의 게임 이벤트 관리자 CRUD(ADMIN-01): POST는 201 + 생성된 리소스, GET은
+ * 200(occurred_at 내림차순), PUT은 200 전체 교체, DELETE는 204 빈 본문(D-06, D-08). 엔티티가 아니라
+ * {@link GameEventRequest}를 바인딩해 id·타임스탬프의 mass-assignment를 막는다(D-09, D-10). 요청 본문이나 헤더는
+ * 절대 로그에 남기지 않는다.
  */
 @RestController
 @RequestMapping("/api/admin/events")

@@ -1,5 +1,5 @@
-# Dev profile: targets the docker-compose Postgres + Redis services.
-# Values resolve from .env (see .env.example) with localhost compose defaults as fallback.
+# Dev 프로파일: docker-compose의 Postgres + Redis를 사용한다.
+# 값은 .env(.env.example 참고)에서 읽고, 없으면 localhost compose 기본값을 쓴다.
 spring:
   datasource:
     url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/lostark}
@@ -10,11 +10,10 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
-# Collection: delay the FIRST scheduled tick so WatchlistSeeder (an ApplicationRunner, which Spring
-# runs in callRunners — AFTER the @Scheduled scheduler is already started in finishRefresh) finishes
-# upserting the 15-item watchlist before the collector reads findByActiveTrue(). Dev's default
-# initial-delay-ms=0 otherwise fires the first tick against an empty tracked_item table
-# (items_attempted=0, mis-recorded SUCCESS, 0 snapshots → every card shows "최신가 아직 없음").
-# Only the first tick is delayed; fixedDelay stays at the 10-min default. (seed/test already use 1h.)
+# 수집: 첫 스케줄 틱을 늦춰, 수집기가 findByActiveTrue()를 읽기 전에 WatchlistSeeder가 워치리스트 upsert를
+# 끝내게 한다(ApplicationRunner는 callRunners에서 실행되는데, @Scheduled 스케줄러는 그보다 앞선 finishRefresh에서
+# 이미 시작된다). 늦추지 않으면 dev 기본값 initial-delay-ms=0 때문에 첫 틱이 빈 tracked_item에서 돈다
+# (items_attempted=0, SUCCESS로 잘못 기록, 스냅샷 0건 → 모든 카드가 "최신가 아직 없음").
+# 첫 틱만 늦추며 fixedDelay는 기본 10분 그대로다. (seed/test는 이미 1시간을 쓴다.)
 collection:
   initial-delay-ms: 10000

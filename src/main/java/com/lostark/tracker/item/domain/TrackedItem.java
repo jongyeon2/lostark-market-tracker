@@ -12,8 +12,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
- * A marketable item on the watchlist. Identified to the external API by {@code externalItemId}
- * plus a human-readable {@code displayName} (DATA-03).
+ * 워치리스트에 있는 거래 가능 품목. 외부 API에서는 {@code externalItemId}와 사람이 읽는 {@code displayName}으로
+ * 식별한다(DATA-03).
  */
 @Entity
 @Table(name = "tracked_item")
@@ -38,9 +38,8 @@ public class TrackedItem {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
-    // Read-path additive enrichment (V4, v1.2): nullable display metadata transcribed from the
-    // Phase 12 spike curation. Never touched by collect/cache/event-impact; seed-time immutable
-    // (no setters — JPA uses field access).
+    // 조회 경로용 부가 정보(V4, v1.2): Phase 12 스파이크에서 정리한 표시용 메타데이터를 옮긴 nullable 필드.
+    // collect/cache/event-impact는 건드리지 않으며 시드 이후 바뀌지 않는다(setter 없음, JPA는 필드 접근 사용).
     @Column(name = "icon_url")
     private String iconUrl;
 

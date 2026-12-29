@@ -7,10 +7,9 @@ import jakarta.validation.constraints.NotNull;
 import java.time.OffsetDateTime;
 
 /**
- * Request body for creating ({@code POST}) and full-replacing ({@code PUT}) a game event (D-06).
- * Bound instead of the {@code GameEvent} entity so {@code id}/{@code createdAt}/{@code updatedAt}
- * cannot be mass-assigned from the body (D-07, D-10). The three core fields are required; a
- * {@code @Valid} violation returns 400 on the shared error contract. {@code description} is optional.
+ * 게임 이벤트 생성({@code POST})과 전체 교체({@code PUT})의 요청 본문(D-06). {@code GameEvent} 엔티티 대신 바인딩해
+ * 본문에서 {@code id}/{@code createdAt}/{@code updatedAt}을 mass-assign할 수 없게 한다(D-07, D-10). 핵심 세 필드는
+ * 필수이고 {@code @Valid} 위반은 공통 오류 계약의 400을 반환한다. {@code description}은 선택값이다.
  */
 public record GameEventRequest(
         @NotNull EventType eventType,

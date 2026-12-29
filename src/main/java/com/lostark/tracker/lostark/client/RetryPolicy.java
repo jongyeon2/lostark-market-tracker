@@ -6,17 +6,17 @@ import com.lostark.tracker.lostark.error.TransientApiException;
 import java.util.function.Supplier;
 
 /**
- * Explicit, hand-rolled bounded retry (D-09/D-10) — deliberately NOT {@code @Retryable} AOP so the
- * policy is visible and unit-testable (consistent with the self-built token bucket).
+ * 직접 구현한 명시적 유한 재시도(D-09/D-10). 정책이 코드에 드러나고 단위 테스트할 수 있도록 의도적으로
+ * {@code @Retryable} AOP를 쓰지 않는다(직접 구현한 토큰 버킷과 같은 방침).
  *
  * <ul>
- *   <li>Retries {@link RateLimitedApiException} (honors {@code Retry-After} first, else exponential
- *       backoff) and {@link TransientApiException} (exponential backoff), up to {@code maxAttempts}.</li>
- *   <li>Does NOT retry {@code AuthApiException} (fatal) or {@code NonRetryableApiException} — those
- *       propagate immediately on the first attempt.</li>
+ *   <li>{@link RateLimitedApiException}({@code Retry-After}를 먼저 따르고, 없으면 지수 백오프)과
+ *   {@link TransientApiException}(지수 백오프)을 {@code maxAttempts}까지 재시도한다.</li>
+ *   <li>{@code AuthApiException}(치명적)과 {@code NonRetryableApiException}은 재시도하지 않는다. 첫 시도에서 바로
+ *   전파된다.</li>
  * </ul>
  *
- * The {@link Sleeper} is injected so tests assert the backoff schedule without real waiting.
+ * {@link Sleeper}를 주입받으므로 테스트는 실제로 기다리지 않고 백오프 일정을 검증한다.
  */
 public class RetryPolicy {
 
@@ -53,11 +53,11 @@ public class RetryPolicy {
                 }
                 sleeper.sleep(backoffMillis(attempt));
             }
-            // AuthApiException / NonRetryableApiException are not caught here -> propagate immediately.
+            // AuthApiException / NonRetryableApiException은 여기서 잡지 않는다 -> 즉시 전파.
         }
     }
 
     private long backoffMillis(int attempt) {
-        return baseBackoffMillis * (1L << (attempt - 1)); // base, base*2, base*4, ...
+        return baseBackoffMillis * (1L << (attempt - 1)); // base, base*2, base*4, ... (지수 증가)
     }
 }

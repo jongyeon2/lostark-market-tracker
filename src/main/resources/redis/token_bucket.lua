@@ -1,17 +1,16 @@
--- Atomic token-bucket consume + lazy refill (D-03).
--- One round trip does the whole read-refill-decrement-write so concurrent callers
--- cannot double-spend a token (the consume+refill is atomic — no Java-side race).
+-- 원자적 토큰 버킷 소비 + 지연 충전(D-03).
+-- 읽기·충전·차감·쓰기를 왕복 한 번에 처리하므로 동시 호출자가 같은 토큰을 두 번 쓸 수 없다
+-- (소비와 충전이 원자적이라 Java 쪽 경합이 없다).
 --
--- KEYS[1] = bucket hash key (global single bucket — one API key, D-03)
--- ARGV[1] = now_ms        (clock injected from Java so tests are deterministic)
--- ARGV[2] = capacity      (max tokens)
--- ARGV[3] = refill_per_sec (tokens regenerated per second)
--- ARGV[4] = requested     (tokens to consume this call)
--- returns 1 when granted, 0 when throttled.
+-- KEYS[1] = 버킷 해시 키        (전역 단일 버킷, API 키 하나, D-03)
+-- ARGV[1] = now_ms              (테스트가 결정적이도록 Java에서 시계를 주입)
+-- ARGV[2] = capacity            (최대 토큰 수)
+-- ARGV[3] = refill_per_sec      (초당 충전되는 토큰 수)
+-- ARGV[4] = requested           (이번 호출에서 소비할 토큰 수)
+-- 허용되면 1, 제한되면 0을 반환한다.
 --
--- NOTE: Redis converts Lua numbers passed to redis.call into INTEGERS (truncating
--- fractional tokens). Tokens accrue fractionally, so they are stored with tostring()
--- to preserve the float across calls.
+-- 주의: Redis는 redis.call에 넘긴 Lua 숫자를 정수로 바꾼다(토큰의 소수 부분이 잘린다). 토큰은 소수 단위로
+-- 쌓이므로, 호출 사이에 소수 값을 보존하려고 tostring()으로 저장한다.
 
 local key = KEYS[1]
 local now = tonumber(ARGV[1])
@@ -24,7 +23,7 @@ local tokens = tonumber(data[1])
 local lastRefill = tonumber(data[2])
 
 if tokens == nil or lastRefill == nil then
-  -- First ever access: bucket starts full.
+  -- 최초 접근: 버킷은 가득 찬 상태로 시작한다.
   tokens = capacity
   lastRefill = now
 end
@@ -41,6 +40,6 @@ if tokens >= requested then
 end
 
 redis.call('HMSET', key, 'tokens', tostring(tokens), 'last_refill_ms', tostring(lastRefill))
--- Bound key lifetime so abandoned buckets do not leak; refreshed on every access.
+-- 쓰이지 않는 버킷이 남지 않도록 키 수명을 제한한다. 접근할 때마다 갱신된다.
 redis.call('PEXPIRE', key, 3600000)
 return acquired

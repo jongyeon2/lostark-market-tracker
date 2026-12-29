@@ -30,14 +30,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
- * The scheduled collection tick (COLL-01/02). Every {@code fixedDelay} (10 min — fixedDelay so a
- * tick never overlaps the previous one) it: opens a {@code collection_run} (RUNNING), computes one
- * tick-normalized {@code collected_at} shared by the whole tick (D-15), fans out one async fetch
- * per active item through {@link ItemFetchService}, and awaits them with {@code allOf().get(...)}
- * under a per-call timeout AND an overall timeout below the tick interval (D-07 — the one CRITICAL
- * failure mode). Only successful results are persisted (idempotently, UNIQUE — D-16); a slow or
- * failed item writes no snapshot and is reflected only in the run counts. Finally it finalizes the
- * run with counts + a count-based status (refined further in 02-03).
+ * 예약 실행되는 수집 틱(COLL-01/02). {@code fixedDelay}(10분, 이전 틱과 절대 겹치지 않도록 fixedDelay 사용)마다
+ * 다음을 수행한다. {@code collection_run}을 RUNNING으로 열고, 틱 전체가 공유하는 정규화된 {@code collected_at}
+ * 하나를 계산한다(D-15). {@link ItemFetchService}로 활성 품목 조회를 비동기로 fan-out하고,
+ * {@code allOf().get(...)}으로 기다린다. 이때 호출별 타임아웃과 틱 간격보다 짧은 전체 타임아웃을 함께 건다(D-07,
+ * 유일한 CRITICAL 실패 모드). 성공한 결과만 저장하고(멱등, UNIQUE, D-16), 느리거나 실패한 품목은 스냅샷 없이 실행
+ * 건수에만 반영한다. 마지막으로 건수와 건수 기반 상태로 실행을 마무리한다(02-03에서 더 세분화).
  */
 @Component
 public class PriceCollector {
@@ -81,8 +79,8 @@ public class PriceCollector {
     }
 
     /**
-     * The run's logical timestamp: run-start instant in UTC truncated to the minute (D-15). Every
-     * snapshot in the tick shares it; a retried tick within the same minute collides idempotently.
+     * 실행의 논리적 시각: UTC 실행 시작 시각을 분 단위로 절삭한 값(D-15). 틱의 모든 스냅샷이 공유하며, 같은 분
+     * 안에서 재시도된 틱은 멱등하게 충돌한다.
      */
     public static OffsetDateTime normalizeCollectedAt(OffsetDateTime startedAt) {
         return startedAt.withOffsetSameInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.MINUTES);
@@ -98,10 +96,10 @@ public class PriceCollector {
         CollectionRun run = collectionRunRepository.save(
                 new CollectionRun(startedAt, null, items.size(), 0, 0, "RUNNING"));
 
-        // Shared per-tick flag: the first 401/403 trips it so remaining items stop calling out (D-08).
+        // 틱마다 공유하는 플래그: 첫 401/403이 이 플래그를 세우면 남은 품목은 외부 호출을 멈춘다(D-08).
         AtomicBoolean fatalAuth = new AtomicBoolean(false);
 
-        // Fan out: one async fetch per SEARCH (category + name), each bounded by the per-call timeout (D-07).
+        // Fan-out: 검색(카테고리 + 이름)마다 비동기 조회 하나. 각각 호출별 타임아웃으로 제한한다(D-07).
         // 거래 조건별 품목(2부 주문서 등)은 같은 검색을 공유하므로 한 번만 호출하고 결과를 품목별로 나눈다 —
         // 일반 품목은 그룹 크기 1이라 기존과 같은 "품목당 한 호출"이다.
         Map<String, List<TrackedItem>> searches = items.stream().collect(Collectors.groupingBy(
@@ -123,7 +121,7 @@ public class PriceCollector {
             }
         }
 
-        // Wait for all to settle, bounded by the overall timeout (< tick interval, D-07).
+        // 모두 끝나기를 기다리되 전체 타임아웃(< 틱 간격, D-07)으로 제한한다.
         awaitAll(futures);
 
         int succeeded = 0;
@@ -134,9 +132,8 @@ public class PriceCollector {
             ItemFetchResult result = settledResult(itf.future());
             if (result != null && result.isSuccess()) {
                 persistSnapshot(itf.item(), collectedAt, result);
-                // Additive fail-open backfill hook (BACKFILL-01): ride this success to capture the
-                // free YDayAvgPrice. Runs after the snapshot is committed and never throws, so it
-                // cannot break the collection tick.
+                // 덧붙인 fail-open 백필 훅(BACKFILL-01): 이번 성공에 얹혀 추가 비용 없이 YDayAvgPrice를 저장한다.
+                // 스냅샷이 커밋된 뒤 실행되고 예외를 던지지 않으므로 수집 틱을 깨뜨릴 수 없다.
                 backfillCaptureService.captureYDayAvg(itf.item(), result);
                 succeeded++;
             } else if (result != null && result.isNoListing()) {
@@ -157,16 +154,16 @@ public class PriceCollector {
         }
         String status = succeeded + noListingIds.size() == items.size() ? "SUCCESS"
                 : (succeeded == 0 ? "FAILED" : "PARTIAL_SUCCESS");
-        // Categorical run marker (D-08/D-14): AUTH_ERROR wins over RATE_LIMITED; never a secret.
+        // 실행 분류 마커(D-08/D-14): AUTH_ERROR가 RATE_LIMITED보다 우선한다. 비밀값은 절대 담지 않는다.
         String summaryMessage = fatalAuth.get() ? "AUTH_ERROR" : (anyRateLimited ? "RATE_LIMITED" : null);
         run.finish(OffsetDateTime.now(clock), succeeded, failed, status);
         run.setSummaryMessage(summaryMessage);
         collectionRunRepository.save(run);
 
-        // Additive fail-open dead-man ping (MONITORING §4/§7): report the tick to the external switch
-        // AFTER the run is persisted, so a ping problem can never affect the run record. Judged by the
-        // succeeded count (not `status`): succeeded==0 pings /fail for an immediate alert; an empty
-        // watchlist's false SUCCESS is thus reported as a failure. No-op when the ping URL is unset.
+        // 덧붙인 fail-open dead-man ping(MONITORING §4/§7): 실행이 저장된 뒤에 틱을 외부 스위치에 알리므로, ping
+        // 문제가 실행 기록에 영향을 줄 수 없다. `status`가 아니라 succeeded 건수로 판단한다. succeeded==0이면
+        // /fail로 ping을 보내 즉시 알리고, 워치리스트가 비어 생기는 거짓 SUCCESS도 이렇게 실패로 보고된다. ping
+        // URL이 없으면 아무 일도 하지 않는다.
         heartbeat.report(succeeded);
     }
 
@@ -175,15 +172,15 @@ public class PriceCollector {
         try {
             CompletableFuture.allOf(all).get(overallTimeoutSeconds, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
-            // Overall backstop tripped — unfinished items are counted failed below; never block the tick.
+            // 전체 타임아웃 도달. 끝나지 않은 품목은 아래에서 실패로 센다. 틱을 절대 막지 않는다.
         } catch (ExecutionException e) {
-            // Individual completions (incl. per-call timeouts) are inspected per-future below.
+            // 개별 완료 여부(호출별 타임아웃 포함)는 아래에서 future마다 확인한다.
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
     }
 
-    /** Returns the result only when the future completed normally; otherwise null (timed out/failed). */
+    /** future가 정상 완료됐을 때만 결과를 반환하고, 아니면(타임아웃/실패) null을 반환한다. */
     private ItemFetchResult settledResult(CompletableFuture<ItemFetchResult> future) {
         if (future.isDone() && !future.isCompletedExceptionally() && !future.isCancelled()) {
             try {
@@ -196,7 +193,7 @@ public class PriceCollector {
     }
 
     private void persistSnapshot(TrackedItem item, OffsetDateTime collectedAt, ItemFetchResult result) {
-        // Idempotent: UNIQUE(tracked_item_id, collected_at) makes a retried tick a no-op (D-16).
+        // 멱등: UNIQUE(tracked_item_id, collected_at) 덕분에 재시도된 틱은 아무 일도 하지 않는다(D-16).
         if (priceSnapshotRepository.existsByTrackedItem_IdAndCollectedAt(item.getId(), collectedAt)) {
             return;
         }
@@ -204,13 +201,13 @@ public class PriceCollector {
             priceSnapshotRepository.save(
                     new PriceSnapshot(item, collectedAt, result.minPrice(), result.recentPrice(),
                             result.fetchedAt()));
-            // Evict-on-write (D-01): a new price landed, so drop the item's stale latest cache key so
-            // the next GET /latest re-fills from the DB. Only on a real write — the idempotent
-            // existsBy/duplicate skip paths leave the cache alone. evict is fail-open (Redis errors
-            // swallowed) so a cache hiccup never breaks collection; the safety TTL backstops a miss.
+            // 쓰기 시 제거(D-01): 새 가격이 들어왔으니 이 품목의 오래된 최신가 캐시 키를 지워 다음 GET /latest가
+            // DB에서 다시 채우게 한다. 실제로 쓴 경우에만 수행하고, 멱등 existsBy/중복 건너뛰기 경로에서는 캐시를
+            // 건드리지 않는다. evict는 fail-open(Redis 오류를 삼킴)이라 캐시 문제가 수집을 깨뜨리지 않으며, 제거에
+            // 실패해도 안전 TTL이 받쳐 준다.
             latestPriceCache.evict(item.getId());
         } catch (DataIntegrityViolationException duplicate) {
-            // Lost a race on the UNIQUE constraint — treat as an idempotent skip, not a failure.
+            // UNIQUE 제약에서 경합에 졌다. 실패가 아니라 멱등 건너뛰기로 처리한다.
         }
     }
 }

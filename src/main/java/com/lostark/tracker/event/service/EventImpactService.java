@@ -30,69 +30,60 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Computes the v1 event-impact metric for one item across every game event (IMPACT-01, design §79).
+ * 한 품목에 대해 게임 이벤트별 v1 이벤트 영향 지표를 계산한다(IMPACT-01, 설계 §79).
  *
- * <p>Per event the metric is the ANCHOR single-snapshot delta {@code changeRate = post / pre - 1} on
- * {@code min_price}, where {@code pre} is the LAST snapshot in {@code [occurredAt - Nh, occurredAt]}
- * and {@code post} the FIRST snapshot in {@code [occurredAt, occurredAt + Nh]} — anchor snapshot
- * prices, NOT a window average (D-01).
+ * <p>이벤트별 지표는 {@code min_price}의 기준점 단일 스냅샷 변동률 {@code changeRate = post / pre - 1}이다.
+ * {@code pre}는 {@code [occurredAt - Nh, occurredAt]}의 마지막 스냅샷, {@code post}는
+ * {@code [occurredAt, occurredAt + Nh]}의 첫 스냅샷이다. 기간 평균이 아니라 기준점 스냅샷의 가격이다(D-01).
  *
- * <p>The headline engineering property is N+1 avoidance (D-09 / design T7): events are fetched ONCE
- * ({@code findByEventTypeIn}) and the item's snapshots for the whole
- * {@code [min(occurredAt) - Nh, max(occurredAt) + Nh]} span are fetched in a SINGLE range read; every
- * event's anchors are then derived in memory. The snapshot finder runs exactly once regardless of
- * event count — it is never called per event.
+ * <p>핵심 엔지니어링 특성은 N+1 회피다(D-09 / 설계 T7). 이벤트는 한 번만 조회하고({@code findByEventTypeIn}), 전체
+ * 구간 {@code [min(occurredAt) - Nh, max(occurredAt) + Nh]}의 품목 스냅샷도 범위 조회 한 번으로 가져온 뒤, 모든
+ * 이벤트의 기준점을 메모리에서 구한다. 스냅샷 조회는 이벤트 수와 관계없이 정확히 한 번 실행되며 이벤트마다 호출하지
+ * 않는다.
  *
- * <p><b>Filtered + paged (2026-07-20).</b> The event read now takes a type filter, a sort direction
- * and a limit. Both properties above are preserved and in fact tightened: applying the filter and
- * limit BEFORE the computation narrows {@code [min, max]}, so the single snapshot range read gets
- * SMALLER, and the loop below runs over at most {@code limit} events instead of every event ever
- * registered. The response reports {@code totalCount} (matches before the limit) so a truncated
- * result is never mistaken for a complete one.
+ * <p><b>필터 + 페이지 (2026-07-20).</b> 이벤트 조회는 이제 종류 필터, 정렬 방향, limit을 받는다. 위의 두 특성은
+ * 그대로이고 오히려 더 좋아졌다. 계산 전에 필터와 limit을 적용하면 {@code [min, max]}가 좁아져 한 번뿐인 스냅샷
+ * 범위 조회가 작아지고, 아래 루프도 등록된 모든 이벤트가 아니라 최대 {@code limit}개만 돈다. 응답은
+ * {@code totalCount}(limit 적용 전 일치 건수)를 알려 주므로 잘린 결과를 전체로 오해하지 않는다.
  *
- * <p>An event is {@code "ok"} (with {@code change_rate}) ONLY when both anchors are present AND both
- * are fresh — within the {@link #STALENESS_ALLOWANCE} of the event (IMPACT-02, D-02/D-03/D-04).
- * Otherwise it is {@code "insufficient_data"} with no {@code change_rate}; the discovered in-window
- * anchor time is still reported on each present side and is {@code null} only for a side with no
- * in-window snapshot, so a caller can tell "no data" (null) from "stale data" (time reported, D-05).
- * {@code changeRate} is a TEMPORAL CORRELATION, never a claim of causation (PROJECT premise 5).
+ * <p>이벤트는 기준점이 둘 다 있고, 둘 다 신선할 때(이벤트에서 {@link #STALENESS_ALLOWANCE} 이내)만 {@code "ok"}이며
+ * {@code change_rate}를 갖는다(IMPACT-02, D-02/D-03/D-04). 아니면 {@code change_rate} 없이
+ * {@code "insufficient_data"}다. 이때도 기간 안에서 찾은 기준점 시각은 있는 쪽에 그대로 알리고, 기간 내 스냅샷이
+ * 없는 쪽만 {@code null}이다. 그래서 호출자는 "데이터 없음"(null)과 "오래된 데이터"(시각 있음)를 구분할 수
+ * 있다(D-05). {@code changeRate}는 시간적 상관이며 인과 주장이 아니다(PROJECT 전제 5).
  *
- * <p><b>Daily fallback (Phase 25, IMPACT-V2-01).</b> Snapshots only exist from the day collection
- * started, so every event before that read "데이터 부족" forever even though the backfilled daily
- * averages ({@code item_daily_stats}, Phase 17.4) covered it plainly — the timeline could see the
- * spike and this page could not. When snapshot anchors do NOT qualify, the metric falls back to
- * {@code pre} = the KST day BEFORE the event, {@code post} = the KST day OF the event, and reports
- * {@link AnchorSource#DAILY_AVG} so the client can say which lens was used.
+ * <p><b>일별 평균 대체 (Phase 25, IMPACT-V2-01).</b> 스냅샷은 수집을 시작한 날부터만 있다. 그래서 백필된 일별
+ * 평균({@code item_daily_stats}, Phase 17.4)이 분명히 있는데도 그 이전 이벤트는 영원히 "데이터 부족"으로 나왔다.
+ * 타임라인에서는 보이는 급등이 이 화면에서는 보이지 않았다. 스냅샷 기준점이 조건을 채우지 못하면 {@code pre} =
+ * 이벤트 전날(KST), {@code post} = 이벤트 당일(KST)로 대체하고, {@link AnchorSource#DAILY_AVG}를 알려 클라이언트가
+ * 어떤 기준을 썼는지 표시할 수 있게 한다.
  *
- * <p>The two lenses are never mixed inside one ratio: {@code min_price} is the cheapest 호가 at a
- * 10-minute tick, {@code avg_price} is a whole day's 체결 평균 — a ratio of one over the other would
- * mean nothing. Snapshots always win when they qualify, so no existing {@code ok} row changes value.
- * {@code DETAIL_STATS} beats {@code YDAY_AVG} on a day carrying both: it is the source that reaches
- * back before collection started (exactly the gap this fallback exists for), so it keeps {@code pre}
- * and {@code post} on one consistent basis.
+ * <p>한 비율 안에서 두 기준을 섞지 않는다. {@code min_price}는 10분 틱 시점의 최저 호가이고 {@code avg_price}는
+ * 하루 전체의 체결 평균이라, 서로 나눈 값은 의미가 없다. 스냅샷이 조건을 채우면 항상 스냅샷이 우선이므로 기존
+ * {@code ok} 행의 값은 바뀌지 않는다. 한 날짜에 둘 다 있으면 {@code DETAIL_STATS}가 {@code YDAY_AVG}보다 우선한다.
+ * 수집 시작 이전까지 거슬러 올라가는 소스이므로(이 대체가 메우려는 공백이 바로 그 구간이다) {@code pre}와
+ * {@code post}를 같은 기준으로 유지할 수 있다.
  */
 @Service
 public class EventImpactService {
 
-    /** Status strings shared with the 05-02 staleness layer — do NOT introduce new status values. */
+    /** 05-02의 신선도 계층과 공유하는 상태 문자열. 새 상태 값을 추가하지 않는다. */
     private static final String STATUS_OK = "ok";
     private static final String STATUS_INSUFFICIENT = "insufficient_data";
 
-    /** change_rate representation (D-01, Claude's Discretion): a stable 4-dp HALF_UP ratio delta. */
+    /** change_rate 표현(D-01, Claude 재량): 소수 4자리 HALF_UP으로 고정한 비율 변동. */
     private static final int CHANGE_RATE_SCALE = 4;
 
     /**
-     * Staleness allowance (IMPACT-02, D-03): a FIXED ABSOLUTE 30 minutes (~ the 10-min collection
-     * cadence × 3 ticks — "tolerates ≤2 consecutive missed ticks"). An anchor is fresh when
-     * {@code |occurred_at − collected_at| ≤ 30min} (boundary INCLUSIVE). Held as an MVP constant on
-     * purpose — externalizing this threshold to config is explicitly deferred to v2 (CFG-V2-01).
+     * 신선도 허용 범위(IMPACT-02, D-03): 고정된 절대값 30분(약 10분 수집 주기 × 3틱, "연속 2틱 누락까지 허용").
+     * {@code |occurred_at − collected_at| ≤ 30min}이면 신선하다(경계 포함). 의도적으로 MVP 상수로 두었으며,
+     * 설정으로 빼는 일은 명시적으로 v2로 미뤘다(CFG-V2-01).
      */
     private static final Duration STALENESS_ALLOWANCE = Duration.ofMinutes(30);
 
     /**
-     * Event days are resolved on the KST wall clock (Phase 25) — {@code item_daily_stats.stat_date} is
-     * a KST calendar day, so a UTC-derived date would pick the wrong day for any event between
-     * 15:00–24:00 UTC (D-11, the same off-by-9h guard the rest of the read path applies).
+     * 이벤트 날짜는 KST 기준으로 정한다(Phase 25). {@code item_daily_stats.stat_date}는 KST 달력 날짜이므로, UTC로
+     * 날짜를 구하면 15:00~24:00 UTC에 일어난 이벤트는 날짜가 틀린다(D-11, 나머지 조회 경로와 같은 9시간 오차 방지).
      */
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
@@ -109,12 +100,11 @@ public class EventImpactService {
     }
 
     /**
-     * @param types     event kinds to include. Callers with no filter pass ALL values rather than
-     *                  null/empty, so this method has one path (see the repository finder's javadoc).
-     * @param direction {@code occurred_at} order — DESC (newest first) or ASC (oldest first).
-     * @param limit     max events to evaluate and return. Validated by the controller; the response's
-     *                  {@code totalCount} still reports how many matched the filter, so a caller can
-     *                  tell a cut-off list from a complete one.
+     * @param types 포함할 이벤트 종류. 필터가 없는 호출자는 null이나 빈 값이 아니라 모든 값을 넘기므로 이 메서드의
+     * 경로는 하나다(리포지토리 조회 메서드의 javadoc 참고).
+     * @param direction {@code occurred_at} 순서. DESC(최신순) 또는 ASC(오래된순).
+     * @param limit 평가하고 반환할 최대 이벤트 수. 컨트롤러가 검증한다. 응답의 {@code totalCount}는 필터에 맞은
+     * 건수를 그대로 알려 주므로 호출자가 잘린 목록과 전체 목록을 구분할 수 있다.
      */
     public EventImpactResponse eventImpact(long itemId, int windowHours,
                                            Collection<EventType> types,
@@ -132,12 +122,12 @@ public class EventImpactService {
         OffsetDateTime min = events.stream().map(GameEvent::getOccurredAt).min(Comparator.naturalOrder()).orElseThrow();
         OffsetDateTime max = events.stream().map(GameEvent::getOccurredAt).max(Comparator.naturalOrder()).orElseThrow();
 
-        // The ONE batch snapshot read for the whole event span (D-09 / design T7) — never per event.
+        // 전체 이벤트 구간에 대한 단 한 번의 스냅샷 일괄 조회(D-09 / 설계 T7). 이벤트마다 조회하지 않는다.
         List<PriceSnapshot> snapshots = priceSnapshotRepository
                 .findByTrackedItem_IdAndCollectedAtBetweenOrderByCollectedAtAsc(itemId, min.minus(window), max.plus(window));
 
-        // The ONE batch daily-stat read, same discipline: the fallback needs the KST day before the
-        // earliest event through the day of the latest, so a single inclusive range covers every event.
+        // 단 한 번의 일별 통계 일괄 조회. 원칙은 같다. 대체 기준에는 가장 이른 이벤트의 KST 전날부터 가장 늦은
+        // 이벤트의 당일까지 필요하므로, 양 끝을 포함한 범위 하나로 모든 이벤트를 다룬다.
         Map<LocalDate, BigDecimal> dailyAvg = dailyAveragesByDay(
                 itemId, kstDay(min).minusDays(1), kstDay(max));
 
@@ -149,9 +139,9 @@ public class EventImpactService {
     }
 
     /**
-     * One daily average per KST day, DETAIL_STATS winning over YDAY_AVG when a day carries both (the
-     * UNIQUE key includes source, so coexistence is normal). Read once for the whole event span, then
-     * consulted in memory — the N+1 avoidance that governs the snapshot read governs this one too.
+     * KST 날짜별 일별 평균 하나. 한 날짜에 둘 다 있으면 DETAIL_STATS가 YDAY_AVG보다 우선한다(UNIQUE 키에 source가
+     * 포함되므로 공존은 정상이다). 전체 이벤트 구간을 한 번만 읽고 이후에는 메모리에서 찾는다. 스냅샷 조회에 적용한
+     * N+1 회피가 여기에도 적용된다.
      */
     private Map<LocalDate, BigDecimal> dailyAveragesByDay(long itemId, LocalDate from, LocalDate to) {
         Map<LocalDate, BigDecimal> byDay = new HashMap<>();
@@ -160,7 +150,7 @@ public class EventImpactService {
                 .findByTrackedItemIdAndStatDateBetweenOrderByStatDateAsc(itemId, from, to)) {
             LocalDate day = stat.getStatDate();
             if (chosen.get(day) == DailyStatSource.DETAIL_STATS && stat.getSource() != DailyStatSource.DETAIL_STATS) {
-                continue; // already hold the preferred source for this day
+                continue; // 이 날짜는 우선 소스를 이미 가지고 있다
             }
             byDay.put(day, stat.getAvgPrice());
             chosen.put(day, stat.getSource());
@@ -178,22 +168,22 @@ public class EventImpactService {
         OffsetDateTime lo = occurredAt.minus(window);
         OffsetDateTime hi = occurredAt.plus(window);
 
-        // pre = LAST snapshot in [lo, occurredAt]; post = FIRST snapshot in [occurredAt, hi].
-        // A snapshot exactly at occurredAt (gap 0) is a valid anchor on BOTH sides (D-01 tie rule).
+        // pre = [lo, occurredAt]의 마지막 스냅샷, post = [occurredAt, hi]의 첫 스냅샷. 정확히 occurredAt에 있는
+        // 스냅샷(차이 0)은 양쪽 모두에서 유효한 기준점이다(D-01 동시각 규칙).
         PriceSnapshot pre = null;
         PriceSnapshot post = null;
-        for (PriceSnapshot s : snapshots) { // ascending by collected_at
+        for (PriceSnapshot s : snapshots) { // collected_at 오름차순
             OffsetDateTime t = s.getCollectedAt();
             if (!t.isBefore(lo) && !t.isAfter(occurredAt)) {
-                pre = s; // keep overwriting as the list ascends -> last match wins
+                pre = s; // 오름차순이므로 계속 덮어쓴다 -> 마지막 일치가 남는다
             }
             if (post == null && !t.isBefore(occurredAt) && !t.isAfter(hi)) {
-                post = s; // first match wins
+                post = s; // 첫 일치가 남는다
             }
         }
 
-        // "ok" + change_rate ONLY when both anchors are present, priced, AND both fresh — a single
-        // stale side would distort the ratio (D-02 sufficiency + D-03/D-04 both-fresh).
+        // 기준점이 둘 다 있고, 가격이 있고, 둘 다 신선할 때만 "ok" + change_rate. 한쪽만 오래돼도 비율이
+        // 왜곡된다(D-02 충분성 + D-03/D-04 양쪽 신선).
         if (isFreshAnchor(pre, occurredAt) && isFreshAnchor(post, occurredAt)) {
             BigDecimal changeRate = rate(
                     BigDecimal.valueOf(pre.getMinPrice()), BigDecimal.valueOf(post.getMinPrice()));
@@ -206,17 +196,16 @@ public class EventImpactService {
                     AnchorSource.SNAPSHOT_MIN);
         }
 
-        // No usable snapshot pair — try the daily averages before giving up (Phase 25). Snapshots were
-        // checked FIRST on purpose: they are the finer measurement, so a row that could be answered
-        // with them never quietly switches lens.
+        // 쓸 수 있는 스냅샷 쌍이 없으면 포기하기 전에 일별 평균을 시도한다(Phase 25). 스냅샷을 먼저 확인한 것은
+        // 의도적이다. 더 정밀한 측정값이므로, 스냅샷으로 답할 수 있는 행이 조용히 다른 기준으로 바뀌는 일이 없다.
         EventImpactItem fallback = dailyFallback(event, occurredAt, dailyAvg);
         if (fallback != null) {
             return fallback;
         }
 
-        // Otherwise insufficient_data with NO change_rate. Always report the discovered in-window
-        // anchor time on each side; leave a side null ONLY when it had zero in-window snapshots — so a
-        // caller distinguishes "no data" (null) from "stale data" (time reported, gap > 30min) (D-05).
+        // 그 밖에는 change_rate 없는 insufficient_data다. 기간 안에서 찾은 기준점 시각은 항상 알리고, 기간 내
+        // 스냅샷이 하나도 없는 쪽만 null로 둔다. 그래서 호출자가 "데이터 없음"(null)과 "오래된 데이터"(시각 있음,
+        // 차이 > 30분)를 구분한다(D-05).
         return new EventImpactItem(
                 event.getId(), event.getEventType(), event.getTitle(), occurredAt,
                 STATUS_INSUFFICIENT,
@@ -226,15 +215,15 @@ public class EventImpactService {
     }
 
     /**
-     * The daily-average reading of one event, or {@code null} when either KST day is missing.
+     * 이벤트 하나를 일별 평균으로 읽은 값. 필요한 KST 날짜 중 하나라도 없으면 {@code null}.
      *
-     * <p>{@code pre} is the day BEFORE the event and {@code post} the day OF it — the daily mirror of
-     * the snapshot rule (last-before / first-at-or-after). A day's average already contains the whole
-     * day's trades, so the event day IS the first post-event observation available at this resolution.
+     * <p>{@code pre}는 이벤트 전날, {@code post}는 이벤트 당일이다. 스냅샷 규칙(직전 마지막 / 시점 이후 첫 번째)을
+     * 일 단위로 옮긴 것이다. 하루 평균에는 이미 그날의 거래가 모두 들어 있으므로, 이 해상도에서는 이벤트 당일이
+     * 이벤트 이후의 첫 관측값이다.
      *
-     * <p>Anchor times are left null: a daily average belongs to a date, not an instant, and inventing a
-     * timestamp (midnight?) would misrepresent when it was measured. The {@code DAILY_AVG} source plus
-     * the event's own date already tell the reader everything true about the timing.
+     * <p>기준점 시각은 null로 둔다. 일별 평균은 시각이 아니라 날짜에 속하고, 시각을 지어내면(자정?) 측정 시점을
+     * 잘못 나타내게 된다. {@code DAILY_AVG} 소스와 이벤트 자체의 날짜만으로 시점에 대해 사실인 내용은 모두
+     * 전달된다.
      */
     private EventImpactItem dailyFallback(GameEvent event, OffsetDateTime occurredAt,
                                           Map<LocalDate, BigDecimal> dailyAvg) {
@@ -254,15 +243,14 @@ public class EventImpactService {
                 AnchorSource.DAILY_AVG);
     }
 
-    /** {@code post / pre - 1} at the stable 4-dp HALF_UP scale — one definition for both sources. */
+    /** 소수 4자리 HALF_UP으로 고정한 {@code post / pre - 1}. 두 소스가 같은 정의를 쓴다. */
     private static BigDecimal rate(BigDecimal pre, BigDecimal post) {
         return post.divide(pre, CHANGE_RATE_SCALE, RoundingMode.HALF_UP).subtract(BigDecimal.ONE);
     }
 
     /**
-     * An anchor is fresh when it exists, is priced, and its {@code collected_at} is within the
-     * {@link #STALENESS_ALLOWANCE} of the event instant (boundary INCLUSIVE: exactly 30min is fresh,
-     * 30min+1s is stale) (D-03/D-04).
+     * 기준점은 존재하고, 가격이 있고, {@code collected_at}이 이벤트 시각에서 {@link #STALENESS_ALLOWANCE} 이내일 때
+     * 신선하다(경계 포함: 정확히 30분은 신선, 30분+1초는 오래됨)(D-03/D-04).
      */
     private static boolean isFreshAnchor(PriceSnapshot anchor, OffsetDateTime occurredAt) {
         return anchor != null

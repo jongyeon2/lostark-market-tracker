@@ -15,8 +15,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
- * An admin-curated game event with a single occurrence instant. CRUD arrives in Phase 4;
- * defined here so the schema is locked and validated as part of the walking skeleton.
+ * 관리자가 등록하는, 발생 시각이 하나인 게임 이벤트. CRUD는 Phase 4에서 추가되며, 스키마를 walking skeleton의
+ * 일부로 확정하고 검증하기 위해 여기서 정의한다.
  */
 @Entity
 @Table(name = "game_event")
@@ -70,11 +70,10 @@ public class GameEvent {
     }
 
     /**
-     * Full-replace mutation for {@code PUT /api/admin/events/{id}} (D-06): overwrites the four
-     * mutable fields, {@code occurredAt} INCLUDED — an admin correcting a mis-entered instant, which
-     * re-anchors the Phase 3 timeline overlap and the Phase 5 event-impact window. The timestamp
-     * columns are intentionally untouched here: {@code @PreUpdate} stamps {@code updatedAt} on flush
-     * (D-07). No raw setters exist for the timestamp fields.
+     * {@code PUT /api/admin/events/{id}}용 전체 교체(D-06): 변경 가능한 네 필드를 덮어쓰며 {@code occurredAt}도
+     * 포함한다. 관리자가 잘못 입력한 시각을 고치면 Phase 3의 타임라인 겹침과 Phase 5의 이벤트 영향 기간의 기준점도
+     * 함께 바뀐다. 타임스탬프 컬럼은 의도적으로 건드리지 않으며, {@code @PreUpdate}가 flush 시점에
+     * {@code updatedAt}을 찍는다(D-07). 타임스탬프 필드에는 setter가 없다.
      */
     public void replace(EventType eventType, String title, OffsetDateTime occurredAt, String description) {
         this.eventType = eventType;

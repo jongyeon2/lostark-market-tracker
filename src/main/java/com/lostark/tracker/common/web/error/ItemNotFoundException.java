@@ -1,10 +1,9 @@
 package com.lostark.tracker.common.web.error;
 
 /**
- * Thrown when a read request targets an item that either does not exist or has no price snapshot
- * yet ("no price yet"). Both collapse to a 404 via {@link ApiExceptionHandler} (D-10 — the 404
- * half of the error contract). The message carries only the itemId — never any internal state or
- * secret (T-0301-04).
+ * 읽기 요청의 대상 품목이 없거나 아직 가격 스냅샷이 없을 때("no price yet") 던진다. 두 경우 모두
+ * {@link ApiExceptionHandler}를 거쳐 404가 된다(D-10 오류 계약의 404 쪽). 메시지에는 itemId만 담고 내부 상태나
+ * 비밀값은 절대 담지 않는다(T-0301-04).
  */
 public class ItemNotFoundException extends RuntimeException {
 

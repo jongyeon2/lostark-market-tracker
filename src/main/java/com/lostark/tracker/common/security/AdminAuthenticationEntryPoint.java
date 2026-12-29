@@ -14,12 +14,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
- * Emits the 401 (NOT 403) body for an unauthenticated {@code /api/admin/**} request directly, because
- * the security filter chain runs BEFORE the DispatcherServlet so {@code @RestControllerAdvice}
- * ({@code ApiExceptionHandler}) cannot catch it (D-02). The body is the SAME
- * {@code {timestamp,status,error,message}} {@link ApiErrorResponse} shape as every other 4xx,
- * serialized via the Spring-provided {@link ObjectMapper} (JavaTimeModule -> UTC ISO-8601). The
- * message is generic; the secret or header value is NEVER echoed or logged.
+ * 인증되지 않은 {@code /api/admin/**} 요청에 403이 아닌 401 본문을 직접 내보낸다. 보안 필터 체인은
+ * DispatcherServlet보다 먼저 실행되어 {@code @RestControllerAdvice}({@code ApiExceptionHandler})가 잡을 수 없기
+ * 때문이다(D-02). 본문은 다른 모든 4xx와 같은 {@code {timestamp,status,error,message}} {@link ApiErrorResponse}
+ * 형태이며, Spring이 제공하는 {@link ObjectMapper}로 직렬화한다(JavaTimeModule -> UTC ISO-8601). 메시지는 일반적인
+ * 문구만 쓰고, 비밀값이나 헤더 값은 절대 응답이나 로그에 남기지 않는다.
  */
 @Component
 public class AdminAuthenticationEntryPoint implements AuthenticationEntryPoint {

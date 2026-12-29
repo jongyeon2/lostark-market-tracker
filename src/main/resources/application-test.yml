@@ -1,22 +1,22 @@
-# Test profile: datasource and Redis connection are supplied at runtime by Testcontainers
-# via @DynamicPropertySource (see com.lostark.tracker.support.PostgresRedisContainers).
-# No static connection config here on purpose — the containers provide ephemeral coordinates.
+# Test 프로파일: datasource와 Redis 연결 정보는 실행 시점에 Testcontainers가 @DynamicPropertySource로
+# 넣어 준다(com.lostark.tracker.support.PostgresRedisContainers 참고).
+# 컨테이너의 접속 정보가 매번 바뀌므로 고정 연결 설정은 의도적으로 두지 않는다.
 spring:
   jpa:
     show-sql: false
 
-# Keep the @Scheduled collector from auto-firing during integration tests — ITs drive
-# collectTick() directly with a pinned clock + short timeouts.
+# 통합 테스트 중 @Scheduled 수집기가 자동 실행되지 않게 한다. IT는 고정된 시계와 짧은 타임아웃으로
+# collectTick()을 직접 호출한다.
 collection:
   initial-delay-ms: 3600000
 
-# Same for the news poller — ITs drive NewsService.refresh() directly with a mocked client,
-# so push the boot-time news refresh far out to keep it from making a live /news call.
+# 소식 폴러도 같다. IT는 mock 클라이언트로 NewsService.refresh()를 직접 호출하므로, 부팅 시 갱신을
+# 멀리 미뤄 실제 /news 호출이 나가지 않게 한다.
 news:
   initial-delay-ms: 3600000
 
-# Fixed, non-sensitive test secret. The 04-01 admin ITs inject @Value("${admin.api.secret:test-admin-secret}")
-# and send it as X-Admin-Secret, so the gate accepts their requests with zero retrofit.
+# 민감하지 않은 고정 테스트 비밀값. 04-01 관리자 IT는 @Value("${admin.api.secret:test-admin-secret}")를
+# 주입받아 X-Admin-Secret으로 보내므로, 테스트를 고치지 않아도 게이트를 통과한다.
 admin:
   api:
     secret: test-admin-secret

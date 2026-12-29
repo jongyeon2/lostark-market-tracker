@@ -3,10 +3,10 @@ package com.lostark.tracker.price.dto;
 import java.time.OffsetDateTime;
 
 /**
- * One point on the (possibly downsampled) price line. In RAW mode {@code collectedAt}+{@code minPrice}
- * are the snapshot's own values and {@code sampleCount} is null. In DOWNSAMPLED mode {@code collectedAt}
- * is the bucket start, {@code minPrice} is {@code round(avg(min_price))} over the bucket, and
- * {@code sampleCount} is how many raw snapshots the bucket covers (D-07/D-08). UTC ISO-8601 (D-11).
+ * (다운샘플링됐을 수도 있는) 가격 선의 한 점. 원본 모드에서는 {@code collectedAt}+{@code minPrice}가 스냅샷의 값
+ * 그대로이고 {@code sampleCount}는 null이다. 다운샘플 모드에서는 {@code collectedAt}이 버킷 시작 시각,
+ * {@code minPrice}가 버킷의 {@code round(avg(min_price))}, {@code sampleCount}가 버킷에 포함된 원본 스냅샷
+ * 수다(D-07/D-08). UTC ISO-8601(D-11).
  */
 public record PricePoint(
         OffsetDateTime collectedAt,

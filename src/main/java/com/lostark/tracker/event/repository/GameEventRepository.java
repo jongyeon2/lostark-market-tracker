@@ -11,36 +11,32 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Read access to admin-curated {@code game_event}s (CRUD lands in Phase 4). The window finder backs
- * the timeline overlay and the Phase 5 event-impact correlation through the shared
- * {@link com.lostark.tracker.price.service.WindowQueryService}.
+ * 관리자가 등록한 {@code game_event} 조회(CRUD는 Phase 4). 기간 조회 메서드는 공용
+ * {@link com.lostark.tracker.price.service.WindowQueryService}를 통해 타임라인 오버레이와 Phase 5의 이벤트 영향
+ * 상관에 쓰인다.
  */
 public interface GameEventRepository extends JpaRepository<GameEvent, Long> {
 
     /**
-     * Events overlapping a window by inclusive containment on the single {@code occurred_at} instant:
-     * {@code from <= occurred_at <= to} (Spring Data {@code Between} is inclusive on both bounds, D-05).
-     * Boundaries are UTC instants — no timezone conversion.
+     * 단일 시각 {@code occurred_at}이 기간에 포함되는 이벤트: {@code from <= occurred_at <= to}(Spring Data
+     * {@code Between}은 양 끝을 포함한다, D-05). 경계는 UTC 시각이며 시간대 변환은 하지 않는다.
      */
     List<GameEvent> findByOccurredAtBetween(OffsetDateTime from, OffsetDateTime to);
 
     /**
-     * The single batch source for Phase 5 event-impact (D-06, D-09), filtered by type and PAGED.
-     * {@code game_event} is global (not per-item), so event-impact reads its slice ONCE here and
-     * derives each event's anchors in memory, rather than issuing a per-event window query.
+     * Phase 5 이벤트 영향의 유일한 일괄 조회(D-06, D-09)로, 종류로 필터링하고 페이지를 나눈다. {@code game_event}는
+     * (품목별이 아니라) 전역이므로, 이벤트 영향은 이벤트마다 기간 쿼리를 날리지 않고 필요한 구간을 여기서 한 번만
+     * 읽어 각 이벤트의 기준점을 메모리에서 구한다.
      *
-     * <p>Replaced {@code findAllByOrderByOccurredAtDesc()} (2026-07-20). That method returned EVERY
-     * event, and the endpoint returned every result — at 10k events the response is 3~4MB and the
-     * client renders 10k rows. The unbounded finder is deleted rather than left beside this one: a
-     * live "read them all" path invites the same mistake again.
+     * <p>{@code findAllByOrderByOccurredAtDesc()}를 대체했다(2026-07-20). 그 메서드는 모든 이벤트를 반환했고
+     * 엔드포인트도 모든 결과를 반환했다. 이벤트가 1만 건이면 응답이 3~4MB이고 클라이언트는 1만 행을 렌더링한다.
+     * 상한 없는 메서드는 나란히 남겨 두지 않고 삭제했다. "전부 읽기" 경로가 살아 있으면 같은 실수를 다시 부른다.
      *
-     * <p>Callers with no type filter pass ALL {@link EventType} values rather than null, so there is
-     * one query path instead of a nullable branch. {@code Page.getTotalElements()} yields the
-     * filtered total for free, which the response reports as {@code totalCount} — the client needs it
-     * to say "전체 N건 중 M건" honestly and to know when 더 보기 is exhausted.
+     * <p>종류 필터가 없는 호출자는 null이 아니라 모든 {@link EventType} 값을 넘기므로 null 분기 없이 쿼리 경로가
+     * 하나다. {@code Page.getTotalElements()}로 필터 적용 후의 전체 건수를 함께 얻어 응답의 {@code totalCount}로
+     * 알린다. 클라이언트가 "전체 N건 중 M건"을 정직하게 말하고 더 보기가 끝났는지 알려면 이 값이 필요하다.
      *
-     * <p>Sort direction on {@code occurredAt} comes from the {@link Pageable}, so newest-first and
-     * oldest-first share this one finder.
+     * <p>{@code occurredAt} 정렬 방향은 {@link Pageable}에서 오므로 최신순과 오래된순이 이 메서드 하나를 공유한다.
      */
     Page<GameEvent> findByEventTypeIn(Collection<EventType> types, Pageable pageable);
 }

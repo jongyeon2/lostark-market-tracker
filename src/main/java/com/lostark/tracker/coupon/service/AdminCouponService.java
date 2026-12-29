@@ -9,12 +9,11 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * Admin write/read service for coupons (COUPON-01), mirroring {@link com.lostark.tracker.event.service.AdminEventService}.
- * {@code create}/{@code replace} persist via the entity, so {@code created_at}/{@code updated_at} are
- * stamped by {@code @PrePersist}/{@code @PreUpdate} — never assigned here. {@code replace} is a FULL
- * replace of the three mutable fields. Missing ids on {@code replace}/{@code delete} raise
- * {@link ResourceNotFoundException} -> 404. {@code list} keeps expired coupons and sorts
- * soonest-expiry-first.
+ * 쿠폰 관리자 쓰기/읽기 서비스(COUPON-01). {@link com.lostark.tracker.event.service.AdminEventService}와 같은
+ * 구조다. {@code create}/{@code replace}는 엔티티를 통해 저장하므로 {@code created_at}/{@code updated_at}은
+ * {@code @PrePersist}/{@code @PreUpdate}가 찍고 여기서는 절대 대입하지 않는다. {@code replace}는 변경 가능한 필드
+ * 전체를 교체한다. {@code replace}/{@code delete}에서 id가 없으면 {@link ResourceNotFoundException} -> 404.
+ * {@code list}는 만료된 쿠폰을 포함해 만료가 가까운 순으로 정렬한다.
  */
 @Service
 public class AdminCouponService {

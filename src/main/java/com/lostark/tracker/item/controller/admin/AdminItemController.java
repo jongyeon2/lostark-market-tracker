@@ -18,10 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Admin write surface for watchlist items behind the (04-02) shared-secret gate (ADMIN-02, D-04):
- * POST creates (201) or reactivates a soft-deleted item (200) — 409 on an active duplicate;
- * DELETE soft-deletes (204). Reuses {@link TrackedItemRequest} (never the entity) so id/active are
- * never mass-assigned. The public POST /api/items is removed; the public surface is read-only GET.
+ * (04-02의) 공유 비밀값 게이트 뒤의 워치리스트 품목 관리자 쓰기 API(ADMIN-02, D-04): POST는 생성(201) 또는 소프트
+ * 삭제된 품목 재활성화(200), 활성 중복이면 409. DELETE는 소프트 삭제(204). 엔티티가 아니라
+ * {@link TrackedItemRequest}를 재사용해 id/active가 mass-assign되지 않는다. 공개 POST /api/items는 제거했고 공개
+ * API는 읽기 전용 GET이다.
  */
 @RestController
 @RequestMapping("/api/admin/items")

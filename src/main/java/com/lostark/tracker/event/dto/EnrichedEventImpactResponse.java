@@ -3,19 +3,18 @@ package com.lostark.tracker.event.dto;
 import java.util.List;
 
 /**
- * The controller-assembled event-impact payload: {@link EventImpactResponse}'s
- * {@code itemId}/{@code window}/{@code events} plus the item's static enrichment
- * ({@code iconUrl}/{@code itemGroup}/{@code roleGroup}) as top-level metadata.
+ * 컨트롤러가 조립하는 이벤트 영향 응답: {@link EventImpactResponse}의
+ * {@code itemId}/{@code window}/{@code events}에 품목의 정적 부가
+ * 정보({@code iconUrl}/{@code itemGroup}/{@code roleGroup})를 최상위 메타데이터로 더한다.
  *
- * <p>This wrapper exists so the read-path enrichment is additive WITHOUT touching
- * {@code EventImpactService} or {@code EventImpactResponse} (ITEM-04: those build the correlation and
- * stay 0-line). The controller calls the service unchanged, then wraps the result with enrichment
- * read via findById. The {@code events} list is passed through verbatim.
+ * <p>이 래퍼는 {@code EventImpactService}나 {@code EventImpactResponse}를 건드리지 않고 조회 경로에 부가 정보를
+ * 더하기 위해 있다(ITEM-04: 상관을 계산하는 두 클래스는 한 줄도 바꾸지 않는다). 컨트롤러는 서비스를 그대로 호출한
+ * 뒤, findById로 읽은 부가 정보로 결과를 감싼다. {@code events} 목록은 그대로 전달한다.
  */
 public record EnrichedEventImpactResponse(
         long itemId,
         int window,
-        /** Events matching the type filter BEFORE limit — see {@link EventImpactResponse#totalCount()}. */
+        /** 종류 필터에 맞는, limit 적용 전의 이벤트 수. {@link EventImpactResponse#totalCount()} 참고. */
         long totalCount,
         String iconUrl,
         String itemGroup,

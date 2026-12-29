@@ -4,13 +4,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
- * One item in a {@code POST /markets/items} list response. Collection persists {@code Id} ->
- * external_item_id, {@code Name} -> display_name, {@code CurrentMinPrice} -> price_snapshot.min_price
- * (real-time min ASK price, D-06). {@code YDayAvgPrice} (previous-day traded AVG, present for ALL
- * items incl. engraving books — spike: 유물 원한 각인서 147007.4) is additionally mapped for the
- * Phase 17.4 backfill capture (item_daily_stats, source=YDAY_AVG, D-01) — it rides the already-fetched
- * list response, so reading it costs zero extra API calls. {@code RecentPrice}(최근 거래가)는
- * price_snapshot.recent_price로 저장한다(V12). Other unknown fields (Grade, ...) stay ignored.
+ * {@code POST /markets/items} 목록 응답의 품목 하나. 수집에서는 {@code Id} -> external_item_id, {@code Name} ->
+ * display_name, {@code CurrentMinPrice} -> price_snapshot.min_price(실시간 최저 호가, D-06)로 저장한다.
+ * {@code YDayAvgPrice}(전일 체결 평균. 각인서를 포함한 모든 품목에 있음, 스파이크: 유물 원한 각인서 147007.4)는
+ * Phase 17.4 백필 저장(item_daily_stats, source=YDAY_AVG, D-01)을 위해 추가로 매핑한다. 이미 받아 온 목록 응답에
+ * 들어 있어 추가 API 호출이 없다. {@code RecentPrice}(최근 거래가)는 price_snapshot.recent_price로 저장한다(V12).
+ * 그 밖의 모르는 필드(Grade, ...)는 계속 무시한다.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MarketItem(

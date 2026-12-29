@@ -9,14 +9,14 @@ import org.springframework.web.client.RestClient;
 import java.time.Duration;
 
 /**
- * Wires the productized {@link LostarkApiClient}. The builder is configured with per-call
- * connect/read timeouts (~5s — D-07: the per-call cap is what keeps one slow item from hanging
- * the whole tick). baseUrl + key come from {@code lostark.api.*} (env only — never committed).
+ * 운영용 {@link LostarkApiClient}를 구성한다. builder에 호출별 연결/읽기 타임아웃을 설정한다(약 5초, D-07: 호출별
+ * 상한이 있어야 느린 품목 하나가 틱 전체를 붙잡지 않는다). baseUrl과 키는 {@code lostark.api.*}에서 온다(환경
+ * 변수로만 주입하고 절대 커밋하지 않는다).
  */
 @Configuration
 public class ApiClientConfig {
 
-    /** Per-call timeout — conservative constant; externalization to properties is v2 (D-07). */
+    /** 호출별 타임아웃. 보수적인 상수이며 설정 파일로 빼는 것은 v2(D-07). */
     private static final Duration PER_CALL_TIMEOUT = Duration.ofSeconds(5);
 
     @Bean
