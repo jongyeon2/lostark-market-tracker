@@ -54,7 +54,7 @@ class LostarkApiClientTest {
                                    "CurrentMinPrice":1,"YDayAvgPrice":0.0,"RecentPrice":2}]}
                         """, MediaType.APPLICATION_JSON));
 
-        MarketItemsResponse res = f.client().searchMarketItems("50010", "수호석 조각");
+        MarketItemsResponse res = f.client().searchMarketItems("50010", "수호석 조각", null);
 
         assertThat(res.items()).hasSize(1);
         assertThat(res.items().get(0).id()).isEqualTo(66102101L);
@@ -130,7 +130,7 @@ class LostarkApiClientTest {
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items"))
                 .andRespond(withStatus(HttpStatus.UNAUTHORIZED));
-        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x"))
+        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x", null))
                 .isInstanceOf(AuthApiException.class);
     }
 
@@ -139,7 +139,7 @@ class LostarkApiClientTest {
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items"))
                 .andRespond(withStatus(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x"))
+        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x", null))
                 .isInstanceOf(AuthApiException.class);
     }
 
@@ -148,7 +148,7 @@ class LostarkApiClientTest {
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items"))
                 .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", "7"));
-        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x"))
+        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x", null))
                 .isInstanceOfSatisfying(RateLimitedApiException.class,
                         ex -> assertThat(ex.getRetryAfterSeconds()).isEqualTo(7));
     }
@@ -158,7 +158,7 @@ class LostarkApiClientTest {
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items"))
                 .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x"))
+        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x", null))
                 .isInstanceOf(TransientApiException.class);
     }
 
@@ -167,7 +167,7 @@ class LostarkApiClientTest {
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items"))
                 .andRespond(withStatus(HttpStatus.BAD_REQUEST));
-        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x"))
+        assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x", null))
                 .isInstanceOf(NonRetryableApiException.class);
     }
 }

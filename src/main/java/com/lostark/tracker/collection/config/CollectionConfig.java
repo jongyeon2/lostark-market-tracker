@@ -20,6 +20,7 @@ import java.time.Clock;
 public class CollectionConfig {
 
     public static final String COLLECTION_EXECUTOR = "collectionTaskExecutor";
+    public static final String RAW_RESPONSE_EXECUTOR = "rawResponseTaskExecutor";
 
     @Bean(COLLECTION_EXECUTOR)
     public ThreadPoolTaskExecutor collectionTaskExecutor() {
@@ -29,6 +30,23 @@ public class CollectionConfig {
         executor.setMaxPoolSize(16);
         executor.setQueueCapacity(64);
         executor.setThreadNamePrefix("collect-");
+        executor.initialize();
+        return executor;
+    }
+
+    /**
+     * 응답 원본을 뒤에서 저장하는 스레드 하나. 대기열은 수집 한 번(검색 57회)과 백필 한 번(상세 57회)이 겹쳐도 남는
+     * 크기이고, 넘치면 새 원본을 버린다. 종료할 때는 밀린 저장을 잠시 기다린다.
+     */
+    @Bean(RAW_RESPONSE_EXECUTOR)
+    public ThreadPoolTaskExecutor rawResponseTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("raw-response-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(5);
         executor.initialize();
         return executor;
     }

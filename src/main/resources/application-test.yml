@@ -9,6 +9,7 @@ spring:
 # collectTick()을 직접 호출한다.
 collection:
   initial-delay-ms: 3600000
+  record-cleanup-cron: "-"   # 정리 작업도 IT가 직접 호출한다
 
 # 소식 폴러도 같다. IT는 mock 클라이언트로 NewsService.refresh()를 직접 호출하므로, 부팅 시 갱신을
 # 멀리 미뤄 실제 /news 호출이 나가지 않게 한다.

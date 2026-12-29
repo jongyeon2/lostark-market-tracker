@@ -1,6 +1,7 @@
 package com.lostark.tracker.collection.service;
 
 import com.lostark.tracker.collection.domain.CollectionRun;
+import com.lostark.tracker.collection.repository.CollectionItemResultRepository;
 import com.lostark.tracker.collection.repository.CollectionRunRepository;
 import com.lostark.tracker.item.domain.TrackedItem;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
@@ -27,6 +28,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -52,6 +54,8 @@ class PriceCollectionIT extends PostgresRedisContainers {
     @Autowired
     CollectionRunRepository collectionRunRepository;
     @Autowired
+    CollectionItemResultRepository itemResultRepository;
+    @Autowired
     LatestPriceCache latestPriceCache;
     @Autowired
     BackfillCaptureService backfillCaptureService;
@@ -69,7 +73,7 @@ class PriceCollectionIT extends PostgresRedisContainers {
 
     private PriceCollector collector(long perCallSeconds, long overallSeconds) {
         return new PriceCollector(itemFetchService, trackedItemRepository, priceSnapshotRepository,
-                collectionRunRepository, latestPriceCache, backfillCaptureService, heartbeat,
+                collectionRunRepository, itemResultRepository, latestPriceCache, backfillCaptureService, heartbeat,
                 Clock.fixed(FIXED, ZoneOffset.UTC), perCallSeconds, overallSeconds);
     }
 
@@ -100,9 +104,9 @@ class PriceCollectionIT extends PostgresRedisContainers {
         seed("1001", "itemA");
         seed("1002", "itemB");
         seed("1003", "itemC");
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"))).thenReturn(oneItem(1001, 100));
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemB"))).thenReturn(oneItem(1002, 200));
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemC"))).thenReturn(oneItem(1003, 300));
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"), any())).thenReturn(oneItem(1001, 100));
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemB"), any())).thenReturn(oneItem(1002, 200));
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemC"), any())).thenReturn(oneItem(1003, 300));
 
         collector(2, 3).collectTick();
 
@@ -124,7 +128,7 @@ class PriceCollectionIT extends PostgresRedisContainers {
     @Test
     void reRunningSameTickWritesNoDuplicateSnapshot() {
         seed("1001", "itemA");
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"))).thenReturn(oneItem(1001, 100));
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"), any())).thenReturn(oneItem(1001, 100));
 
         collector(2, 3).collectTick();
         collector(2, 3).collectTick(); // 같은 고정 시계 -> 같은 collected_at -> UNIQUE가 중복을 막는다
@@ -137,9 +141,9 @@ class PriceCollectionIT extends PostgresRedisContainers {
         seed("1001", "itemA");
         seed("1002", "itemB"); // 이 품목은 멈춘다
         seed("1003", "itemC");
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"))).thenReturn(oneItem(1001, 100));
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemC"))).thenReturn(oneItem(1003, 300));
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemB"))).thenAnswer(inv -> {
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"), any())).thenReturn(oneItem(1001, 100));
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemC"), any())).thenReturn(oneItem(1003, 300));
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemB"), any())).thenAnswer(inv -> {
             Thread.sleep(10_000); // 호출별 타임아웃보다 훨씬 길다
             return oneItem(1002, 200);
         });
@@ -167,7 +171,7 @@ class PriceCollectionIT extends PostgresRedisContainers {
         TrackedItem t0 = trackedItemRepository.save(scroll(0));
         TrackedItem t1 = trackedItemRepository.save(scroll(1));
         TrackedItem t2 = trackedItemRepository.save(scroll(2));
-        when(apiClient.searchMarketItems(eq("250020"), eq("5등급 귀걸이 마력 주입 주문서")))
+        when(apiClient.searchMarketItems(eq("250020"), eq("5등급 귀걸이 마력 주입 주문서"), any()))
                 .thenReturn(new MarketItemsResponse(1, 10, 2, List.of(
                         new MarketItem(66112744, "5등급 귀걸이 마력 주입 주문서", 136666L, 177791.9, 140000L, 2),
                         new MarketItem(66112744, "5등급 귀걸이 마력 주입 주문서", 130000L, 176297.0, 131000L, 0))));
@@ -175,7 +179,7 @@ class PriceCollectionIT extends PostgresRedisContainers {
         collector(2, 3).collectTick();
 
         // 검색은 한 번만(공유 레이트리밋 예산), 각 품목은 자기 거래 조건의 행으로 매칭.
-        verify(apiClient).searchMarketItems("250020", "5등급 귀걸이 마력 주입 주문서");
+        verify(apiClient).searchMarketItems(eq("250020"), eq("5등급 귀걸이 마력 주입 주문서"), any());
         assertThat(priceSnapshotRepository.findAll())
                 .extracting(snap -> snap.getTrackedItem().getId(), PriceSnapshot::getMinPrice,
                         PriceSnapshot::getRecentPrice)
@@ -202,8 +206,8 @@ class PriceCollectionIT extends PostgresRedisContainers {
     void tickReportsSucceededCountToHeartbeat() {
         seed("1001", "itemA");
         seed("1002", "itemB");
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"))).thenReturn(oneItem(1001, 100));
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemB"))).thenReturn(oneItem(1002, 200));
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"), any())).thenReturn(oneItem(1001, 100));
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemB"), any())).thenReturn(oneItem(1002, 200));
 
         collector(2, 3).collectTick();
 

@@ -1,5 +1,6 @@
 package com.lostark.tracker.price.service;
 
+import com.lostark.tracker.collection.repository.CollectionItemResultRepository;
 import com.lostark.tracker.collection.repository.CollectionRunRepository;
 import com.lostark.tracker.collection.service.BackfillCaptureService;
 import com.lostark.tracker.collection.service.CollectionHeartbeat;
@@ -35,6 +36,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -69,6 +71,8 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
     TrackedItemRepository trackedItemRepository;
     @Autowired
     CollectionRunRepository collectionRunRepository;
+    @Autowired
+    CollectionItemResultRepository itemResultRepository;
     @Autowired
     LatestPriceCache latestPriceCache;
     @Autowired
@@ -125,7 +129,7 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
         assertThat(getLatest(item.getId()).getBody().minPrice()).isEqualTo(100L);
 
         // 수집 틱이 더 새로운 스냅샷(가격 250)을 저장 -> evict-on-write가 캐시 키를 지운다.
-        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"))).thenReturn(oneItem(1001, 250));
+        when(apiClient.searchMarketItems(eq("50010"), eq("itemA"), any())).thenReturn(oneItem(1001, 250));
         newCollectorAt(T2).collectTick();
 
         // 다음 조회는 미스가 된다 -> 오래된 캐시 100이 아니라 새 가격을 반영한다.
@@ -187,7 +191,7 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
 
     private PriceCollector newCollectorAt(Instant instant) {
         return new PriceCollector(itemFetchService, trackedItemRepository, priceSnapshotRepository,
-                collectionRunRepository, latestPriceCache, backfillCaptureService,
+                collectionRunRepository, itemResultRepository, latestPriceCache, backfillCaptureService,
                 Mockito.mock(CollectionHeartbeat.class), Clock.fixed(instant, ZoneOffset.UTC), 2, 3);
     }
 
