@@ -1,18 +1,17 @@
 import type { TrackedItem } from '@/lib/schemas'
 
 /*
-  Single source of truth (mirrors _shared/roleGroup.ts) for the app's category taxonomy
-  (Phase 23, UX-01). Leaves group under 각인서 / 재료; each leaf is a filter predicate over the
-  already-loaded item list. 각인서 leaves split by roleGroup (DEALER/SUPPORT); 재료 leaves split by
-  the material itemGroup (재련재료/상급재련/재련보조/아크그리드젬). Items with roleGroup=null or an
-  unknown itemGroup match no leaf — the same silent exclusion the old dashboard applied (curation
-  has none). Pure functions only: no data fetching, no React.
+  앱 카테고리 분류의 단일 출처(_shared/roleGroup.ts와 같은 방식)(Phase 23, UX-01). 리프는 각인서 /
+  재료 그룹으로 묶이고, 각 리프는 이미 로드된 품목 목록을 거르는 조건이다. 각인서 리프는
+  roleGroup(DEALER/SUPPORT)으로, 재료 리프는 재료
+  itemGroup(성장재료/보석/주문서/생활재료/아크그리드젬)으로 나눈다. roleGroup=null이거나 모르는
+  itemGroup인 품목은 어느 리프에도 걸리지 않는다. 예전 대시보드가 조용히 제외하던 것과 같다(선별
+  목록에는 그런 품목이 없다). 순수 함수만 있다: 조회도 React도 없다.
 
-  🔑 Lives in _shared because TWO screens now read it (quick-260723-jx1, quick-260811): the dashboard's
-  CategoryNav and the timeline's category tree. It used to sit in features/dashboard/, and importing
-  it from features/timeline/ would have broken the layer rule this codebase already set for
-  ItemSelect (D-07: 'extracted to _shared so the layer dependency never flows impact→timeline').
-
+  🔑 _shared에 있는 이유는 이제 두 화면이 읽기 때문이다(quick-260723-jx1, quick-260811): 대시보드의
+  CategoryNav와 타임라인의 카테고리 트리. 예전에는 features/dashboard/에 있었는데, 그것을
+  features/timeline/에서 import하면 이 코드베이스가 ItemSelect 때 이미 정한 계층 규칙을 깨게
+  된다(D-07: '_shared로 빼서 계층 의존이 impact→timeline으로 흐르지 않게 한다').
 */
 
 export type CategoryGroup = '각인서' | '재료'
@@ -32,7 +31,7 @@ interface CategoryDef {
 */
 const MATERIAL_GROUPS = ['성장재료', '보석', '주문서', '생활재료', '아크그리드젬'] as const
 
-// Canonical display order: 각인서(딜러→서포터) → 재료(성장재료→보석→주문서→생활재료→아크그리드젬).
+// 정해진 표시 순서: 각인서(딜러→서포터) → 재료(성장재료→보석→주문서→생활재료→아크그리드젬).
 const CATEGORY_DEFS: readonly CategoryDef[] = [
   { id: 'dealer', label: '딜러 각인', group: '각인서', match: (i) => i.roleGroup === 'DEALER' },
   { id: 'support', label: '서포터 각인', group: '각인서', match: (i) => i.roleGroup === 'SUPPORT' },
@@ -42,8 +41,8 @@ const CATEGORY_DEFS: readonly CategoryDef[] = [
 ]
 
 /**
- * A derived category: its definition plus the count of matching items in the current data.
- * {@link Category.group} is null for a leaf under no group header (the timeline's 기타).
+ * 파생된 카테고리: 정의 + 현재 데이터에서 해당하는 품목 수.
+ * 그룹 헤더가 없는 리프(타임라인의 기타)는 {@link Category.group}이 null이다.
  */
 export interface Category {
   id: string
@@ -53,9 +52,9 @@ export interface Category {
 }
 
 /*
-  Non-empty leaves in canonical order, each with its item count. Empty leaves are dropped so a
-  not-yet-populated bucket never renders a dead tab; a group whose leaves are all empty therefore
-  disappears too (the nav only ever reads this list).
+  비어 있지 않은 리프를 정해진 순서로, 품목 수와 함께 반환한다. 빈 리프는 빼서 아직 채워지지 않은
+  구분이 죽은 탭으로 보이지 않게 한다. 따라서 리프가 모두 빈 그룹도 사라진다(메뉴는 이 목록만
+  읽는다).
 */
 export function deriveCategories(items: readonly TrackedItem[]): Category[] {
   return CATEGORY_DEFS.map(({ id, label, group, match }) => ({
@@ -66,30 +65,29 @@ export function deriveCategories(items: readonly TrackedItem[]): Category[] {
   })).filter((c) => c.count > 0)
 }
 
-/** Items belonging to the selected leaf (empty array when the id is unknown). */
+/** 선택한 리프에 속한 품목(모르는 id면 빈 배열). */
 export function filterByCategory(items: readonly TrackedItem[], id: string): TrackedItem[] {
   const def = CATEGORY_DEFS.find((d) => d.id === id)
   return def ? items.filter(def.match) : []
 }
 
-/** First non-empty leaf id — the default/fallback selection; null when there is no data yet. */
+/** 비어 있지 않은 첫 리프의 id. 기본·대체 선택 값이며, 아직 데이터가 없으면 null. */
 export function firstCategoryId(categories: readonly Category[]): string | null {
   return categories[0]?.id ?? null
 }
 
 /*
-  Groups whose members share ONE icon, so a real game icon can stand for the whole group. Only 각인서
-  qualifies: all 18 relic engraving recipes carry the same use_9_25.png (a grade glyph, not a
-  per-engraving art) — which is exactly why it reads as "the 각인서 icon". Every 재료 group is the
-  opposite: each material has its own distinct icon, so no member could represent the others, and 재료
-  wears a drawn glyph (CategoryNav's Hammer) instead.
+  구성원이 아이콘 하나를 공유하는 그룹. 실제 게임 아이콘이 그룹 전체를 대표할 수 있다. 각인서만
+  해당한다: 유물 각인서 20종이 모두 같은 use_9_25.png를 쓴다(각인마다 다른 그림이 아니라 등급
+  그림이다). 그래서 "각인서 아이콘"으로 읽힌다. 재료 그룹은 모두 반대다. 재료마다 아이콘이 달라
+  어느 하나가 나머지를 대표할 수 없으므로, 재료에는 그려 넣은 글리프(CategoryNav의 Hammer)를 쓴다.
 */
 const ICONIC_GROUPS: readonly CategoryGroup[] = ['각인서']
 
 /**
- * The game icon standing for a group's header, or null when no member can represent the group.
- * Derived from the loaded data (the first member's iconUrl) rather than a hardcoded CDN URL, so it
- * follows the seed automatically if the game's icon ever changes.
+ * 그룹 헤더를 대표하는 게임 아이콘. 대표할 수 있는 구성원이 없으면 null.
+ * CDN URL을 하드코딩하지 않고 로드된 데이터(첫 구성원의 iconUrl)에서 구하므로, 게임 아이콘이 바뀌면
+ * 시드를 따라 자동으로 바뀐다.
  */
 export function groupIconUrl(
   items: readonly TrackedItem[],

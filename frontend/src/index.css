@@ -1,4 +1,4 @@
-/* Inter variable font (bundled — no runtime network) with the UI-SPEC fallback stack. */
+/* Inter 가변 폰트(번들에 포함, 실행 중 네트워크 요청 없음)와 UI-SPEC의 대체 폰트 목록. */
 @import '@fontsource-variable/inter';
 /* Fredoka — Loaket 워드마크 전용(둥근 무료 폰트, OFL). 번들 self-host라 CSP font-src 'self' 통과. */
 @import '@fontsource/fredoka/500.css';
@@ -30,13 +30,13 @@
 }
 
 /*
-  UI-SPEC design tokens — the SINGLE source of truth for all v1.1 screens (Phases 8-10
-  consume these tokens, never raw hex). Light single theme only (dark mode is FE-V2-03).
+  UI-SPEC 디자인 토큰. 모든 화면의 단일 출처다(화면은 이 토큰만 쓰고 hex를 직접 쓰지 않는다).
+  여기는 라이트 값이고, 다크 값은 아래 .dark에 있다.
 
-  shadcn semantic roles (slate base) mapped to the UI-SPEC palette:
-    Dominant bg  #F8FAFC (slate-50)   | card #FFFFFF | border #E2E8F0 (slate-200)
-    Text         #0F172A (slate-900)  | muted #64748B (slate-500)
-    Accent       #2563EB (blue-600)   | destructive #DC2626 (red-600)
+  shadcn 의미 역할(slate 기반)을 UI-SPEC 팔레트에 연결한다:
+    주 배경  #F8FAFC (slate-50)   | card #FFFFFF | border #E2E8F0 (slate-200)
+    글자     #0F172A (slate-900)  | muted #64748B (slate-500)
+    강조색   #2563EB (blue-600)   | destructive #DC2626 (red-600)
 */
 :root {
   /*
@@ -47,8 +47,8 @@
 
   --radius: 0.625rem;
 
-  --background: #f8fafc; /* slate-50  — app background / dominant surface */
-  --foreground: #0f172a; /* slate-900 — primary text */
+  --background: #f8fafc; /* slate-50  — 앱 배경 / 주 표면 */
+  --foreground: #0f172a; /* slate-900 — 기본 글자 */
 
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -56,38 +56,38 @@
   --popover: #ffffff;
   --popover-foreground: #0f172a;
 
-  --primary: #2563eb; /* blue-600 — brand accent (active nav / primary CTA / focus) */
+  --primary: #2563eb; /* blue-600 — 브랜드 강조색 (활성 메뉴 / 주 버튼 / 포커스) */
   --primary-foreground: #ffffff;
 
-  --secondary: #f1f5f9; /* slate-100 — subtle secondary surface */
+  --secondary: #f1f5f9; /* slate-100 — 은은한 보조 표면 */
   --secondary-foreground: #0f172a;
 
   --muted: #f1f5f9; /* slate-100 */
-  --muted-foreground: #64748b; /* slate-500 — secondary text */
+  --muted-foreground: #64748b; /* slate-500 — 보조 글자 */
 
-  /* shadcn component hover/active surface — intentionally NOT the brand blue accent */
+  /* shadcn 컴포넌트의 hover/활성 표면. 일부러 브랜드 파랑 강조색을 쓰지 않는다 */
   --accent: #f1f5f9; /* slate-100 */
   --accent-foreground: #0f172a;
 
-  --destructive: #dc2626; /* red-600 — error visuals */
+  --destructive: #dc2626; /* red-600 — 오류 표시 */
   --destructive-foreground: #ffffff;
 
   --border: #e2e8f0; /* slate-200 */
   --input: #e2e8f0;
-  --ring: #2563eb; /* blue-600 — focus-visible ring (accent role) */
+  --ring: #2563eb; /* blue-600 — focus-visible 링 (강조색 역할) */
 
   /*
-    Semantic colors — meaning, not decoration. Kept distinct from the single blue accent
-    so "price up" green never collides with the accent (UI-SPEC Color rationale).
+    의미색: 꾸밈이 아니라 의미를 나타낸다. 하나뿐인 파랑 강조색과 구분해, "가격 상승" 초록이
+    강조색과 부딪히지 않게 한다(UI-SPEC Color 근거).
   */
-  --up: #16a34a; /* green-600 — price up / status healthy */
-  --down: #dc2626; /* red-600  — price down / AUTH_ERROR */
+  --up: #16a34a; /* green-600 — 가격 상승 / 상태 정상 */
+  --down: #dc2626; /* red-600  — 가격 하락 / AUTH_ERROR */
   --warning: #d97706; /* amber-600 — PARTIAL_SUCCESS / RATE_LIMITED / insufficient_data */
-  --neutral: #64748b; /* slate-500 — NO_RUNS / empty / downsampled */
+  --neutral: #64748b; /* slate-500 — NO_RUNS / 빈 상태 / 다운샘플됨 */
 
   /*
-    Role-group colors — a semantic color set (meaning, NOT the blue-600 accent), worn as a
-    solid pill behind white text. Each is dark enough for white-text contrast ≥ 4.7:1 (AA).
+    역할 구분 색: 의미색 묶음이며(blue-600 강조색이 아니다) 흰 글자 뒤의 단색 알약으로 쓴다. 모두
+    흰 글자 대비가 4.7:1 이상(AA)이 되도록 충분히 어둡다.
   */
   --role-dealer: #e11d48; /* rose-600    — 딜러 = 공격 */
   --role-support: #047857; /* emerald-700 — 서포터 = 회복·버프 */
@@ -247,13 +247,13 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Semantic color utilities (text-up / bg-warning / border-down …) */
+  /* 의미색 유틸리티 (text-up / bg-warning / border-down …) */
   --color-up: var(--up);
   --color-down: var(--down);
   --color-warning: var(--warning);
   --color-neutral: var(--neutral);
 
-  /* Role-group utilities (bg-role-dealer / text-role-support …) — solid pill + white text */
+  /* 역할 구분 유틸리티 (bg-role-dealer / text-role-support …): 단색 알약 + 흰 글자 */
   --color-role-dealer: var(--role-dealer);
   --color-role-support: var(--role-support);
   --color-role-material: var(--role-material);
@@ -295,8 +295,8 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
-    /* Numeric/price text aligns by digit; Tailwind's built-in `tabular-nums` utility
-       opts in per-element where digits must line up (price tables, counts). */
+    /* 숫자/가격은 자릿수를 맞춘다. 자릿수가 맞아야 하는 곳(가격 표, 건수)에서 요소마다 Tailwind
+       내장 `tabular-nums` 유틸리티를 켠다. */
     font-feature-settings: 'cv11', 'ss01';
   }
 }

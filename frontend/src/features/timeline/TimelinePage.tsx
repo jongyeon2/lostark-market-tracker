@@ -21,7 +21,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { TrackedItem } from '@/lib/schemas'
 import { itemLabel } from '@/features/_shared/itemLabel'
 
-// last-30-days window as ISO instants — used by the 200-empty CTA to reset the range (D-03/D-09).
+// 최근 30일 기간을 ISO 시점으로 만든다. 200인데 빈 결과일 때 기간을 되돌리는 버튼이
+// 쓴다(D-03/D-09).
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
 function last30Days(): [string, string] {
   const now = Date.now()
@@ -35,10 +36,10 @@ function last30Days(): [string, string] {
 const OTHER_CATEGORY_ID = 'other'
 
 /*
-  ChartArea — the chart scope, kept in its OWN error boundary so a chart failure never blanks the
-  LatestPriceCard and vice-versa (Phase-7 D-08 / Phase-8 D-07). It is HONEST about every outcome
-  (D-09, TIME-05): instead of one generic error it reads ApiError.status and shows distinct copy for
-  400 (to≤from) / 404 (unknown item) / 200-empty (no data in range) — each with its own next action.
+  ChartArea: 차트 범위. 자체 오류 경계에 두어 차트가 실패해도 LatestPriceCard를 가리지 않고, 그
+  반대도 마찬가지다(Phase-7 D-08 / Phase-8 D-07). 모든 결과를 정직하게 알린다(D-09, TIME-05).
+  뭉뚱그린 오류 하나 대신 ApiError.status를 읽어 400(to≤from) / 404(모르는 품목) / 200인데 빈
+  결과(기간에 데이터 없음)에 서로 다른 문구와 각각의 다음 행동을 보여준다.
 */
 function ChartArea({
   itemId,
@@ -52,9 +53,9 @@ function ChartArea({
   onResetRange: () => void
 }) {
   const timeline = useTimeline(itemId, from, to)
-  // 17-01 (D-04 Timeline): shared health hook (queryKey dedupe → no extra network) drives whether the
-  // 200-empty range reads as '이 품목 시계열 수집 중'(pipeline alive) vs no-data. The range recovery
-  // CTA and the 400/404/network branches below are untouched (we only reframe the snapshots-empty copy).
+  // 17-01(D-04 Timeline): 공유 상태 훅(queryKey가 같아 추가 요청 없음)이, 200인데 빈 기간을 '이
+  // 품목 시계열 수집 중'(파이프라인이 살아 있음)으로 볼지 데이터 없음으로 볼지 정한다. 아래의 기간
+  // 되돌리기 버튼과 400/404/네트워크 분기는 손대지 않았다(스냅샷이 빈 경우의 문구만 바꿨다).
   const { data: health } = useCollectionHealth()
 
   if (timeline.status === 'pending') {
@@ -91,17 +92,17 @@ function ChartArea({
         </Alert>
       )
     }
-    // network/other — inherited shared error copy ('백엔드에 연결하지 못했어요…').
+    // 네트워크 등 그 밖의 오류. 공용 오류 문구를 그대로 쓴다('백엔드에 연결하지 못했어요…').
     return <ErrorState onRetry={() => timeline.refetch()} />
   }
 
   const { snapshots, events, backfill } = timeline.data
 
-  // Empty only when BOTH series are empty: a backfill-only window (server was off, no live snapshots)
-  // still renders the continuous daily-average line — the whole point of the Phase 17.4 backfill (D-04).
+  // 두 시리즈가 모두 비었을 때만 빈 상태다. 백필만 있는 기간(서버가 꺼져 실시간 스냅샷이 없음)도
+  // 이어지는 일평균 선을 그린다. 이것이 Phase 17.4 백필의 목적이다(D-04).
   if (snapshots.length === 0 && backfill.length === 0) {
-    // 17-01 D-04 Timeline: reframe the 200-empty range with collection state, keeping the '최근 30일'
-    // recovery CTA. 'collecting' → the collector is alive and this item's series is still filling up.
+    // 17-01 D-04 Timeline: 200인데 빈 기간의 문구를 수집 상태에 맞춰 바꾸고, '최근 30일'로 되돌리는
+    // 버튼은 유지한다. 'collecting' → 수집기가 살아 있고 이 품목의 시계열이 아직 쌓이는 중이다.
     const collecting = deriveCollectionEmptyKind(health) === 'collecting'
     return (
       <div className="flex flex-col items-center gap-4 py-16 text-center">
@@ -118,15 +119,15 @@ function ChartArea({
     )
   }
 
-  // The timeline always renders ONE point per KST day (일별 평균 최저가, quick 260630-h16). The
-  // backend's downsampled/bucketWidth flags are superseded here: after daily re-aggregation the
-  // series is ALWAYS a day-bucket average regardless of how much raw data exists, so the badge and
-  // tooltip are pinned to that ('버킷 평균 · 1일' + 'N개 평균'). Events keep their own instants.
+  // 타임라인은 항상 KST 하루에 점 하나를 그린다(일별 평균 최저가, quick 260630-h16). 백엔드의
+  // downsampled/bucketWidth 값은 여기서 쓰지 않는다. 일별로 다시 집계하면 원본이 얼마나 있든 항상
+  // 하루 버킷 평균이므로, 배지와 툴팁을 그에 맞게 고정한다('버킷 평균 · 1일' + 'N개 평균').
+  // 이벤트는 자기 시점을 유지한다.
   const dailySnapshots = aggregateDailyAverage(snapshots)
 
   return (
     <div className="space-y-4">
-      {/* legend left, downsample badge top-right (09-UI-SPEC Layout). */}
+      {/* 왼쪽은 범례, 오른쪽 위는 다운샘플 배지(09-UI-SPEC Layout). */}
       <div className="flex items-start justify-between gap-4">
         <EventMarkerLegend />
         <DownsampleBadge downsampled bucketWidth="day" />
@@ -143,14 +144,16 @@ function ChartArea({
 }
 
 /*
-  TimelinePage — the headline timeline screen (TIME-01/05). quick-260811: 품목 선택기를 좌측 세로
-  아코디언 트리로 바꿨다(사용자 피드백). 좌(lg) TimelineItemTree — 그룹→리프 카테고리 토글→펼치면
-  품목 목록에서 직접 선택. 우 [기간] + [LatestPriceCard] + [차트](우측 품목 칩은 제거). 모바일은 1열 stack
-  (트리 → 차트). 대시보드 CategoryNav와 taxonomy(_shared/categories)만 공유하고 컴포넌트는 분리한다.
+  TimelinePage: 대표 화면인 타임라인(TIME-01/05). quick-260811: 품목 선택기를 좌측 세로 아코디언
+  트리로 바꿨다(사용자 피드백). 좌(lg) TimelineItemTree — 그룹→리프 카테고리 토글→펼치면 품목
+  목록에서 직접 선택. 우 [기간] + [LatestPriceCard] + [차트](우측 품목 칩은 제거). 모바일은 1열
+  stack(트리 → 차트). 대시보드 CategoryNav와 taxonomy(_shared/categories)만 공유하고 컴포넌트는
+  분리한다.
 
-  URL searchParams가 단일 출처(useTimelineParams, D-04). D-06 default selection: ?item= wins when present;
-  otherwise the FIRST item(역할군 정렬)이 자동 선택돼 진입 시 빈 '품목을 선택하세요'가 없다. 트리의 펼침은
-  선택 품목의 카테고리를 자동으로 따르므로(TimelineItemTree 참조) 진입·자동선택 후에도 열려 있다.
+  URL searchParams가 단일 출처(useTimelineParams, D-04). D-06 기본 선택: ?item=이 있으면 그것이
+  우선이고, 없으면 첫 품목(역할군 정렬)이 자동 선택돼 진입 시 빈 '품목을 선택하세요'가 없다. 트리의
+  펼침은 선택 품목의 카테고리를 자동으로 따르므로(TimelineItemTree 참조) 진입·자동선택 후에도 열려
+  있다.
 */
 export function TimelinePage() {
   const { itemId, from, to, setItem, setRange } = useTimelineParams()
@@ -178,8 +181,9 @@ export function TimelinePage() {
         : filterByCategory(sorted, categoryId)
   }, [sorted])
 
-  // D-06: auto-select the first item(역할군 정렬) when the URL carries no ?item=. The guard makes this a
-  // no-op once itemId is resolved (so a present ?item= always wins and there is no selection thrash).
+  // D-06: URL에 ?item=이 없으면 첫 품목(역할군 정렬)을 자동 선택한다. itemId가 정해진 뒤에는 이
+  // 조건 때문에 아무 일도 하지 않는다(그래서 ?item=이 있으면 항상 그것이 우선이고 선택이
+  // 오락가락하지 않는다).
   useEffect(() => {
     if (itemId == null && sorted.length > 0) {
       setItem(sorted[0].id)
@@ -221,7 +225,7 @@ export function TimelinePage() {
           <RangeControls from={from} to={to} onRangeChange={setRange} />
         </div>
 
-        {/* Latest-price card — rendered only once a selection is resolved (its own AsyncBoundary). */}
+        {/* 최신가 카드. 선택이 정해진 뒤에만 렌더링한다(자체 AsyncBoundary). */}
         {itemId != null && (
           <LatestPriceCard
             itemId={itemId}
@@ -231,7 +235,7 @@ export function TimelinePage() {
           />
         )}
 
-        {/* Chart area — own error scope; only fetches once a selection is resolved (itemId != null). */}
+        {/* 차트 영역. 자체 오류 범위를 가지며, 선택이 정해진 뒤에만(itemId != null) 조회한다. */}
         {itemId != null && (
           <ChartArea
             itemId={itemId}

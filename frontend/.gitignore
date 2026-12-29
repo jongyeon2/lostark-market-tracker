@@ -1,4 +1,4 @@
-# Logs
+# 로그
 logs
 *.log
 npm-debug.log*
@@ -6,13 +6,13 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Dependencies & build output
+# 의존성과 빌드 산출물
 node_modules
 dist
 dist-ssr
 *.local
 
-# Editor directories and files
+# 에디터 디렉터리와 파일
 .vscode/*
 !.vscode/extensions.json
 .idea
@@ -23,7 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 
-# Env files (keep .env.example tracked)
+# 환경 변수 파일(.env.example은 계속 추적한다)
 .env
 .env.*
 !.env.example

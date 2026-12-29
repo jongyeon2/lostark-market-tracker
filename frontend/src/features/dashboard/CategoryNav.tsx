@@ -10,24 +10,24 @@ import {
 } from '@/features/_shared/categories'
 
 /*
-  CategoryNav — the dashboard's category filter (Phase 23, UX-01/UX-02). Stateless: it renders the
-  derived categories and reports selection via onSelect; DashboardPage owns the selected state. One
-  component, two responsive faces — a grouped vertical nav on lg+, a horizontal scrollable chip row
-  below lg (same leaves, same order). Active state is never color-alone: it pairs the reserved
-  primary accent with background + weight + aria-current so identity survives without color.
-  Reuses existing tokens only (primary/muted/ring) — no new colors or spacing.
+  CategoryNav: 대시보드의 카테고리 필터(Phase 23, UX-01/UX-02). 상태가 없다. 파생된 카테고리를
+  그리고 선택을 onSelect로 알리며, 선택 상태는 DashboardPage가 가진다. 컴포넌트 하나가 반응형으로
+  두 모습을 가진다: lg 이상에서는 그룹으로 묶인 세로 메뉴, lg 미만에서는 가로로 스크롤되는 칩
+  행(같은 리프, 같은 순서). 활성 상태를 색만으로 나타내지 않는다. 전용 primary 강조색에 배경 + 굵기
+  + aria-current를 함께 써서 색 없이도 구분된다.
+  기존 토큰(primary/muted/ring)만 쓰고 새 색이나 간격은 없다.
 
-  Each desktop group header carries a rule directly beneath it (quick-260715): without one, the group
-  label and its leaves read as siblings in the same flat list rather than a heading over its members.
+  데스크톱 그룹 헤더 바로 아래에는 구분선이 있다(quick-260715). 선이 없으면 그룹 라벨과 리프가
+  제목과 그 항목이 아니라 같은 목록의 형제처럼 보인다.
 
-  Both groups wear an icon, from whichever source can honestly supply one: 각인서 uses its real game
-  icon (groupIconUrl — all 18 books share it), while 재료 has no such shared icon (every material's art
-  differs) and wears a drawn Hammer glyph instead. GROUP_GLYPH holds that fallback.
+  두 그룹 모두 아이콘이 있고, 각각 거짓 없이 쓸 수 있는 출처에서 가져온다. 각인서는 실제 게임
+  아이콘을 쓰고(groupIconUrl, 20종이 모두 같은 아이콘), 재료는 공유 아이콘이 없어(재료마다 그림이
+  다르다) 그려 넣은 Hammer 글리프를 쓴다. 그 대체 글리프가 GROUP_GLYPH에 있다.
 */
 
 const GROUP_ORDER: readonly CategoryGroup[] = ['각인서', '재료']
 
-/** Drawn fallback for a group with no representative game icon — the ItemIcon precedent (Phase 14). */
+/** 대표 게임 아이콘이 없는 그룹에 쓰는 대체 글리프. ItemIcon의 선례(Phase 14)를 따른다. */
 const GROUP_GLYPH: Partial<Record<CategoryGroup, typeof Hammer>> = { 재료: Hammer }
 
 export function CategoryNav({
@@ -37,7 +37,7 @@ export function CategoryNav({
   onSelect,
 }: {
   categories: Category[]
-  /** Loaded items — the source the group header icon is derived from (never re-filtered here). */
+  /** 로드된 품목. 그룹 헤더 아이콘을 여기서 구한다(여기서 다시 거르지 않는다). */
   items: readonly TrackedItem[]
   selectedId: string | null
   onSelect: (id: string) => void
@@ -59,7 +59,7 @@ export function CategoryNav({
               <div key={group} className="space-y-1">
                 <h2 className="border-border text-muted-foreground flex items-center gap-1.5 border-b px-2 pb-1.5 text-sm font-semibold tracking-wide">
                   {group}
-                  {/* alt=""/aria-hidden — the group label right beside it already names the icon. */}
+                  {/* alt=""/aria-hidden: 바로 옆 그룹 라벨이 이미 아이콘의 이름을 말한다. */}
                   {iconUrl ? (
                     <img src={iconUrl} alt="" loading="lazy" className="size-4 shrink-0 rounded-sm" />
                   ) : Glyph ? (

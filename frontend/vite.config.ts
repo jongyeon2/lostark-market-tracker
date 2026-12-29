@@ -29,14 +29,15 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      // shadcn/ui blocks import from `@/...`; keep this in sync with tsconfig.app.json paths.
+      // shadcn/ui 블록은 `@/...`에서 import한다. tsconfig.app.json의 paths와 항상 맞춰야 한다.
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   server: {
     proxy: {
-      // FND-02 / D-10: browser sees same-origin `/api/*`; Vite forwards to the Spring backend.
-      // Overridable via VITE_API_TARGET so a reviewer can repoint without editing tracked files.
+      // FND-02 / D-10: 브라우저는 같은 출처의 `/api/*`로 보고, Vite가 Spring 백엔드로 넘긴다.
+      // VITE_API_TARGET으로 바꿀 수 있어, 보는 사람이 저장소 파일을 고치지 않고도 대상을 바꿀 수
+      // 있다.
       '/api': {
         target: process.env.VITE_API_TARGET ?? 'http://localhost:8080',
         changeOrigin: true,

@@ -3,9 +3,9 @@ import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 
-// FND-04 / D-07: shared error state — UI-SPEC error copy (problem + resolution path) using
-// the destructive token, plus the "다시 불러오기" primary CTA wired to onRetry (closes the
-// D-02 user-retry loop). User-facing copy only — no raw exception/stack is rendered (T-0703-03).
+// FND-04 / D-07: 공용 오류 상태. destructive 토큰을 쓴 UI-SPEC 오류 문구(문제 + 해결 방법)와,
+// onRetry에 연결된 "다시 불러오기" 주 버튼으로 이루어진다(D-02 사용자 재시도 흐름을 완성한다).
+// 사용자용 문구만 있고 예외나 스택 원문은 렌더링하지 않는다(T-0703-03).
 const DEFAULT_MESSAGE =
   '백엔드에 연결하지 못했어요. seed 백엔드(:8080)가 켜져 있는지 확인하고 다시 불러오세요.'
 

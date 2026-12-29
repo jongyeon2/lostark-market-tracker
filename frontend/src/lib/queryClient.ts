@@ -1,16 +1,16 @@
 import { QueryClient } from '@tanstack/react-query'
 
 /*
-  Single QueryClient encoding the D-02 fetch-on-mount / route-entry policy: the seed data is
-  effectively static, so NO window-focus refetch, a long staleTime, and NO polling/interval
-  (real-time auto-refresh is deferred to FE-V2-02). User-initiated retry is the UI-SPEC
-  "다시 불러오기" CTA calling the query's refetch — wired in 07-03.
+  마운트 / 라우트 진입 때 조회하는 D-02 정책을 담은 단일 QueryClient. 시드 데이터가 사실상
+  고정이라는 전제로 정한 값이라, 창 포커스 때 다시 조회하지 않고 staleTime이 길며 폴링/주기 조회가
+  없다(실시간 자동 갱신은 FE-V2-02로 미뤘다). 사용자가 직접 다시 시도하는 수단은 UI-SPEC의 "다시
+  불러오기" 버튼이며 쿼리의 refetch를 호출한다.
 */
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
-      staleTime: 5 * 60 * 1000, // 5 min — seed data rarely changes within a demo session
+      staleTime: 5 * 60 * 1000, // 5분. 데모 한 번 보는 동안 시드 데이터는 거의 바뀌지 않는다
       retry: 1,
     },
   },

@@ -6,10 +6,10 @@ import { STATUS_BADGE_META } from '@/features/impact/impactFormat'
 import { EVENT_MARKERS } from '@/features/timeline/eventMarkers'
 import type { EventImpactStatus, EventType } from '@/lib/schemas'
 
-// ImpactStatusBadge — the D-07 status contract as ONE badge (semantic color + Korean label + lucide
-// icon), the same shape as Phase-8 StatusBadge. ok → "비교 가능" (green bg-up/10 text-up),
-// insufficient_data → "데이터 부족" (amber bg-warning/10 text-warning). The icon is always paired with
-// an explicit text label (never icon-only; color-alone meaning is forbidden).
+// ImpactStatusBadge: D-07 상태 계약을 배지 하나로 보여준다(의미색 + 한글 라벨 + lucide 아이콘).
+// Phase-8 StatusBadge와 같은 모양이다. ok → "비교 가능"(초록 bg-up/10 text-up), insufficient_data →
+// "데이터 부족"(노랑 bg-warning/10 text-warning). 아이콘에는 항상 글자 라벨이 함께 있다(아이콘만
+// 쓰지 않고, 색만으로 의미를 전하지 않는다).
 export function ImpactStatusBadge({ status }: { status: EventImpactStatus }) {
   const meta = STATUS_BADGE_META[status]
   const Icon = status === 'ok' ? CircleCheck : TriangleAlert
@@ -21,9 +21,8 @@ export function ImpactStatusBadge({ status }: { status: EventImpactStatus }) {
   )
 }
 
-// EventTypeBadge — reuses the Phase-9 EVENT_MARKERS 4-color tokens (D-07): an outline badge whose
-// border + text color is the category hex, paired with the Korean koLabel (color + label, never
-// color alone).
+// EventTypeBadge: Phase-9 EVENT_MARKERS의 색 토큰을 다시 쓴다(D-07). 테두리와 글자가 유형 색인
+// 외곽선 배지이고 한글 koLabel을 함께 보여준다(색 + 라벨, 색만 쓰지 않는다).
 export function EventTypeBadge({ eventType }: { eventType: EventType }) {
   const m = EVENT_MARKERS[eventType]
   return (

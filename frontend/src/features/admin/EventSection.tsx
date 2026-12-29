@@ -26,21 +26,21 @@ import { useAdminEvents, useCreateEvent, useDeleteEvent, useReplaceEvent } from 
 import type { AdminEventRequest, EventType, GameEventResponse } from '@/lib/schemas'
 
 /*
-  게임 이벤트 CRUD section (ADMINUI-03), replacing the 15-02 placeholder. An inline form (D-07 — no
-  dialog) at the top creates (POST 201) / edits (PUT full-replace, 200); the list below (occurred_at
-  desc) offers 수정 and a destructive 삭제 guarded by an inline 2-step confirm (D-09). 발생 시각 is
-  entered in KST and converted to UTC '...Z' on submit via kstLocalToUtcIso (D-08). Every mutation
-  invalidates ['admin-events'] → refetch (D-10, server state single source of truth) and shows inline
-  success/failure copy; a 401 triggers the 15-02 global auto-logout (D-03).
+  게임 이벤트 CRUD 구역(ADMINUI-03). 위쪽 인라인 폼(D-07, 대화상자 없음)에서 생성(POST 201)과
+  수정(PUT 전체 교체, 200)을 하고, 아래 목록(occurred_at 내림차순)에서 수정과 삭제를 한다. 삭제는
+  인라인 2단계 확인을 거친다(D-09). 발생 시각은 KST로 입력받아 제출할 때 kstLocalToUtcIso로 UTC
+  '...Z'로 바꾼다(D-08). 모든 변경은 ['admin-events']를 무효화해 다시 조회하고(D-10, 서버 상태가
+  단일 출처) 성공/실패 문구를 인라인으로 보여준다. 401이면 15-02의 전역 자동 로그아웃이
+  실행된다(D-03).
 */
 
-// UI-SPEC EventType labels — shown/selected in 한국어, sent/stored as the enum value.
+// UI-SPEC EventType 라벨. 표시와 선택은 한국어로, 전송과 저장은 enum 값으로 한다.
 const EVENT_TYPE_LABELS: Record<EventType, string> = {
   LOA_ON: '로아ON',
   MAJOR_UPDATE: '대규모 업데이트',
   SEASON_END: '시즌 종료',
   BALANCE_PATCH: '밸런스 패치',
-  // v1.5(EVT-01) additive
+  // v1.5(EVT-01)에서 추가
   NEW_CLASS: '신규 캐릭터 출시',
   NEW_RAID: '신규 레이드 출시',
   GENERAL_PATCH: '일반 패치',
@@ -90,7 +90,7 @@ export function EventSection() {
     const body: AdminEventRequest = {
       eventType,
       title: title.trim(),
-      occurredAt: kstLocalToUtcIso(occurredAtKst), // KST wall-clock → UTC '...Z' (D-08)
+      occurredAt: kstLocalToUtcIso(occurredAtKst), // KST 현지 시각 → UTC '...Z' (D-08)
       description: description.trim() ? description.trim() : undefined,
     }
     const onSuccess = (text: string) => () => {
@@ -110,7 +110,7 @@ export function EventSection() {
     setEditingId(event.id)
     setEventType(event.eventType)
     setTitle(event.title)
-    setOccurredAtKst(utcIsoToKstLocal(event.occurredAt)) // UTC → KST prefill (D-08)
+    setOccurredAtKst(utcIsoToKstLocal(event.occurredAt)) // UTC → KST 미리 채우기 (D-08)
     setDescription(event.description ?? '')
     setConfirmingDeleteId(null)
     setFeedback(null)
@@ -127,7 +127,7 @@ export function EventSection() {
     })
   }
 
-  // occurredAt is a UTC ISO '...Z' string, so a lexicographic descending sort is chronological (newest first).
+  // occurredAt은 UTC ISO '...Z' 문자열이라 사전순 내림차순 정렬이 곧 시간순이다(최신순).
   const events = eventsQuery.data
     ? [...eventsQuery.data].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
     : []
@@ -138,7 +138,7 @@ export function EventSection() {
         <CardTitle className="text-xl">게임 이벤트</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Inline create/edit form (D-07). Fields stacked, label↔input sm/8px, fields md/16px. */}
+        {/* 인라인 생성/수정 폼(D-07). 입력란은 세로로 쌓고, 라벨↔입력 sm/8px, 입력란 사이 md/16px. */}
         <form
           className="space-y-4"
           onSubmit={(event) => {
@@ -225,7 +225,7 @@ export function EventSection() {
           </p>
         )}
 
-        {/* Event list — occurred_at desc. AsyncBoundary supplies loading/empty/error (D-10). */}
+        {/* 이벤트 목록: occurred_at 내림차순. 로딩/빈 상태/오류는 AsyncBoundary가 맡는다(D-10). */}
         <AsyncBoundary
           status={eventsQuery.status}
           isEmpty={events.length === 0}
@@ -251,7 +251,7 @@ export function EventSection() {
                   <TableCell className="tabular-nums">{formatKst(event.occurredAt)}</TableCell>
                   <TableCell className="text-right">
                     {confirmingDeleteId === event.id ? (
-                      // Inline 2-step delete confirm (D-09) — replaces the row actions in place.
+                      // 인라인 2단계 삭제 확인(D-09). 행의 버튼 자리를 그대로 대신한다.
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         <span className="text-muted-foreground text-sm">
                           이 이벤트를 삭제할까요? 되돌릴 수 없습니다.

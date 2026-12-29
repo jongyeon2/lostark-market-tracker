@@ -6,16 +6,16 @@ import { RoleBadge } from '@/features/_shared/RoleBadge'
 import type { RoleGroup } from '@/features/_shared/roleGroup'
 import { formatKst } from '@/lib/formatKst'
 
-// Timeline-specific lightweight latest-price card (D-07 — NOT the Dashboard ItemCard, which is a
-// grid-unified card of different shape). Runs its OWN useLatestPrice + its OWN <AsyncBoundary>
-// (Phase-7 D-08 / Phase-8 D-07 isolation) so a latest-price failure never hides the chart and
-// vice-versa. Shared by Phase 9 & 10. Read-only: no polling, no write surface.
+// 타임라인 전용의 가벼운 최신가 카드(D-07. 대시보드 ItemCard와는 다르다. 그쪽은 그리드에 맞춘 다른
+// 모양의 카드다). 자체 useLatestPrice + 자체 <AsyncBoundary>로 동작하므로(Phase-7 D-08 / Phase-8
+// D-07 격리) 최신가 조회가 실패해도 차트를 가리지 않고, 그 반대도 마찬가지다. 읽기 전용이라 폴링도
+// 쓰기 기능도 없다.
 //
-// Horizontal single-row layout (quick 260630-gct): identity [icon · name · badge] → 골드 → 시간 as
-// ONE flex row. The success children are a fragment (no wrapper) and AsyncBoundary returns
-// `<>{children}</>`, so 골드/시간 land as DIRECT flex children alongside the identity block — every
-// gap is the same (uniform gap-6). w-fit keeps the card snug to its content (CardContent has no
-// @container, so the intrinsic width propagates freely — unlike the old CardHeader @container).
+// 가로 한 줄 레이아웃(quick 260630-gct): 식별 정보 [아이콘 · 이름 · 배지] → 골드 → 시간이 하나의
+// flex 행이다. 성공 시 children은 래퍼 없는 fragment이고 AsyncBoundary도 `<>{children}</>`를
+// 반환하므로, 골드/시간이 식별 정보 블록과 나란한 직계 flex 자식이 된다. 그래서 모든 간격이
+// 같다(gap-6으로 균일). w-fit은 카드를 내용 크기에 맞춘다(CardContent에는 @container가 없어 고유
+// 너비가 그대로 전달된다. 예전 CardHeader의 @container와 다른 점이다).
 export function LatestPriceCard({
   itemId,
   displayName,
@@ -24,7 +24,8 @@ export function LatestPriceCard({
 }: {
   itemId: number
   displayName: string
-  // Optional so existing callers compile; undefined is treated as null (no icon → fallback glyph).
+  // 기존 호출부가 컴파일되도록 선택 값으로 둔다. undefined는 null로 취급한다(아이콘 없음 → 대체
+  // 글리프).
   iconUrl?: string | null
   roleGroup?: RoleGroup | null
 }) {
@@ -33,15 +34,15 @@ export function LatestPriceCard({
   return (
     <Card className="w-fit">
       <CardContent className="flex items-center gap-6">
-        {/* Identity (icon/name/role badge) stays visible regardless of the price-area state — the
-            selected item's enrichment is passed in, already loaded (ICON-04·D-04). */}
+        {/* 식별 정보(아이콘/이름/역할 배지)는 가격 영역의 상태와 관계없이 항상 보인다. 선택된
+            품목의 보강 정보는 이미 로드된 채로 전달받는다(ICON-04·D-04). */}
         <div className="flex items-center gap-2">
           <ItemIcon iconUrl={iconUrl ?? null} roleGroup={roleGroup ?? null} size="md" />
           <span className="text-base font-semibold whitespace-nowrap">{displayName}</span>
           <RoleBadge roleGroup={roleGroup ?? null} />
         </div>
-        {/* 골드 · 시간 — fragment children land as direct flex siblings, so their gap equals the
-            identity↔price gap (one uniform gap-6 across the whole row). */}
+        {/* 골드 · 시간: fragment의 자식이 직계 flex 형제가 되므로, 둘 사이의 간격이 식별 정보↔가격
+            간격과 같다(행 전체가 gap-6으로 균일). */}
         <AsyncBoundary status={status} onRetry={() => refetch()}>
           {data && (
             <>

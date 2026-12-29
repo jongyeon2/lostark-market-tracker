@@ -2,8 +2,9 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
-// Hand-authored shadcn new-york `textarea` block (Windows shadcn CLI @-dir bug — UI-SPEC Registry Safety).
-// Same convention as input.tsx; used for the optional 설명/분류 fields in the admin CRUD forms (D-07).
+// 직접 작성한 shadcn new-york `textarea` 블록(Windows shadcn CLI의 @ 디렉터리 버그, UI-SPEC
+// Registry Safety).
+// input.tsx와 같은 관례를 따른다. 관리자 CRUD 폼의 선택 입력란인 설명에 쓴다(D-07).
 function Textarea({ className, ...props }: React.ComponentProps<'textarea'>) {
   return (
     <textarea

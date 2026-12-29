@@ -4,16 +4,16 @@ import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { cn } from '@/lib/utils'
 
 /*
-  FND-03: the top-level routes as text labels (UI-SPEC nav copy).
+  FND-03: 최상위 라우트를 글자 라벨로 보여준다(UI-SPEC 메뉴 문구).
 
-  Phase 28 dropped TWO entries into the dashboard (DASH-01/DASH-02):
-  - '보석' got its own route in Phase 26 because gems carry no id and no time series, so they could not
-    live in a grid whose cards deep-link to /timeline. That reasoning expired — the cards are no longer
-    links (28-02 made the card a selector with a separate 차트 link), so a non-navigating gem card fits
-    fine. Six values never justified a route.
-  - '이벤트 영향' made you navigate away and re-pick, with a selector, the item you were already looking
-    at. It now renders under the item you click.
-  Both paths still resolve (main.tsx redirects them) — only the nav entries are gone.
+  Phase 28에서 메뉴 두 개를 대시보드로 합쳤다(DASH-01/DASH-02).
+  - '보석'은 Phase 26에서 별도 라우트였다. 보석에는 id도 시계열도 없어서, 카드가 /timeline으로
+    연결되는 그리드에 넣을 수 없었기 때문이다. 그 이유는 사라졌다. 카드가 더는 링크가
+    아니므로(28-02에서 카드는 선택기가 되고 차트 링크가 따로 생겼다) 이동하지 않는 보석 카드도
+    문제없이 들어간다. 값 여섯 개에 라우트 하나를 둘 이유는 없었다.
+  - '이벤트 영향'은 이미 보고 있던 품목을 두고 다른 화면으로 옮겨 가 선택기로 다시 고르게 했다.
+    이제는 클릭한 품목 바로 아래에 렌더링된다.
+  두 경로 모두 여전히 동작한다(main.tsx가 redirect한다). 사라진 것은 메뉴 항목뿐이다.
 */
 const navItems = [
   { to: '/dashboard', label: '대시보드' },
@@ -23,14 +23,14 @@ const navItems = [
 ]
 
 /*
-  Top fixed nav bar (UI-SPEC Layout: secondary surface, 72px). Brand block on the left =
-  'Loaket' 워드마크(Fredoka + 그라데이션 초록, .brand-wordmark) + 부제(옛 이름 '로스트아크 시세 트래커');
-  text NavLinks on the right, the active route is accent blue-600 (text + underline).
+  상단 고정 메뉴 바(UI-SPEC Layout: 보조 표면, 72px). 왼쪽 브랜드 블록 = 'Loaket' 워드마크(Fredoka
+  + 그라데이션 초록, .brand-wordmark) + 부제(옛 이름 '로스트아크 시세 트래커'). 오른쪽은 글자
+  NavLink이고, 활성 라우트는 강조색 blue-600(글자 + 밑줄)이다.
 
   로고 이미지는 뺐다(사용자 결정) — 워드마크가 브랜드를 충분히 지고, 아이콘은 탭 파비콘으로 남는다.
-  브랜드는 링크다(→ /). 부제를 남기는 건 Loaket이 처음 보는 사람에게 무슨 사이트인지 안 보이기
-  때문 — 이름은 브랜드, 부제는 설명이다. 헤더를 72px로 키우고 py로 위아래 여백을 줬다(로고가 위아래
-  선에 붙어 답답하다는 피드백).
+  브랜드는 링크다(→ /). 부제를 남기는 건 Loaket이 처음 보는 사람에게 무슨 사이트인지 안 보이기 때문
+  — 이름은 브랜드, 부제는 설명이다. 헤더를 72px로 키우고 py로 위아래 여백을 줬다(로고가 위아래 선에
+  붙어 답답하다는 피드백).
 */
 export function TopNav() {
   return (

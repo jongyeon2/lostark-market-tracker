@@ -1,33 +1,34 @@
 import { z } from 'zod'
 
 /*
-  zod is the SINGLE source of truth for the 5 read DTOs (D-05): the TypeScript types are
-  derived with z.infer — types and validation never drift. Schemas are hand-written 1:1
-  against the REQUIREMENTS "실제 API 계약" table (backend unchanged, no OpenAPI codegen).
+  zod가 조회 DTO의 단일 출처다(D-05). TypeScript 타입은 z.infer로 끌어내므로 타입과 검증이 절대
+  어긋나지 않는다. 스키마는 REQUIREMENTS의 "실제 API 계약" 표와 1:1로 직접 작성했다(백엔드 변경
+  없음, OpenAPI 코드 생성 없음).
 
-  All timestamps are UTC ISO-8601 strings ("...Z") — formatting to KST is formatKst()'s job.
-  Nullable backend fields are modeled with .nullable() so insufficient-data nulls fail
-  loudly at the boundary instead of silently poisoning a later chart (D-06).
-  No .strict(): unknown keys strip so a future backend field stays forward-compatible.
+  시각은 모두 UTC ISO-8601 문자열("...Z")이고 KST 표기는 formatKst()가 맡는다(소식과 쿠폰의 날짜는
+  예외이며 아래 해당 스키마에 적었다).
+  백엔드에서 null이 될 수 있는 필드는 .nullable()로 나타낸다. 데이터가 부족해 생긴 null이 나중에
+  차트를 조용히 망치는 대신 경계에서 분명하게 실패한다(D-06).
+  .strict()는 쓰지 않는다. 모르는 키는 버리므로 나중에 백엔드 필드가 늘어도 호환된다.
 */
 
-// EventType enum — shared by timeline events and event-impact items.
+// EventType enum: 타임라인 이벤트와 이벤트 영향 항목이 함께 쓴다.
 export const eventTypeSchema = z.enum([
   'LOA_ON',
   'MAJOR_UPDATE',
   'SEASON_END',
   'BALANCE_PATCH',
-  // v1.5(EVT-01) additive — 백엔드 EventType과 1:1
+  // v1.5(EVT-01)에서 추가 — 백엔드 EventType과 1:1
   'NEW_CLASS',
   'NEW_RAID',
   'GENERAL_PATCH',
 ])
 export type EventType = z.infer<typeof eventTypeSchema>
 
-// RoleGroup enum — the item's role bucket, shared by all 4 read DTOs' enrichment fields.
-// Backend types it as a free String but only ever fills DEALER/SUPPORT/MATERIAL or null
-// (13-02). Modeling it as z.enum makes an unknown value fail LOUDLY at the .parse boundary
-// (D-06) rather than silently flowing into a badge/sort as a bad bucket.
+// RoleGroup enum: 품목의 역할 구분. 조회 DTO의 보강 필드가 함께 쓴다.
+// 백엔드 타입은 자유 String이지만 실제로는 DEALER/SUPPORT/MATERIAL 또는 null만 채운다(13-02).
+// z.enum으로 두면 모르는 값이 잘못된 구분으로 배지/정렬에 조용히 흘러가지 않고 .parse 경계에서
+// 분명하게 실패한다(D-06).
 export const roleGroupSchema = z.enum(['DEALER', 'SUPPORT', 'MATERIAL'])
 export type RoleGroup = z.infer<typeof roleGroupSchema>
 
@@ -43,15 +44,15 @@ export const collectionHealthSchema = z.object({
 })
 export type CollectionHealth = z.infer<typeof collectionHealthSchema>
 
-// GET /api/items  ->  array
+// GET /api/items  ->  배열
 export const trackedItemSchema = z.object({
   id: z.number(),
   externalItemId: z.string(),
   displayName: z.string(),
   category: z.string(),
   active: z.boolean(),
-  // Static enrichment (Phase 13, top-level): CDN icon URL, freeform itemGroup ("각인서"…),
-  // and the role bucket. null when the seed left them unset; roleGroup loud-fails on unknown.
+  // 정적 보강 정보(Phase 13, 최상위): CDN 아이콘 URL, 자유 형식 itemGroup("각인서"…), 역할 구분.
+  // 시드가 채우지 않았으면 null이고, roleGroup은 모르는 값이면 분명하게 실패한다.
   iconUrl: z.string().nullable(),
   itemGroup: z.string().nullable(),
   roleGroup: roleGroupSchema.nullable(),
@@ -69,8 +70,8 @@ export const latestPriceSchema = z.object({
   itemId: z.number(),
   minPrice: z.number(),
   collectedAt: z.string(),
-  // Enrichment baked alongside the price on a cache MISS, so a HIT returns it with no extra
-  // DB read (API-02 zero-DB showcase preserved).
+  // 캐시 MISS 때 보강 정보를 가격과 함께 캐시에 넣어 두므로, HIT이면 추가 DB 조회 없이
+  // 반환된다(API-02의 DB 조회 0회를 유지한다).
   iconUrl: z.string().nullable(),
   itemGroup: z.string().nullable(),
   roleGroup: roleGroupSchema.nullable(),
@@ -81,7 +82,7 @@ export type LatestPrice = z.infer<typeof latestPriceSchema>
 export const pricePointSchema = z.object({
   collectedAt: z.string(),
   minPrice: z.number(),
-  sampleCount: z.number().nullable(), // null on raw (non-downsampled) points
+  sampleCount: z.number().nullable(), // 원본(다운샘플하지 않은) 점이면 null
 })
 export type PricePoint = z.infer<typeof pricePointSchema>
 
@@ -92,14 +93,14 @@ export const eventPointSchema = z.object({
 })
 export type EventPoint = z.infer<typeof eventPointSchema>
 
-// Backfill daily-average point (Phase 17.4). A DIFFERENT metric from a snapshot: statDate is a
-// calendar day "YYYY-MM-DD" (KST) and avgPrice is that day's traded AVG (not a min ask), tagged by
-// source. source is z.enum so an unknown provenance fails loudly at .parse (roleGroup precedent).
+// 백필 일평균 점(Phase 17.4). 스냅샷과는 다른 측정값이다. statDate는 달력 날짜
+// "YYYY-MM-DD"(KST)이고 avgPrice는 그날의 체결 평균이며(최저 호가가 아니다) source로 출처를
+// 표시한다. source는 z.enum이라 모르는 출처면 .parse에서 분명하게 실패한다(roleGroup 선례).
 export const dailyStatSourceSchema = z.enum(['YDAY_AVG', 'DETAIL_STATS'])
 export type DailyStatSource = z.infer<typeof dailyStatSourceSchema>
 
 export const dailyStatPointSchema = z.object({
-  statDate: z.string(), // date-only "YYYY-MM-DD" (KST) — positioned at KST midnight, not via formatKst
+  statDate: z.string(), // 날짜만 있는 "YYYY-MM-DD"(KST). formatKst가 아니라 KST 자정에 놓는다
   avgPrice: z.number(),
   source: dailyStatSourceSchema,
 })
@@ -107,15 +108,16 @@ export type DailyStatPoint = z.infer<typeof dailyStatPointSchema>
 
 export const timelineSchema = z.object({
   downsampled: z.boolean(),
-  bucketWidth: z.string().nullable(), // e.g. "1h" when downsampled, null when raw
+  bucketWidth: z.string().nullable(), // 다운샘플했으면 "hour" 또는 "day", 원본이면 null
   snapshots: z.array(pricePointSchema),
   events: z.array(eventPointSchema),
-  // Item enrichment as top-level metadata (controller fills via findById; range reads uncached).
+  // 최상위 메타데이터로 붙는 품목 보강 정보(컨트롤러가 findById로 채운다. 기간 조회는 캐시하지
+  // 않는다).
   iconUrl: z.string().nullable(),
   itemGroup: z.string().nullable(),
   roleGroup: roleGroupSchema.nullable(),
-  // Backfilled daily averages, a SEPARATE series from snapshots (D-02 no-mix). .default([]) keeps an
-  // older backend (no backfill field) forward-compatible instead of failing the parse.
+  // 백필한 일평균. 스냅샷과 별개의 시리즈다(D-02 섞지 않음). .default([]) 덕분에 backfill 필드가
+  // 없는 예전 백엔드 응답도 파싱에 실패하지 않는다.
   backfill: z.array(dailyStatPointSchema).default([]),
 })
 export type Timeline = z.infer<typeof timelineSchema>
@@ -130,25 +132,25 @@ export const eventImpactItemSchema = z.object({
   title: z.string(),
   occurredAt: z.string(),
   status: eventImpactStatusSchema,
-  // All anchor/price/changeRate fields are null when status is insufficient_data —
-  // modeled explicitly so a null can never masquerade as a real number downstream.
-  // Anchor TIMES are also null on a DAILY_AVG row: a daily average belongs to a date, not an instant.
+  // status가 insufficient_data면 기준점/가격/changeRate 필드가 모두 null이다. 명시적으로 나타내
+  // null이 뒤에서 진짜 숫자인 척할 수 없게 한다.
+  // 기준점 시각은 DAILY_AVG 행에서도 null이다. 일평균은 시점이 아니라 날짜에 속하기 때문이다.
   preAnchorAt: z.string().nullable(),
   postAnchorAt: z.string().nullable(),
   prePrice: z.number().nullable(),
   postPrice: z.number().nullable(),
   changeRate: z.number().nullable(),
-  // Which measurement changeRate came from (Phase 25): SNAPSHOT_MIN = 10분 최저 호가(기본),
-  // DAILY_AVG = 백필 일별 체결 평균(스냅샷이 없는 과거 이벤트). z.enum so an unknown source fails
-  // loudly at .parse rather than being rendered as an unlabeled number (roleGroup precedent).
+  // changeRate를 어떤 측정값으로 구했는지(Phase 25): SNAPSHOT_MIN = 10분 최저 호가(기본), DAILY_AVG
+  // = 백필 일별 체결 평균(스냅샷이 없는 과거 이벤트). z.enum이라 모르는 출처는 라벨 없는 숫자로
+  // 그려지지 않고 .parse에서 분명하게 실패한다(roleGroup 선례).
   anchorSource: z.enum(['SNAPSHOT_MIN', 'DAILY_AVG']).nullable(),
 })
 export type EventImpactItem = z.infer<typeof eventImpactItemSchema>
 
-// FLAT shape, aligned to the real backend EnrichedEventImpactResponse record
-// ({ itemId, window, iconUrl, itemGroup, roleGroup, events }) — the controller wraps the
-// unchanged EventImpactResponse with top-level enrichment. NOT a nested `enrichment` object
-// (CONTEXT/UI-SPEC's nested wording is inaccurate; the backend record is the source of truth).
+// 평평한 모양이다. 실제 백엔드 레코드 EnrichedEventImpactResponse({ itemId, window, iconUrl,
+// itemGroup, roleGroup, events })에 맞췄다. 컨트롤러가 바뀌지 않은 EventImpactResponse를 최상위
+// 보강 정보로 감싼다. 중첩된 `enrichment` 객체가 아니다(CONTEXT/UI-SPEC의 중첩이라는 표현은 틀렸고,
+// 백엔드 레코드가 기준이다).
 export const eventImpactSchema = z.object({
   itemId: z.number(),
   window: z.number(),
@@ -162,10 +164,10 @@ export const eventImpactSchema = z.object({
 })
 export type EventImpact = z.infer<typeof eventImpactSchema>
 
-// ---- Admin WRITE DTOs (Phase 15) ----
-// The zod boundary (D-05/06) extended to the admin write path: a GameEventResponse element of
-// GET /api/admin/events (and the POST/PUT return). All instants are UTC ISO '...Z' strings —
-// formatKst renders them for display; description is nullable. reuses eventTypeSchema.
+// ---- 관리자 쓰기 DTO (Phase 15) ----
+// zod 경계(D-05/06)를 관리자 쓰기 경로까지 넓힌 것. GET /api/admin/events의 GameEventResponse
+// 원소(POST/PUT 반환값도 같다)다. 시점은 모두 UTC ISO '...Z' 문자열이고 표시할 때 formatKst를 쓴다.
+// description은 null일 수 있다. eventTypeSchema를 다시 쓴다.
 export const gameEventResponseSchema = z.object({
   id: z.number(),
   eventType: eventTypeSchema,
@@ -180,8 +182,8 @@ export type GameEventResponse = z.infer<typeof gameEventResponseSchema>
 export const gameEventsSchema = z.array(gameEventResponseSchema)
 export type GameEvents = z.infer<typeof gameEventsSchema>
 
-// POST/PUT body — only the 4 client-settable fields. id/createdAt/updatedAt are entity-stamped by
-// the backend (bound as GameEventRequest, never the entity), so they are not sendable from the client.
+// POST/PUT 본문. 클라이언트가 정할 수 있는 4개 필드뿐이다. id/createdAt/updatedAt은 백엔드 엔티티가
+// 찍으므로(엔티티가 아니라 GameEventRequest로 바인딩한다) 클라이언트가 보낼 수 없다.
 export type AdminEventRequest = {
   eventType: EventType
   title: string
@@ -189,10 +191,10 @@ export type AdminEventRequest = {
   description?: string
 }
 
-// POST /api/admin/items body (ADMINUI-04) — create OR reactivate: the backend branches on
-// externalItemId (same id → reactivate a soft-deleted row, D-13). id/active are entity-controlled
-// (bound as TrackedItemRequest, never the entity). The response reuses trackedItemSchema/
-// trackedItemsSchema — no new response schema.
+// POST /api/admin/items 본문(ADMINUI-04). 생성 또는 재활성이다. 백엔드가 externalItemId로
+// 나눈다(같은 id → 소프트 삭제된 행을 재활성, D-13). id/active는 엔티티가 관리한다(엔티티가 아니라
+// TrackedItemRequest로 바인딩한다). 응답은 trackedItemSchema/trackedItemsSchema를 다시 쓰며 새 응답
+// 스키마는 없다.
 export type AdminItemRequest = {
   externalItemId: string
   displayName: string
@@ -200,15 +202,15 @@ export type AdminItemRequest = {
   tradeRemainCount?: number | null
 }
 
-// ---- News panel read DTO (Phase 17.2) ----
-// GET /api/news — Lostark official events + notices, served from the backend Redis cache. The
-// frontend consumes ONLY this backend contract, never Lostark directly (D-06). Fields transcribe
-// the live-locked schema (17.2-NEWS-SPIKE-FINDINGS): events carry title/link/기간/thumbnail, notices
-// carry title/link/date/type. UNLIKE every other DTO here, these dates are the source's ISO-8601
-// LOCAL (KST) strings WITHOUT a 'Z' offset — they are displayed as-is (string slice), NOT via
-// formatKst (which assumes UTC and would add 9h). updatedAt is null on a cold/never-filled cache
-// so the panel shows an honest empty/loading state (D-07). type is an opaque Korean category string
-// (공지/점검/…) rendered as a neutral badge — deliberately NOT a z.enum (the value set is not locked).
+// ---- 소식 패널 조회 DTO (Phase 17.2) ----
+// GET /api/news: 백엔드 Redis 캐시에서 내주는 로스트아크 공식 이벤트 + 공지. 프론트는 이 백엔드
+// 계약만 쓰고 로스트아크를 직접 호출하지 않는다(D-06). 필드는 실제 응답으로 확정한
+// 스키마(17.2-NEWS-SPIKE-FINDINGS)를 옮긴 것이다: 이벤트는 제목/링크/기간/썸네일, 공지는
+// 제목/링크/날짜/종류. 여기 있는 다른 DTO와 달리 이 날짜들은 원본의 ISO-8601 현지 시각(KST)
+// 문자열이고 'Z' 오프셋이 없다. 그대로 잘라서 표시하고 formatKst를 쓰지 않는다(formatKst는 UTC로
+// 보고 9시간을 더한다). 캐시가 아직 한 번도 채워지지 않았으면 updatedAt이 null이라 패널이 정직하게
+// 빈 상태/로딩을 보여준다(D-07). type은 뜻을 따지지 않는 한글 분류 문자열(공지/점검/…)이며 중립
+// 배지로 그린다. 값의 종류가 정해져 있지 않아 일부러 z.enum으로 두지 않았다.
 export const newsEventSchema = z.object({
   title: z.string(),
   link: z.string(),
@@ -233,17 +235,17 @@ export const newsResponseSchema = z.object({
 })
 export type NewsResponse = z.infer<typeof newsResponseSchema>
 
-// ---- Coupon read/write DTOs (Phase 17.3) ----
-// GET /api/coupons (public, unexpired soonest-first) and GET /api/admin/coupons (admin, includes
-// expired) return CouponResponse elements. UNLIKE the UTC '...Z' instants elsewhere, expiresAt is a
-// date-only "YYYY-MM-DD" string (backend LocalDate, D-01) — it is displayed by string slice, NEVER
-// via formatKst (which assumes a UTC instant and would add 9h). createdAt/updatedAt ARE UTC '...Z'.
+// ---- 쿠폰 조회/쓰기 DTO (Phase 17.3) ----
+// GET /api/coupons(공개, 미만료, 먼저 만료되는 것부터)와 GET /api/admin/coupons(관리자, 만료
+// 포함)는 CouponResponse 원소를 반환한다. 다른 곳의 UTC '...Z' 시점과 달리 expiresAt은 날짜만 있는
+// "YYYY-MM-DD" 문자열이다(백엔드 LocalDate, D-01). 잘라서 표시하고 formatKst는 절대 쓰지 않는다(UTC
+// 시점으로 보고 9시간을 더한다). createdAt/updatedAt은 UTC '...Z'가 맞다.
 export const couponSchema = z.object({
   id: z.number(),
   code: z.string(),
   reward: z.string(),
-  // 기간. Both are date-only "YYYY-MM-DD" (D-01) — display via slice(0, 10), not formatKst.
-  // startsAt is nullable: coupons registered before V8 have no start date and one is never invented.
+  // 기간. 둘 다 날짜만 있는 "YYYY-MM-DD"다(D-01). formatKst가 아니라 slice(0, 10)으로 표시한다.
+  // startsAt은 null일 수 있다. V8 이전에 등록된 쿠폰에는 시작일이 없고, 지어내지 않는다.
   startsAt: z.string().nullable(),
   expiresAt: z.string(),
   createdAt: z.string(),
@@ -254,10 +256,11 @@ export type Coupon = z.infer<typeof couponSchema>
 export const couponsSchema = z.array(couponSchema)
 export type Coupons = z.infer<typeof couponsSchema>
 
-// POST/PUT body — only the client-settable fields. id/createdAt/updatedAt are entity-stamped by the
-// backend (bound as CouponRequest, never the entity). Dates are sent as the raw "YYYY-MM-DD" from the
-// <input type="date"> value — NO KST↔UTC conversion (D-01). startsAt is optional; null clears it
-// (PUT is a full replace, not a patch). The backend rejects startsAt after expiresAt with a 400.
+// POST/PUT 본문. 클라이언트가 정할 수 있는 필드뿐이다. id/createdAt/updatedAt은 백엔드 엔티티가
+// 찍는다(엔티티가 아니라 CouponRequest로 바인딩한다). 날짜는 <input type="date"> 값인
+// "YYYY-MM-DD"를 그대로 보낸다. KST↔UTC 변환이 없다(D-01). startsAt은 선택 값이고 null이면
+// 지워진다(PUT은 부분 수정이 아니라 전체 교체다). startsAt이 expiresAt보다 늦으면 백엔드가 400으로
+// 거절한다.
 export type AdminCouponRequest = {
   code: string
   reward: string

@@ -1,5 +1,5 @@
-# Local dev infrastructure: Postgres + Redis.
-# Credentials are parameterized from .env (copy .env.example -> .env). No inline secrets.
+# 로컬 개발 인프라: Postgres + Redis.
+# 접속 정보는 .env에서 읽는다(.env.example -> .env로 복사). 이 파일에 비밀값을 적지 않는다.
 services:
   postgres:
     image: postgres:16

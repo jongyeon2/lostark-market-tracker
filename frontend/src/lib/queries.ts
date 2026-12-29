@@ -37,10 +37,9 @@ import type {
 } from '@/lib/schemas'
 
 /*
-  One typed React Query hook per endpoint (D-01). Each wraps the api.ts fn (which validates
-  the response with zod at the boundary) under a stable queryKey; the QueryClient defaults
-  supply the D-02 fetch-on-mount policy. No screen consumes these yet — 07-03 wires them
-  through <AsyncBoundary>.
+  엔드포인트마다 타입이 있는 React Query 훅 하나(D-01). 각 훅은 api.ts 함수(경계에서 zod로 응답을
+  검증한다)를 고정된 queryKey로 감싼다. 마운트할 때 조회하는 D-02 정책은 QueryClient 기본값이
+  정한다.
 */
 
 export function useCollectionHealth() {
@@ -82,19 +81,19 @@ export function useEventImpact(
 }
 
 /*
-  News panel (17.2) — one low-churn read for the dashboard's right column. staleTime 5min so the
-  panel doesn't refetch aggressively (the backend already serves a 6h-polled Redis cache); no
-  polling. getNews validates GET /api/news at the zod boundary — the frontend never calls Lostark
-  directly (D-06).
+  소식 패널(17.2): 대시보드에서 쓰는, 잘 바뀌지 않는 조회 하나. staleTime 5분이라 패널이 지나치게
+  자주 다시 조회하지 않는다(백엔드도 6시간마다 갱신하는 Redis 캐시로 응답한다). 폴링은 없다.
+  getNews가 GET /api/news를 zod 경계에서 검증하고, 프론트는 로스트아크를 직접 호출하지
+  않는다(D-06).
 */
 export function useNews() {
   return useQuery({ queryKey: ['news'], queryFn: getNews, staleTime: 5 * 60 * 1000 })
 }
 
 /*
-  Admin game-event query + the project's FIRST TanStack MUTATIONS (D-10). Each mutation's onSuccess
-  invalidates the ['admin-events'] key → refetch, keeping server state the single source of truth
-  (no optimistic update). EventSection reads isPending/isError/isSuccess for its inline feedback.
+  관리자 게임 이벤트 쿼리 + 이 프로젝트의 첫 TanStack mutation(D-10). 각 mutation의 onSuccess가
+  ['admin-events'] 키를 무효화해 다시 조회하므로 서버 상태가 단일 출처로 남는다(낙관적 업데이트
+  없음). EventSection이 isPending/isError/isSuccess를 읽어 결과를 인라인으로 알린다.
 */
 const ADMIN_EVENTS_KEY = ['admin-events'] as const
 
@@ -128,10 +127,10 @@ export function useDeleteEvent() {
 }
 
 /*
-  Admin watchlist-item query + mutations (ADMINUI-04). Consumes 15-01's GET /api/admin/items
-  (active+inactive, D-13). Reactivate has no dedicated endpoint — it re-POSTs the item's
-  externalItemId so the backend reactivates the soft-deleted row (200, D-13). Each mutation
-  invalidates ['admin-items'] on success (D-10).
+  관리자 워치리스트 품목 쿼리 + mutation(ADMINUI-04). 15-01의 GET /api/admin/items(활성+비활성,
+  D-13)를 쓴다. 재활성 전용 엔드포인트는 없다. 품목의 externalItemId를 다시 POST하면 백엔드가
+  소프트 삭제된 행을 되살린다(200, D-13). 각 mutation은 성공하면 ['admin-items']를
+  무효화한다(D-10).
 */
 const ADMIN_ITEMS_KEY = ['admin-items'] as const
 
@@ -159,7 +158,7 @@ export function useDeactivateItem() {
 
 export function useReactivateItem() {
   return useMutation({
-    // Reactivate = re-POST the same externalItemId → backend reactivates the soft-deleted row (D-13).
+    // 재활성 = 같은 externalItemId를 다시 POST → 백엔드가 소프트 삭제된 행을 되살린다(D-13).
     mutationFn: (item: TrackedItem) =>
       addAdminItem({
         externalItemId: item.externalItemId,
@@ -173,11 +172,11 @@ export function useReactivateItem() {
 }
 
 /*
-  Coupon query hooks (Phase 17.3, COUPON-01). useCoupons is the PUBLIC read the dashboard (17.3-03)
-  consumes — keyed ['coupons'], staleTime 5min (low-churn admin data, no polling). The admin query +
-  mutations mirror the game-event pattern, but each mutation invalidates BOTH ['admin-coupons'] AND
-  ['coupons'] so an admin change is reflected on the dashboard's public panel too. COUPONS_KEY is
-  defined here (not in 17.3-03) because CouponSection and NewsPanel share it.
+  쿠폰 쿼리 훅(Phase 17.3, COUPON-01). useCoupons는 대시보드가 쓰는 공개 조회다(키 ['coupons'],
+  staleTime 5분. 잘 바뀌지 않는 관리자 데이터라 폴링 없음). 관리자 쿼리 + mutation은 게임 이벤트와
+  같은 방식이지만, 각 mutation이 ['admin-coupons']와 ['coupons']를 모두 무효화해 관리자가 바꾼
+  내용이 대시보드의 공개 패널에도 반영된다. COUPONS_KEY는 CouponSection과 NewsPanel이 함께 쓰므로
+  여기에 정의한다.
 */
 const COUPONS_KEY = ['coupons'] as const
 
@@ -270,7 +269,7 @@ export function useAdminCoupons() {
 }
 
 function invalidateCoupons() {
-  // Admin changes must refresh both the admin listing AND the public dashboard panel.
+  // 관리자가 바꾸면 관리자 목록과 공개 대시보드 패널을 모두 새로 고쳐야 한다.
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ADMIN_COUPONS_KEY }),
     queryClient.invalidateQueries({ queryKey: COUPONS_KEY }),

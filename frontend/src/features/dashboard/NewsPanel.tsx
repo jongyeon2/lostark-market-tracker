@@ -8,19 +8,20 @@ import { cn } from '@/lib/utils'
 import type { Coupon, NewsEvent } from '@/lib/schemas'
 
 /*
-  NewsPanel — the dashboard's right-column widget (D-03/D-04/D-07). Consumes useNews() and wraps
-  events in its OWN <AsyncBoundary> so a news failure renders an in-panel Loading/Empty/Error and
-  NEVER blanks the item grid — per-widget isolation, the same discipline as HealthCard.
+  NewsPanel: 대시보드 오른쪽 열 위젯(D-03/D-04/D-07). useNews()를 쓰고 이벤트를 자체
+  <AsyncBoundary>로 감싼다. 그래서 소식 조회가 실패하면 패널 안에 로딩/빈 상태/오류가 보일 뿐 품목
+  그리드를 가리지 않는다. HealthCard와 같은 위젯별 격리 원칙이다.
 
-  제목("로스트아크 소식")은 뺐다(사용자 결정 2026-07-19) — 각 섹션 헤딩이 이미 무엇인지 말하므로 정보를
-  바로 보여주는 편이 직관적이다. 공지사항도 좌측 레일(CategoryNav 아래)로 옮겼다({@link NoticeRail}); 이
-  패널엔 쿠폰 + 진행중 이벤트만 남고, 모바일(<lg)에서만 공지 레일을 하단에 덧붙인다(좌측 레일은 lg 전용).
+  제목("로스트아크 소식")은 뺐다(사용자 결정 2026-07-19) — 각 섹션 헤딩이 이미 무엇인지 말하므로
+  정보를 바로 보여주는 편이 직관적이다. 공지사항도 좌측 레일(CategoryNav 아래)로 옮겼다({@link
+  NoticeRail}); 이 패널엔 쿠폰 + 진행중 이벤트만 남고, 모바일(<lg)에서만 공지 레일을 하단에
+  덧붙인다(좌측 레일은 lg 전용).
 
-  진행중인 이벤트 renders loawa.com-style: the event's banner THUMBNAIL with the title (+기간) in
-  small text beneath it (vertical cards, 1-column to fit the ~320px sidebar). 종료된 이벤트는 백엔드가 KST
-  기준으로 걸러 보내므로(NewsService.getLatest) 여기선 만료 판정을 하지 않는다. Each card/row opens the
-  official Lostark link in a NEW TAB with rel="noopener noreferrer" (tabnabbing guard). The frontend
-  calls only /api/news — never Lostark directly (D-06).
+  진행중인 이벤트는 loawa.com 스타일로 그린다: 이벤트 배너 썸네일 아래에 제목(+기간)을 작은 글자로
+  둔다(세로 카드, 18rem 측면 열에 맞춘 1열). 종료된 이벤트는 백엔드가 KST 기준으로 걸러
+  보내므로(NewsService.getLatest) 여기선 만료 판정을 하지 않는다. 각 카드/행은 로스트아크 공식
+  링크를 rel="noopener noreferrer"로 새 탭에서 연다(탭내빙 방지). 프론트는 /api/news만 호출하고
+  로스트아크를 직접 호출하지 않는다(D-06).
 */
 
 // 쿠폰·공지 전용 상한. 이벤트는 아래 COLLAPSED_EVENT_ROWS로 따로 접는다 — 셋이 한 상수를 공유하던
@@ -83,10 +84,11 @@ function CouponSection() {
     try {
       await navigator.clipboard.writeText(coupon.code)
       setCopiedId(coupon.id)
-      // Revert the clicked row's label after ~2s; guard against clearing a newer selection.
+      // 약 2초 뒤 클릭한 행의 라벨을 되돌린다. 그 사이 새로 고른 행이 있으면 지우지 않는다.
       setTimeout(() => setCopiedId((cur) => (cur === coupon.id ? null : cur)), 2000)
     } catch {
-      // Clipboard unavailable (insecure context / denied permission) — ignore silently, never crash (D-03).
+      // 클립보드를 쓸 수 없으면(안전하지 않은 컨텍스트 / 권한 거부) 조용히 무시하고, 절대 죽지
+      // 않는다(D-03).
     }
   }
 
@@ -101,7 +103,7 @@ function CouponSection() {
         emptyBody="관리자가 쿠폰을 등록하면 여기에 표시됩니다."
       >
         <ul className="-mx-2 space-y-0.5">
-          {/* -mx-2 aligns each row's px-2 content with the "쿠폰" heading's first char. */}
+          {/* -mx-2로 각 행의 px-2 내용을 "쿠폰" 제목의 첫 글자에 맞춘다. */}
           {coupons.map((coupon) => (
             <li key={coupon.id}>
               <div className="flex items-center gap-2 rounded-md px-2 py-1.5">
@@ -160,7 +162,7 @@ function EventSection({ events }: { events: NewsEvent[] }) {
                 className="hover:bg-muted/40 block overflow-hidden rounded-lg border transition-colors"
               >
                 {event.thumbnail ? (
-                  // 배너 이미지. alt="" — the title text directly below carries the accessible label.
+                  // 배너 이미지. alt="": 바로 아래 제목 글자가 접근성 라벨 역할을 한다.
                   <img
                     src={event.thumbnail}
                     alt=""
@@ -221,7 +223,7 @@ export function NoticeRail({ className }: { className?: string }) {
         emptyBody="새 공지가 올라오면 여기에 표시됩니다."
       >
         <ul className="-mx-2 space-y-0.5">
-          {/* -mx-2 aligns each row's px-2 content with the "공지사항" heading's first char. */}
+          {/* -mx-2로 각 행의 px-2 내용을 "공지사항" 제목의 첫 글자에 맞춘다. */}
           {notices.map((notice) => (
             <li key={notice.link}>
               <a
@@ -265,18 +267,18 @@ function TypeBadge({ type }: { type: string }) {
 }
 
 /*
-  News dates are the source's ISO-8601 LOCAL (KST wall-clock) strings WITHOUT an offset
-  (e.g. "2026-07-20T06:00:00"). Slice the date part directly so NO timezone shift is applied —
-  formatKst would treat them as UTC and wrongly add 9h. Displays as YYYY.MM.DD.
+  소식의 날짜는 원본의 ISO-8601 현지 시각(KST) 문자열이고 오프셋이 없다(예: "2026-07-20T06:00:00").
+  시간대 변환이 일어나지 않도록 날짜 부분만 잘라 쓴다. formatKst는 이를 UTC로 보고 9시간을 잘못
+  더한다. YYYY.MM.DD로 표시한다.
 */
 function newsDate(iso: string): string {
   return iso.slice(0, 10).replace(/-/g, '.')
 }
 
 /*
-  쿠폰 기간 — "시작일 ~ 만료일". A coupon registered before the start date existed (V8) has
-  startsAt=null; rather than invent one, the range opens with a bare "~" so the row still reads as a
-  period and the missing end is obvious. Dates are already date-only "YYYY-MM-DD" (D-01).
+  쿠폰 기간: "시작일 ~ 만료일". 시작일이 생기기 전(V8)에 등록된 쿠폰은 startsAt=null이다. 지어내는
+  대신 "~"만으로 시작해, 여전히 기간으로 읽히면서 한쪽이 비었음이 드러난다. 날짜는 이미 날짜만 있는
+  "YYYY-MM-DD"다(D-01).
 */
 function couponPeriod(coupon: Coupon): string {
   const until = newsDate(coupon.expiresAt)

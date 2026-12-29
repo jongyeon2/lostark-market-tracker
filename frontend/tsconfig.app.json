@@ -20,7 +20,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
 
-    /* Path alias (kept in sync with vite.config.ts resolve.alias) */
+    /* 경로 별칭(vite.config.ts의 resolve.alias와 맞춘다) */
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]

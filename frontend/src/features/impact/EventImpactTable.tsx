@@ -18,12 +18,11 @@ import { formatKst } from '@/lib/formatKst'
 import { cn } from '@/lib/utils'
 import type { EventImpactItem } from '@/lib/schemas'
 
-// EventImpactTable — the ≥md results table (D-04, `hidden md:block`). Renders the backend's
-// occurred_at-desc order AS-IS (no front-end re-sort, D-09) and mixes ok + insufficient_data in one
-// table, separated only by badges. Honest-data headline: a null changeRate is never shown as 0 or
-// blank — an insufficient row replaces the number with its reason inlineLabel and surfaces the
-// anchor times (D-08) as the evidence of "why". The 30-minute threshold is never referenced here —
-// 희소/stale is entirely insufficientReason's call.
+// EventImpactTable: md 이상용 결과 표(D-04, `hidden md:block`). 백엔드의 occurred_at 내림차순을
+// 그대로 그리고(프론트 재정렬 없음, D-09) ok와 insufficient_data를 한 표에 섞되 배지로만 구분한다.
+// 정직한 데이터의 핵심: changeRate가 null이면 0이나 빈칸으로 보여주지 않는다. 데이터가 부족한 행은
+// 숫자 대신 이유(inlineLabel)를 보여주고, "왜"의 근거로 기준점 시각(D-08)을 드러낸다. 30분 기준은
+// 여기서 언급하지 않는다. 희소/stale 판단은 전적으로 insufficientReason이 한다.
 export function EventImpactTable({ events }: { events: EventImpactItem[] }) {
   return (
     <div className="hidden md:block">
