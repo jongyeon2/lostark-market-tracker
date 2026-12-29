@@ -1,8 +1,8 @@
 package com.lostark.tracker.seed;
 
-import com.lostark.tracker.seed.SyntheticDemoData.SeedSummary;
 import com.lostark.tracker.common.role.AppRole;
 import com.lostark.tracker.common.role.RunsOn;
+import com.lostark.tracker.seed.SyntheticDemoData.SeedSummary;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;

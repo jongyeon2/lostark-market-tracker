@@ -284,6 +284,8 @@ docker compose -f docker-compose.prod.yml logs -f api worker
 IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull
 IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait --wait-timeout 300 worker
 IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
+docker tag ghcr.io/jongyeon2/lostark-app:sha-<커밋> ghcr.io/jongyeon2/lostark-app:latest   # 재부팅 때도 이 버전으로
+docker tag ghcr.io/jongyeon2/lostark-web:sha-<커밋> ghcr.io/jongyeon2/lostark-web:latest
 
 # 수집을 건드리지 않고 api만 교체(마이그레이션이 없는 변경일 때)
 IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --no-deps api
@@ -359,11 +361,14 @@ cd /opt/lostark-price-tracker
 IMAGE_TAG=sha-<이전정상커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull
 IMAGE_TAG=sha-<이전정상커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait --wait-timeout 300 worker
 IMAGE_TAG=sha-<이전정상커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
+docker tag ghcr.io/jongyeon2/lostark-app:sha-<이전정상커밋> ghcr.io/jongyeon2/lostark-app:latest   # 재부팅 때도 이 버전으로
+docker tag ghcr.io/jongyeon2/lostark-web:sha-<이전정상커밋> ghcr.io/jongyeon2/lostark-web:latest
 curl -fsS https://loaket.kr/actuator/health   # {"status":"UP"} 확인
 ```
 
 - ⚠️ **역할 분리(2026-12-29, P3) 이전 이미지로는 이 방법을 쓰지 않는다.** 옛 앱 이미지는 `APP_ROLE`을 몰라 두 컨테이너가 모두 수집하고, 옛 web 이미지는 없어진 `app` 서비스를 찾는다. 그 이전으로 되돌리려면 아래 (a)처럼 `git revert`로 compose까지 함께 되돌린다.
-- 위 수동 롤백은 **일시적**이다 — 다음 `main` 배포나 재부팅이 다시 최신을 띄운다(재부팅은 VM의 `latest`, 즉 CI가 마지막으로 배포한 버전을 쓴다).
+- 역할 분리 자체를 `git revert`로 되돌렸다면, 배포가 끝난 뒤 VM에서 위의 `docker tag` 두 줄을 되돌린 커밋의 태그로 실행한다. 되돌린 CI에는 `latest`를 옮기는 단계가 없어서, 그대로 두면 재부팅 때 `api`를 찾는 web 이미지가 `app`뿐인 구성에서 떠 API가 모두 502가 된다.
+- 위 수동 롤백은 **다음 `main` 배포 전까지만** 유지된다. 재부팅은 VM의 `latest`를 쓰므로 `docker tag`까지 실행했다면 롤백한 버전이 뜬다.
 - **지속 롤백**은 둘 중 하나: (a) 문제 커밋을 `git revert`해서 `main`에 push → CI가 깨끗한 forward 배포로 되돌림(권장), 또는 (b) `.env.prod`에 `IMAGE_TAG=sha-<이전정상커밋>`을 고정.
 
 ### 10.5 배포 실패 진단 순서
@@ -376,7 +381,7 @@ GitHub → Actions → 실패한 run에서 **어느 job/step**이 붉은지부�
    - `Connect to Tailscale` → **§10.7 Tailscale 대응**.
    - `Copy compose to VM` / `Pull image & restart` 의 SSH 실패(`Permission denied`/`timeout`) → 키(`SSH_PRIVATE_KEY`)·`VM_HOST`(tailnet IP)·VM `authorized_keys`·iptables 확인(**§10.8 SSH**).
    - `Pull image & restart` 의 pull 실패(`unauthorized`/`denied`/`manifest unknown`) → **§10.6 GHCR 인증**.
-   - `Pull image & restart` 가 `container ...-worker-1 is unhealthy`로 실패 → 새 `worker`가 기동하지 못한 것. 이전 `api`는 계속 응답하지만 수집은 멈춰 있다. VM에서 `docker compose logs worker`(Flyway·DB 연결) 확인 후 **§10.4 롤백**.
+   - `Pull image & restart` 가 `container ...-worker-1 is unhealthy`로 실패 → 새 `worker`가 기동하지 못한 것. 이전 `api`는 계속 응답하지만 수집은 멈춰 있다. VM에서 `docker compose logs worker`(Flyway·DB 연결) 확인 후 **§10.4 롤백**. ⚠️ **역할 분리(P3)의 첫 배포**가 실패했다면 고치거나 revert할 때까지 VM을 재부팅하지 않는다. compose는 새것인데 `latest`는 아직 옛 이미지라, 두 컨테이너가 모두 수집하게 된다.
    - `Smoke test` 실패 → `worker`는 떴으나 `api`가 안 뜬 것. VM에서 `docker compose logs api`(DB 연결·포트) 확인. 회복 안 되면 **§10.4 롤백**.
 
 ### 10.6 GHCR 인증 만료/실패 대응
@@ -387,10 +392,10 @@ GitHub → Actions → 실패한 run에서 **어느 job/step**이 붉은지부�
 
 ```bash
 echo <새_PAT> | docker login ghcr.io -u jongyeon2 --password-stdin   # read:packages 스코프
-docker compose -f docker-compose.prod.yml pull                       # 재확인
+IMAGE_TAG=sha-<배포된커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull   # 재확인
 ```
 
-  classic PAT 만료 시 GitHub에서 재발급(read:packages). PAT는 **VM에만** 두고 CI/코드/문서에 넣지 않는다.
+  `IMAGE_TAG` 없이 `pull`하지 않는다. `latest`가 아직 승인하지 않은 최신 이미지로 바뀌어 다음 재부팅 때 뜬다. classic PAT 만료 시 GitHub에서 재발급(read:packages). PAT는 **VM에만** 두고 CI/코드/문서에 넣지 않는다.
 
 ### 10.7 Tailscale 연결 실패 대응
 
