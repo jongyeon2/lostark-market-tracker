@@ -301,7 +301,8 @@ scripts/backup-db.sh
 
 ```sql
 -- 1) 최근 하루 동안 시세를 얻지 못한 품목과 이유
-SELECT t.id, t.display_name, t.trade_remain_count AS 거래조건, r.outcome, count(*) AS 횟수, max(c.started_at) AS 마지막
+SELECT t.id, t.display_name, t.trade_remain_count AS 거래조건, r.outcome, count(*) AS 횟수,
+       max(c.started_at) AS 마지막, max(c.id) AS 마지막_실행
 FROM collection_item_result r
 JOIN collection_run c ON c.id = r.collection_run_id
 JOIN tracked_item t ON t.id = r.tracked_item_id
@@ -314,9 +315,8 @@ FROM api_raw_response
 WHERE called_at > now() - interval '1 day' AND request_key LIKE '%:품목명'
 ORDER BY called_at DESC LIMIT 5;
 
--- 3) 수집 실행 하나에서 실제로 나간 호출과 응답 코드 (빈 값 = 응답을 받지 못함)
-SELECT http_status, count(*) FROM api_raw_response
-WHERE collection_run_id = (SELECT max(id) FROM collection_run) GROUP BY 1;
+-- 3) 그 실행에서 실제로 나간 호출과 응답 코드 (0 자리에 1)의 마지막_실행을 넣는다. 빈 값 = 응답을 받지 못함)
+SELECT http_status, count(*) FROM api_raw_response WHERE collection_run_id = 0 GROUP BY 1;
 
 -- 4) 용량
 SELECT pg_size_pretty(pg_total_relation_size('api_raw_response')) AS 원본,
@@ -329,7 +329,7 @@ SELECT pg_size_pretty(pg_total_relation_size('api_raw_response')) AS 원본,
 | `NOT_FOUND` | 응답에 그 품목이 없음 | 이름이나 Id가 바뀌었는지 원본에서 확인 |
 | `RATE_LIMITED` | 호출 한도 초과 | 배포 직후 한 번이면 정상. 3)에 429가 있으면 로스트아크가, 없으면 우리 토큰 버킷이 막은 것이다 |
 | `TRANSIENT` | 로스트아크 서버 오류(5xx, 연결 실패) | 점검 중인지 확인 |
-| `TIMEOUT` | 5초 안에 끝나지 않음 | **먼저 3)을 본다.** 429가 있으면 한도 초과다(재시도를 기다리다 시간을 넘김). 빈 값이 많으면 서버 지연이다. 호출 수가 검색 수보다 적으면 앞 호출에 밀려 나가지 못한 것이다 |
+| `TIMEOUT` | 5초 안에 끝나지 않음 | **먼저 3)을 본다.** 429가 있으면 한도 초과다(재시도를 기다리다 시간을 넘김). 빈 값이 많으면 서버 지연이다. 호출 수가 검색 수(2026-12 기준 57회)보다 적으면 앞 호출에 밀려 나가지 못한 것이다 |
 | `AUTH` | API 키 거절 | 키 재발급 |
 | `CLIENT_ERROR` · `ERROR` | 요청 거절 · 응답 해석 실패 | API 형식이 바뀌었는지 원본에서 확인 |
 
@@ -637,12 +637,16 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec postgres \
   psql -U lostark -d lostark -c 'DROP TABLE IF EXISTS api_raw_response, collection_item_result'
 docker compose -f docker-compose.prod.yml --env-file .env.prod exec postgres \
   pg_restore -U lostark -d lostark --clean --if-exists --no-owner --exit-on-error /tmp/r.dump
-docker compose -f docker-compose.prod.yml --env-file .env.prod start worker api
+docker compose -f docker-compose.prod.yml --env-file .env.prod start worker
+docker compose -f docker-compose.prod.yml ps worker        # healthy가 될 때까지 기다린다
+docker compose -f docker-compose.prod.yml --env-file .env.prod start api
 ```
 
 > ⚠️ **덤프를 뜬 뒤에 새 표가 생겼다면 그 표부터 지운다.** `--clean`은 덤프에 있는 표만 지우는데, 새 표가 그 표들을
 > FK로 참조하고 있으면 `cannot drop constraint ...`로 **일부 제약과 인덱스만 지워진 채 멈춘다.** 지운 표는 `worker`가
 > 뜰 때 Flyway가 다시 만든다. V13(수집 기록 표 2개)이 첫 사례다.
+
+> `api`는 `worker`가 마이그레이션을 끝낸 뒤에 띄운다. 먼저 띄우면 `missing table`로 종료된다(복원 실패가 아니다).
 
 > 덤프에는 `flyway_schema_history`도 들어 있으므로 스키마와 데이터가 한 시점으로 일관되게 돌아온다.
 > 복원 후 앱이 뜨면서 Flyway가 `validate`로 확인한다.
