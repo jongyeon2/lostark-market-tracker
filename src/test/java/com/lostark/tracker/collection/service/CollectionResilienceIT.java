@@ -223,6 +223,8 @@ class CollectionResilienceIT extends PostgresRedisContainers {
         // 기록이 늘어도 실행 건수는 전과 같다: 매물 없음은 실패로 세지 않는다.
         assertThat(run.getItemsSucceeded()).isEqualTo(1);
         assertThat(run.getItemsFailed()).isEqualTo(6);
+        // 서버 오류(down)가 섞여 있으면 재시도가 토큰을 쓴 결과일 수 있으므로 호출 제한으로 표시하지 않는다.
+        assertThat(run.getSummaryMessage()).isNull();
     }
 
     @Test

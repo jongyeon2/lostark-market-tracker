@@ -41,8 +41,8 @@ public class ApiCallGateInterceptor implements ClientHttpRequestInterceptor {
     private static boolean isTooManyRequests(ClientHttpResponse response) {
         try {
             return response.getStatusCode().value() == 429;
-        } catch (IOException e) {
-            // 읽기 타임아웃. 호출자가 상태 코드를 읽을 때 같은 오류가 다시 나므로 여기서는 던지지 않는다.
+        } catch (IOException | IllegalArgumentException e) {
+            // 읽기 타임아웃이나 깨진 상태 줄. 호출자가 상태 코드를 읽을 때 다시 나므로 여기서는 던지지 않는다.
             return false;
         }
     }

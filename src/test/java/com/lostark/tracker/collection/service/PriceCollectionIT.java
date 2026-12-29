@@ -17,6 +17,7 @@ import com.lostark.tracker.support.PostgresRedisContainers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -183,8 +185,10 @@ class PriceCollectionIT extends PostgresRedisContainers {
 
         // 검색은 한 번만(공유 레이트리밋 예산), 각 품목은 자기 거래 조건의 행으로 매칭.
         verify(apiClient).searchMarketItems(eq("250020"), eq("5등급 귀걸이 마력 주입 주문서"), any());
-        // 다음 수집 몫도 품목 수(3)가 아니라 호출 수(1)로 남긴다(D5).
-        verify(apiCallGate).reserveForNextCollection(1, Duration.ofMinutes(10));
+        // 다음 수집 몫도 품목 수(3)가 아니라 호출 수(1)로, 이번 호출이 끝난 뒤에 남긴다(D5).
+        InOrder order = inOrder(apiClient, apiCallGate);
+        order.verify(apiClient).searchMarketItems(any(), any(), any());
+        order.verify(apiCallGate).reserveForNextCollection(1, Duration.ofMinutes(10));
         assertThat(priceSnapshotRepository.findAll())
                 .extracting(snap -> snap.getTrackedItem().getId(), PriceSnapshot::getMinPrice,
                         PriceSnapshot::getRecentPrice)

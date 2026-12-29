@@ -153,6 +153,7 @@ export function useCoupons() {
   429(레이트리밋)·502(업스트림 일시 장애)만 재시도한다. 400(잘못된 정렬·직업)·404는 재시도해도 안
   고쳐지므로 즉시 에러로 둔다(무의미한 반복 호출로 예산을 더 태우지 않는다).
   버킷은 분당 90 = 초당 1.5로 회복되므로 1초만 기다려도 대개 토큰이 돌아온다(백오프 1s→2s→4s, 상한 6s).
+  다음 수집 직전이거나 로스트아크가 429를 돌려준 뒤에는 더 오래 막힐 수 있고, 그때는 에러 화면이 뜬다.
 */
 function marketRetry(failureCount: number, error: unknown): boolean {
   if (error instanceof ApiError) {

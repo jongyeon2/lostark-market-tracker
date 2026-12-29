@@ -20,6 +20,8 @@ import org.springframework.test.context.ActiveProfiles;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -163,7 +165,21 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
         assertThat(rows).allMatch(r -> r.getSource() == DailyStatSource.DETAIL_STATS);
     }
 
-    /** 품목마다 다시 기다리면 같은 스레드에서 도는 수집 틱이 밀린다. */
+    /** 스케줄러 스레드는 하나라, 백필이 거기서 토큰을 기다리면 수집 틱이 밀린다. */
+    @Test
+    void dailyBackfillDoesNotOccupyTheSchedulerThread() throws Exception {
+        CompletableFuture<Thread> calledOn = new CompletableFuture<>();
+        when(apiClient.getItemDetail(anyLong())).thenAnswer(invocation -> {
+            calledOn.complete(Thread.currentThread());
+            throw new RateLimitedApiException("429"); // 한 번만 부르고 끝난다
+        });
+
+        runner.scheduledBackfill();
+
+        assertThat(calledOn.get(10, TimeUnit.SECONDS)).isNotSameAs(Thread.currentThread());
+    }
+
+    /** 첫 거절이 이미 최대로 기다린 결과이므로 남은 품목마다 다시 기다리지 않는다. */
     @Test
     void stopsAtTheFirstRateLimitInsteadOfWaitingForEveryItem() {
         when(apiClient.getItemDetail(anyLong())).thenThrow(new RateLimitedApiException("429"));

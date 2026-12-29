@@ -36,12 +36,13 @@ import java.util.stream.Collectors;
  * 0이고, 자유 거래 원소에 실제 시계열이 있다), 아래의 {@code AvgPrice > 0} 가드가 남은 빈 날을 걸러 낸다.
  * YDayAvgPrice(17.4-02)는 앞으로의 시계열을 계속 함께 공급한다.
  *
- * <p>호출마다 {@code ApiCallGate}가 토큰이 날 때까지 잠시 기다려 준다. 그래도 못 얻거나 429를 받으면 전체를 멈춘다.
- * 하루 한 번 실행은 수집 틱과 같은 스케줄러 스레드(1개)에서 돌아, 남은 품목마다 다시 기다리면 수집이 밀린다. 못 채운
- * 날은 다음 실행이 최근 약 14일을 통째로 다시 채우며 메운다. 그 밖의 오류는 품목별로 fail-open이고, 치명적 인증
- * 오류에서는 전체를 즉시 중단한다. 품목 id만 기록하고
- * 키는 절대 기록하지 않는다. ({@code CatalogReconciler}처럼) {@code test} 프로필에서 제외해 통합 테스트 중 실제 API
- * 호출이 자동으로 나가지 않게 한다. {@code DetailStatsBackfillRunnerIT}는 {@link #backfill()}을 직접 호출한다.
+ * <p>호출마다 {@code ApiCallGate}가 토큰이 날 때까지 잠시 기다려 준다. 그동안 수집이 밀리지 않도록 수집 틱이 쓰는
+ * 스케줄러 스레드가 아니라 별도 스레드에서 돈다. 기다려도 못 얻거나 429를 받으면 남은 품목도 마찬가지이므로 전체를
+ * 멈춘다. 못 채운 날은 다음 실행이 최근 약 14일을 통째로 다시 채우며 메운다. 그 밖의 오류는 품목별로 fail-open이고,
+ * 치명적 인증 오류에서는 전체를 즉시 중단한다. 품목 id만 기록하고 키는 절대 기록하지 않는다.
+ *
+ * <p>({@code CatalogReconciler}처럼) {@code test} 프로필에서 제외해 통합 테스트 중 실제 API 호출이 자동으로 나가지 않게
+ * 한다. {@code DetailStatsBackfillRunnerIT}는 {@link #backfill()}을 직접 호출한다.
  */
 @Component
 @RunsOn(AppRole.WORKER)
@@ -56,8 +57,8 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
 
     /**
      * 기동 백필을 미루는 시간. 첫 수집 틱(prod initial-delay 10s)이 검색 57회로 버킷을 쓰고 끝난 뒤, 버킷이 다시 차고
-     * 나서 상세 57회를 돌리려는 것 — 동시에 돌면 114회 &gt; 90 토큰이라 백필은 기다리는 동안 수집 틱이 RATE_LIMITED로
-     * 품목을 놓친다(배포 직후마다 PARTIAL_SUCCESS).
+     * 나서 상세 57회를 돌리려는 것이다. 첫 틱의 몫은 게이트가 보장하지 못하므로(이전 worker가 적은 시각을 쓴다) 동시에
+     * 돌면 114회 &gt; 90 토큰이라 수집 틱이 RATE_LIMITED로 품목을 놓친다(배포 직후마다 PARTIAL_SUCCESS).
      */
     private final long startupDelayMs;
 
@@ -96,7 +97,8 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
     /** 하루 한 번 트리거(D-03). 스케줄링은 CollectionConfig의 @EnableScheduling이 켠다. */
     @Scheduled(cron = "${backfill.detail-cron:0 30 4 * * *}")
     public void scheduledBackfill() {
-        backfill();
+        // 스케줄러 스레드는 하나이고 수집 틱도 거기서 돈다. 여기서 토큰을 기다리면 수집이 늦어진다.
+        Thread.ofVirtual().name("detail-backfill-daily").start(this::backfill);
     }
 
     void backfill() {

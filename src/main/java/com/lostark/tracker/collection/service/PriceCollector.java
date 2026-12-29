@@ -185,6 +185,7 @@ public class PriceCollector {
         List<Long> noListingIds = new ArrayList<>();
         List<CollectionItemResult> itemResults = new ArrayList<>();
         boolean anyRateLimited = false;
+        boolean anyTransient = false;
         for (ItemFuture itf : futures) {
             ItemFetchResult result = settledResult(itf);
             itemResults.add(new CollectionItemResult(run.getId(), itf.item().getId(), result.outcome(), result.minPrice()));
@@ -199,9 +200,8 @@ public class PriceCollector {
                 noListingIds.add(itf.item().getId());
             } else {
                 failed++;
-                if (result.outcome() == ItemOutcome.RATE_LIMITED) {
-                    anyRateLimited = true;
-                }
+                anyRateLimited |= result.outcome() == ItemOutcome.RATE_LIMITED;
+                anyTransient |= result.outcome() == ItemOutcome.TRANSIENT;
             }
         }
 
@@ -213,7 +213,10 @@ public class PriceCollector {
         String status = succeeded + noListingIds.size() == items.size() ? "SUCCESS"
                 : (succeeded == 0 ? "FAILED" : "PARTIAL_SUCCESS");
         // 실행 분류 마커(D-08/D-14): AUTH_ERROR가 RATE_LIMITED보다 우선한다. 비밀값은 절대 담지 않는다.
-        String summaryMessage = fatalAuth.get() ? "AUTH_ERROR" : (anyRateLimited ? "RATE_LIMITED" : null);
+        // 5xx가 이어지면 앞 품목의 재시도가 토큰을 다 써서 뒤 품목이 RATE_LIMITED로 끝난다. 원인은 서버 오류이므로
+        // 섞여 있으면 호출 제한으로 표시하지 않는다.
+        String summaryMessage = fatalAuth.get() ? "AUTH_ERROR"
+                : (anyRateLimited && !anyTransient ? "RATE_LIMITED" : null);
         run.finish(OffsetDateTime.now(clock), succeeded, failed, status);
         run.setSummaryMessage(summaryMessage);
         collectionRunRepository.save(run);

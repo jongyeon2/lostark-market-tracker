@@ -4,6 +4,7 @@ import com.lostark.tracker.support.PostgresRedisContainers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 
@@ -13,6 +14,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.mock;
 
 /**
  * 직접 구현한 Redis 토큰 버킷(D-03)을 증명한다: Lua를 통한 원자적 소비, 저장된 시각을 기준으로 한 지연 충전, 그리고
@@ -130,6 +133,21 @@ class RedisTokenBucketIT extends PostgresRedisContainers {
         assertThat(api.tryAcquire(true)).isFalse();
         now.addAndGet(1);
         assertThat(worker.tryAcquire(false)).isTrue();
+    }
+
+    /** Redis가 없으면 토큰은 주지 않되(fail-closed), 상태를 적다 난 오류가 수집 틱이나 API 호출을 깨뜨리지 않는다. */
+    @Test
+    void withoutRedisNobodyGetsATokenAndNothingThrows() {
+        StringRedisTemplate broken = mock(StringRedisTemplate.class, invocation -> {
+            throw new RedisConnectionFailureException("down");
+        });
+        RedisTokenBucket b = new RedisTokenBucket(broken, tokenBucketScript, "key", 90, 1.5, () -> 0L);
+
+        assertThat(b.tryAcquire(false)).isFalse();
+        assertThatCode(() -> {
+            b.closeFor(Duration.ofSeconds(30));
+            b.reserveForNextCollection(57, Duration.ofMinutes(10));
+        }).doesNotThrowAnyException();
     }
 
     private static int take(RedisTokenBucket bucket, boolean keepReserve, int attempts) {
