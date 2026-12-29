@@ -193,17 +193,6 @@ export type AdminEventRequest = {
   description?: string
 }
 
-// POST /api/admin/items 본문(ADMINUI-04). 생성 또는 재활성이다. 백엔드가 externalItemId와
-// tradeRemainCount로 기존 행을 찾는다(소프트 삭제된 행이 있으면 재활성, D-13, V11). id/active는
-// 엔티티가 관리한다(엔티티가 아니라 TrackedItemRequest로 바인딩한다). 응답은
-// trackedItemSchema/trackedItemsSchema를 다시 쓰며 새 응답 스키마는 없다.
-export type AdminItemRequest = {
-  externalItemId: string
-  displayName: string
-  category?: string
-  tradeRemainCount?: number | null
-}
-
 // ---- 소식 패널 조회 DTO (Phase 17.2) ----
 // GET /api/news: 백엔드 Redis 캐시에서 내주는 로스트아크 공식 이벤트 + 공지. 프론트는 이 백엔드
 // 계약만 쓰고 로스트아크를 직접 호출하지 않는다(D-06). 필드는 실제 응답으로 확정한

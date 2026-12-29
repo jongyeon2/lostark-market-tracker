@@ -1,6 +1,5 @@
 import {
   collectionHealthSchema,
-  trackedItemSchema,
   trackedItemsSchema,
   latestPriceSchema,
   timelineSchema,
@@ -15,14 +14,12 @@ import {
   type MarketSearchResponse,
   type MarketClasses,
   type CollectionHealth,
-  type TrackedItem,
   type TrackedItems,
   type LatestPrice,
   type Timeline,
   type EventImpact,
   type EventType,
   type AdminEventRequest,
-  type AdminItemRequest,
   type GameEventResponse,
   type GameEvents,
   type NewsResponse,
@@ -197,24 +194,11 @@ export async function deleteAdminEvent(id: number): Promise<void> {
   await adminRequest(`/api/admin/events/${id}`, { method: 'DELETE' })
 }
 
-// ---- 관리자 워치리스트 품목 CRUD (Phase 15, ADMINUI-04) ----
-// 15-01의 읽기 전용 GET /api/admin/items(활성+비활성, D-13)를 쓴다. 응답은 기존 trackedItemSchema
-// 경계를 그대로 쓴다(새 스키마 없음). 409(활성 품목 중복)는 ApiError로 드러나 폼이 따로 처리할 수
-// 있다.
+// ---- 관리자 품목 목록 (읽기 전용) ----
+// 공개 목록과 달리 수집이 멈춘 품목까지 준다. 품목은 백엔드의 catalog/watchlist.yml로만 바꾼다.
 
 export async function getAdminItems(): Promise<TrackedItems> {
   return trackedItemsSchema.parse(await adminRequest('/api/admin/items', { method: 'GET' }))
-}
-
-export async function addAdminItem(body: AdminItemRequest): Promise<TrackedItem> {
-  // POST는 생성(201)과 재활성(200)을 겸한다. 백엔드가 externalItemId와 tradeRemainCount로 기존 행을
-  // 찾아 나눈다(D-13, V11).
-  return trackedItemSchema.parse(await adminRequest('/api/admin/items', { method: 'POST', body }))
-}
-
-export async function deactivateAdminItem(id: number): Promise<void> {
-  // 204 소프트 삭제(active=false. 행과 가격 이력은 보존된다, 백엔드 D-03).
-  await adminRequest(`/api/admin/items/${id}`, { method: 'DELETE' })
 }
 
 // ---- 쿠폰 조회 + 관리자 CRUD (Phase 17.3, COUPON-01) ----

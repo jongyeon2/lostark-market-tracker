@@ -1,8 +1,10 @@
 package com.lostark.tracker.common.security;
 
 import com.lostark.tracker.common.web.error.ApiErrorResponse;
+import com.lostark.tracker.event.domain.EventType;
+import com.lostark.tracker.event.dto.GameEventRequest;
+import com.lostark.tracker.event.dto.GameEventResponse;
 import com.lostark.tracker.event.repository.GameEventRepository;
-import com.lostark.tracker.item.dto.TrackedItemRequest;
 import com.lostark.tracker.item.dto.TrackedItemResponse;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
 import com.lostark.tracker.price.repository.PriceSnapshotRepository;
@@ -19,6 +21,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
+
+import java.time.OffsetDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,36 +58,36 @@ class AdminAuthGateIT extends PostgresRedisContainers {
     @Test
     void adminPostWithoutSecretReturns401Contract() {
         ResponseEntity<ApiErrorResponse> resp = rest.exchange(
-                "/api/admin/items", HttpMethod.POST,
-                new HttpEntity<>(new TrackedItemRequest("auth-1", "Gate item", "50010")),
+                "/api/admin/events", HttpMethod.POST,
+                new HttpEntity<>(event("auth-1")),
                 ApiErrorResponse.class);
 
         assertUnauthorizedContract(resp);
-        assertThat(trackedItemRepository.findByExternalItemId("auth-1")).isEmpty();
+        assertThat(gameEventRepository.count()).isZero();
     }
 
     @Test
     void adminPostWithWrongSecretReturns401Contract() {
         ResponseEntity<ApiErrorResponse> resp = rest.exchange(
-                "/api/admin/items", HttpMethod.POST,
-                AdminAuth.entity(new TrackedItemRequest("auth-2", "Gate item", "50010"), "wrong-secret"),
+                "/api/admin/events", HttpMethod.POST,
+                AdminAuth.entity(event("auth-2"), "wrong-secret"),
                 ApiErrorResponse.class);
 
         assertUnauthorizedContract(resp);
-        assertThat(trackedItemRepository.findByExternalItemId("auth-2")).isEmpty();
+        assertThat(gameEventRepository.count()).isZero();
     }
 
     @Test
     void adminPostWithCorrectSecretReturns201() {
-        ResponseEntity<TrackedItemResponse> resp = rest.exchange(
-                "/api/admin/items", HttpMethod.POST,
-                AdminAuth.entity(new TrackedItemRequest("auth-3", "Gate item", "50010"), adminSecret),
-                TrackedItemResponse.class);
+        ResponseEntity<GameEventResponse> resp = rest.exchange(
+                "/api/admin/events", HttpMethod.POST,
+                AdminAuth.entity(event("auth-3"), adminSecret),
+                GameEventResponse.class);
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(resp.getBody()).isNotNull();
         assertThat(resp.getBody().id()).isNotNull();
-        assertThat(resp.getBody().externalItemId()).isEqualTo("auth-3");
+        assertThat(resp.getBody().title()).isEqualTo("auth-3");
     }
 
     @Test
@@ -99,6 +103,10 @@ class AdminAuthGateIT extends PostgresRedisContainers {
         ResponseEntity<String> resp = rest.getForEntity("/api/health/collection", String.class);
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private static GameEventRequest event(String title) {
+        return new GameEventRequest(EventType.values()[0], title, OffsetDateTime.parse("2026-12-23T01:00:00Z"), null);
     }
 
     private static void assertUnauthorizedContract(ResponseEntity<ApiErrorResponse> resp) {

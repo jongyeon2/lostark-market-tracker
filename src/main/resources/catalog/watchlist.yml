@@ -1,0 +1,89 @@
+# 수집 품목 명단. 수집할 품목은 이 파일에서만 정한다(docs/renewal/architecture-v2.md D4).
+#
+# worker가 기동할 때 CatalogReconciler가 DB(tracked_item)를 이 명단에 맞춘다.
+#   줄을 추가하면  수집을 시작한다. 상세 통계로 최근 약 2주의 일별 평균도 채운다.
+#   줄을 고치면    이름·카테고리·그룹·역할·아이콘이 바뀐다. 쌓인 시세는 그대로 이어진다.
+#   줄을 지우면    수집을 멈춘다. 쌓인 시세는 지우지 않으며, 다시 넣으면 이어서 수집한다.
+# id나 trades를 바꾸면 다른 품목이 된다(이전 품목은 멈추고 새 품목이 시작된다).
+# 한 번에 catalog.max-deactivations(application.yml)개보다 많이 멈추게 되면 적용하지 않고 오류 로그만 남긴다.
+#
+# id        거래소 아이템 번호. 추측하지 말고 API 응답에서 확인한 값만 쓴다.
+# name      거래소 검색어이자 화면에 보이는 이름
+# category  거래소 말단 카테고리 코드
+# group     화면의 분류
+# role      MATERIAL | DEALER | SUPPORT (딜러·서포터 구분은 각인서에만 쓴다)
+# icon      https://cdn-lostark.game.onstove.com/efui_iconatlas/ 뒤의 경로
+# trades    같은 id가 거래 조건별로 따로 팔리는 품목에만 쓴다. 숫자마다 품목이 하나씩 생긴다.
+#           0 = 구매 후 거래 불가, n = 구매 후 n회 거래 가능
+
+# 성장재료. 1부의 '재련재료' 그룹 이름을 다시 쓰지 않는다: 1부 시세 보관함이 그룹 이름으로 1부와 2부를 가른다(V10).
+- {id: 66420011, name: 생명의 파괴석, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_232.png}
+- {id: 66420012, name: 생명의 수호석, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_233.png}
+- {id: 66420015, name: 루멘테르 융화 재료, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_163.png}
+- {id: 66420013, name: 위대한 불씨, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_78.png}
+- {id: 66420014, name: 위대한 바늘, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_79.png}
+- {id: 66420001, name: 장신구 마력핵, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_235.png}
+- {id: 66420003, name: 보구 마력핵, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_234.png}
+- {id: 66112802, name: 운명의 성장 주화 I, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_211.png}
+# 에스더의 기운은 주문서처럼 거래 조건별로 따로 팔린다.
+- {id: 66150010, name: 에스더의 기운, category: 51100, group: 성장재료, role: MATERIAL, icon: use/use_10_81.png, trades: [0, 1]}
+
+# 생활재료. 가격은 100개 묶음 기준이다.
+- {id: 6899001, name: 생명의 결정, category: 90000, group: 생활재료, role: MATERIAL, icon: lifelevel/lifelevel_02_115.png}
+
+# 보석. 2부부터 경매장이 아니라 거래소에서 팔린다.
+- {id: 65043070, name: 7레벨 광휘의 보석, category: 210000, group: 보석, role: MATERIAL, icon: use/use_13_52.png}
+- {id: 65043080, name: 8레벨 광휘의 보석, category: 210000, group: 보석, role: MATERIAL, icon: use/use_13_53.png}
+- {id: 65043090, name: 9레벨 광휘의 보석, category: 210000, group: 보석, role: MATERIAL, icon: use/use_13_54.png}
+- {id: 65043100, name: 10레벨 광휘의 보석, category: 210000, group: 보석, role: MATERIAL, icon: use/use_13_55.png}
+- {id: 65043110, name: 11레벨 성휘의 보석, category: 210000, group: 보석, role: MATERIAL, icon: use/use_15_238.png}
+- {id: 65043120, name: 12레벨 성휘의 보석, category: 210000, group: 보석, role: MATERIAL, icon: use/use_15_239.png}
+
+# 마력 주입 주문서 45개 = 1~5등급 × 3부위 × 거래 조건 3종. 6등급 이하는 가치가 거의 없어 뺐다(2026-12-28 결정).
+- {id: 66112730, name: 1등급 목걸이 마력 주입 주문서, category: 250010, group: 주문서, role: MATERIAL, icon: use/use_15_164.png, trades: [0, 1, 2]}
+- {id: 66112731, name: 2등급 목걸이 마력 주입 주문서, category: 250010, group: 주문서, role: MATERIAL, icon: use/use_15_165.png, trades: [0, 1, 2]}
+- {id: 66112732, name: 3등급 목걸이 마력 주입 주문서, category: 250010, group: 주문서, role: MATERIAL, icon: use/use_15_166.png, trades: [0, 1, 2]}
+- {id: 66112733, name: 4등급 목걸이 마력 주입 주문서, category: 250010, group: 주문서, role: MATERIAL, icon: use/use_15_167.png, trades: [0, 1, 2]}
+- {id: 66112734, name: 5등급 목걸이 마력 주입 주문서, category: 250010, group: 주문서, role: MATERIAL, icon: use/use_15_168.png, trades: [0, 1, 2]}
+- {id: 66112740, name: 1등급 귀걸이 마력 주입 주문서, category: 250020, group: 주문서, role: MATERIAL, icon: use/use_15_170.png, trades: [0, 1, 2]}
+- {id: 66112741, name: 2등급 귀걸이 마력 주입 주문서, category: 250020, group: 주문서, role: MATERIAL, icon: use/use_15_171.png, trades: [0, 1, 2]}
+- {id: 66112742, name: 3등급 귀걸이 마력 주입 주문서, category: 250020, group: 주문서, role: MATERIAL, icon: use/use_15_172.png, trades: [0, 1, 2]}
+- {id: 66112743, name: 4등급 귀걸이 마력 주입 주문서, category: 250020, group: 주문서, role: MATERIAL, icon: use/use_15_173.png, trades: [0, 1, 2]}
+- {id: 66112744, name: 5등급 귀걸이 마력 주입 주문서, category: 250020, group: 주문서, role: MATERIAL, icon: use/use_15_174.png, trades: [0, 1, 2]}
+- {id: 66112750, name: 1등급 반지 마력 주입 주문서, category: 250030, group: 주문서, role: MATERIAL, icon: use/use_15_176.png, trades: [0, 1, 2]}
+- {id: 66112751, name: 2등급 반지 마력 주입 주문서, category: 250030, group: 주문서, role: MATERIAL, icon: use/use_15_177.png, trades: [0, 1, 2]}
+- {id: 66112752, name: 3등급 반지 마력 주입 주문서, category: 250030, group: 주문서, role: MATERIAL, icon: use/use_15_178.png, trades: [0, 1, 2]}
+- {id: 66112753, name: 4등급 반지 마력 주입 주문서, category: 250030, group: 주문서, role: MATERIAL, icon: use/use_15_179.png, trades: [0, 1, 2]}
+- {id: 66112754, name: 5등급 반지 마력 주입 주문서, category: 250030, group: 주문서, role: MATERIAL, icon: use/use_15_180.png, trades: [0, 1, 2]}
+
+# 아크그리드 젬(영웅 등급)
+- {id: 67400003, name: "질서의 젬 : 안정", category: 230000, group: 아크그리드젬, role: MATERIAL, icon: use/use_13_110.png}
+- {id: 67400103, name: "질서의 젬 : 견고", category: 230000, group: 아크그리드젬, role: MATERIAL, icon: use/use_13_111.png}
+- {id: 67400203, name: "질서의 젬 : 불변", category: 230000, group: 아크그리드젬, role: MATERIAL, icon: use/use_13_112.png}
+- {id: 67410303, name: "혼돈의 젬 : 침식", category: 230000, group: 아크그리드젬, role: MATERIAL, icon: use/use_13_113.png}
+- {id: 67410403, name: "혼돈의 젬 : 왜곡", category: 230000, group: 아크그리드젬, role: MATERIAL, icon: use/use_13_114.png}
+- {id: 67410503, name: "혼돈의 젬 : 붕괴", category: 230000, group: 아크그리드젬, role: MATERIAL, icon: use/use_13_115.png}
+
+# 유물 각인서. 모두 같은 아이콘을 쓰므로 화면에서는 이름으로 구분한다.
+# 딜러. 정밀 단도와 속전속결은 2부에서 수요가 생겨 추가했다(2026-12-28 결정).
+- {id: 65200505, name: 유물 원한 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65201005, name: 유물 예리한 둔기 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65202805, name: 유물 저주받은 인형 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65203905, name: 유물 아드레날린 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65203705, name: 유물 타격의 대가 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65203005, name: 유물 기습의 대가 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65203305, name: 유물 돌격대장 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65201505, name: 유물 결투의 대가 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65203505, name: 유물 질량 증가 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65200605, name: 유물 슈퍼 차지 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65203205, name: 유물 바리케이드 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65204305, name: 유물 정밀 단도 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+- {id: 65204005, name: 유물 속전속결 각인서, category: 40000, group: 각인서, role: DEALER, icon: use/use_9_25.png}
+# 서포터
+- {id: 65203405, name: 유물 각성 각인서, category: 40000, group: 각인서, role: SUPPORT, icon: use/use_9_25.png}
+- {id: 65204105, name: 유물 전문의 각인서, category: 40000, group: 각인서, role: SUPPORT, icon: use/use_9_25.png}
+- {id: 65200805, name: 유물 구슬동자 각인서, category: 40000, group: 각인서, role: SUPPORT, icon: use/use_9_25.png}
+- {id: 65203105, name: 유물 마나의 흐름 각인서, category: 40000, group: 각인서, role: SUPPORT, icon: use/use_9_25.png}
+- {id: 65202205, name: 유물 폭발물 전문가 각인서, category: 40000, group: 각인서, role: SUPPORT, icon: use/use_9_25.png}
+- {id: 65201705, name: 유물 분쇄의 주먹 각인서, category: 40000, group: 각인서, role: SUPPORT, icon: use/use_9_25.png}
+- {id: 65202105, name: 유물 중갑 착용 각인서, category: 40000, group: 각인서, role: SUPPORT, icon: use/use_9_25.png}

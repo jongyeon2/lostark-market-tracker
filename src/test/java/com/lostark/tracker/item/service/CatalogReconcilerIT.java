@@ -4,17 +4,26 @@ import com.lostark.tracker.collection.repository.CollectionRunRepository;
 import com.lostark.tracker.event.repository.GameEventRepository;
 import com.lostark.tracker.item.domain.TrackedItem;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
+import com.lostark.tracker.price.domain.PriceSnapshot;
 import com.lostark.tracker.price.repository.PriceSnapshotRepository;
 import com.lostark.tracker.seed.SyntheticDemoData;
 import com.lostark.tracker.support.PostgresRedisContainers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -24,23 +33,20 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link WatchlistSeeder}가 워치리스트를 Phase 12 + 17.1 + 21 + quick-260714 스파이크로 확인해 선별한 88종(2부
- * 이후: 1부 재련 29품목 제거 + 2부 17 추가 + 에스더의 기운 2 + 주문서 45)으로 교체하고(SEED-01, v1.5 MKT-02 +
- * quick-260811 전율), {@link SyntheticDemoData}가 키나 네트워크 없이 그 새 품목들의 합성 이력을 채운다는
- * 것(SEED-02)을 증명한다. 모두 Testcontainers에서 실행한다.
+ * {@link CatalogReconciler}가 DB를 명단에 맞추는 규칙을 실제 Postgres에서 증명한다: 명단에 있으면 수집하고, 없으면
+ * 멈추고, 쌓인 시세는 지우지 않는다. 명단이 잘못됐거나 한꺼번에 많이 멈추게 되면 아무것도 바꾸지 않는다.
  *
- * <p>{@code WatchlistSeeder}가 비활성인({@code @Profile({dev,seed,prod})}) {@code test} 프로필에서 실행된다. 그래서
- * 주입받은 리포지토리로 시더를 직접 만들어 {@code run(null)}을 호출한다. 프로필을 조작하지 않고 완전히 통제되며,
- * 외부 API를 건드리지 않아 키가 필요 없다. {@code SyntheticDemoData}는 프로필이 없는 일반 {@code @Component}라
- * 그대로 주입받는다. 새 품목을 받아들이는 데 그 소스를 한 줄도(0 changes) 바꿀 필요가 없다는 근거가 이
- * IT다({@code findByActiveTrue()}를 읽는다).
+ * <p>{@code CatalogReconciler}는 {@code test} 프로필에서 실행되지 않으므로 직접 만들어 {@code run(null)}을 호출한다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
-class WatchlistSeederIT extends PostgresRedisContainers {
+@ExtendWith(OutputCaptureExtension.class)
+class CatalogReconcilerIT extends PostgresRedisContainers {
 
     private static final String ICON_ROOT = "https://cdn-lostark.game.onstove.com/efui_iconatlas/";
     private static final String ICON_BASE = ICON_ROOT + "use/";
+    private static final Resource REAL_WATCHLIST = new ClassPathResource("catalog/watchlist.yml");
+    private static final OffsetDateTime TICK = OffsetDateTime.parse("2026-12-29T00:00:00Z");
 
     @Autowired
     TrackedItemRepository trackedItemRepository;
@@ -57,7 +63,6 @@ class WatchlistSeederIT extends PostgresRedisContainers {
     // 테스트만을 위한 장치이고 제품 동작은 바뀌지 않는다.
     private SyntheticDemoData syntheticDemoData;
 
-    private WatchlistSeeder seeder;
 
     @BeforeEach
     void clean() {
@@ -65,7 +70,6 @@ class WatchlistSeederIT extends PostgresRedisContainers {
         priceSnapshotRepository.deleteAll();
         trackedItemRepository.deleteAll();
         gameEventRepository.deleteAll();
-        seeder = new WatchlistSeeder(trackedItemRepository);
         // 한 테스트의 모든 seed() 호출이 공유하는 고정 시각(10분 격자에서 벗어나 있음 → 12:00으로 내림). 그래서 두
         // 번째 seed()는 실제 시각과 관계없이 정말로 아무 일도 하지 않는다.
         syntheticDemoData = new SyntheticDemoData(trackedItemRepository, priceSnapshotRepository,
@@ -74,8 +78,8 @@ class WatchlistSeederIT extends PostgresRedisContainers {
     }
 
     @Test
-    void seedsCurationOf88WithRoleDistributionAndEnrichment() {
-        seeder.run(null);
+    void fillsAnEmptyDatabaseWithThe88ItemsOfTheRealWatchlist() {
+        reconcile(REAL_WATCHLIST);
 
         List<TrackedItem> items = trackedItemRepository.findByActiveTrue();
         assertThat(items).hasSize(88);
@@ -95,7 +99,7 @@ class WatchlistSeederIT extends PostgresRedisContainers {
             assertThat(item.getItemGroup()).isIn("성장재료", "생활재료", "보석", "주문서", "아크그리드젬", "각인서");
         });
 
-        // 1부 재련 그룹은 시더가 더 이상 만들지 않는다 — 새 환경(dev/seed)에서 죽은 품목이 다시 수집 대상이 되지 않게.
+        // 1부 재련 그룹은 명단에 없다 — 새 환경(dev/seed)에서 죽은 품목이 다시 수집 대상이 되지 않게.
         Map<String, Long> byGroup = items.stream()
                 .collect(Collectors.groupingBy(TrackedItem::getItemGroup, Collectors.counting()));
         assertThat(byGroup).doesNotContainKeys("강화재료", "재련재료", "상급재련", "재련보조")
@@ -185,20 +189,104 @@ class WatchlistSeederIT extends PostgresRedisContainers {
     }
 
     @Test
-    void seederIsIdempotentByExternalItemId() {
-        seeder.run(null);
-        assertThat(trackedItemRepository.count()).isEqualTo(88);
+    void changesNothingWhenTheDatabaseAlreadyMatches(CapturedOutput output) {
+        reconcile(REAL_WATCHLIST);
+        reconcile(REAL_WATCHLIST);
 
-        // 두 번째 실행은 (external_item_id, trade_remain_count)로 upsert하므로 중복 삽입이 없다.
-        seeder.run(null);
         assertThat(trackedItemRepository.count()).isEqualTo(88);
+        assertThat(output).contains("watchlist applying: 88 items (add 0, update 0, stop 0)");
     }
 
     @Test
-    void syntheticDemoDataSnapshotsNewItemsKeylessAndIdempotent() {
-        // SEED-02: 새로 선별한 품목은 SyntheticDemoData의 소스를 전혀 바꾸지 않아도 findByActiveTrue()를 통해
-        // 반영된다. 이 테스트가 그 증명이다.
-        seeder.run(null);
+    void stopsAnItemRemovedFromTheListAndResumesItWhenItReturns() {
+        reconcile(yaml(line(1, "품목 하나"), line(2, "품목 둘")));
+        Long id = idOf("2");
+        priceSnapshotRepository.save(new PriceSnapshot(trackedItemRepository.findById(id).orElseThrow(), TICK, 100L, TICK));
+
+        reconcile(yaml(line(1, "품목 하나")));
+
+        assertThat(activeIds()).containsExactly("1");
+        assertThat(trackedItemRepository.findById(id).orElseThrow().isActive()).isFalse();
+        assertThat(priceSnapshotRepository.count()).isEqualTo(1);
+
+        reconcile(yaml(line(1, "품목 하나"), line(2, "품목 둘")));
+
+        assertThat(activeIds()).containsExactlyInAnyOrder("1", "2");
+        assertThat(idOf("2")).isEqualTo(id); // 같은 행이라 전에 쌓은 시세가 이어진다.
+    }
+
+    @Test
+    void updatesTheSameRowWhenALineChanges() {
+        reconcile(yaml(line(1, "예전 이름")));
+        Long id = idOf("1");
+
+        reconcile(yaml("- {id: 1, name: 새 이름, category: 40000, group: 각인서, role: DEALER, icon: use/new.png}"));
+
+        TrackedItem item = trackedItemRepository.findById(id).orElseThrow();
+        assertThat(trackedItemRepository.count()).isEqualTo(1);
+        assertThat(item.getDisplayName()).isEqualTo("새 이름");
+        assertThat(item.getCategory()).isEqualTo("40000");
+        assertThat(item.getItemGroup()).isEqualTo("각인서");
+        assertThat(item.getRoleGroup()).isEqualTo("DEALER");
+        assertThat(item.getIconUrl()).isEqualTo(ICON_BASE + "new.png");
+    }
+
+    @Test
+    void treatsTradeConditionsOfTheSameIdAsSeparateItems() {
+        reconcile(yaml(line(1, "주문서", 0, 1, 2)));
+        reconcile(yaml(line(1, "주문서", 0, 2)));
+
+        assertThat(trackedItemRepository.findByActiveTrue())
+                .extracting(TrackedItem::getTradeRemainCount).containsExactlyInAnyOrder(0, 2);
+        assertThat(trackedItemRepository.count()).isEqualTo(3);
+    }
+
+    @Test
+    void onlyReportsTheDifferenceWhenApplyIsOff(CapturedOutput output) {
+        reconcile(yaml(line(1, "예전 이름"), line(2, "품목 둘")));
+
+        reconciler(yaml(line(1, "새 이름"), line(3, "품목 셋")), 10, false).run(null);
+
+        assertThat(output).contains("watchlist compared, not applied: 2 items (add 1, update 1, stop 1)")
+                .contains("watchlist changes: add [품목 셋(3)], update [새 이름(1)], stop [품목 둘(2)]");
+        assertThat(trackedItemRepository.findByActiveTrue())
+                .extracting(TrackedItem::getDisplayName).containsExactlyInAnyOrder("예전 이름", "품목 둘");
+    }
+
+    @Test
+    void changesNothingWhenTooManyItemsWouldStopAtOnce(CapturedOutput output) {
+        reconcile(yaml(line(1, "예전 이름"), line(2, "품목 둘"), line(3, "품목 셋"), line(4, "품목 넷")));
+        Resource shortened = yaml(line(1, "새 이름"), line(5, "품목 다섯"));
+
+        reconciler(shortened, 2, true).run(null);
+
+        assertThat(output).contains("it would stop 3 items at once (limit 2)");
+        assertThat(trackedItemRepository.findByActiveTrue()).extracting(TrackedItem::getDisplayName)
+                .containsExactlyInAnyOrder("예전 이름", "품목 둘", "품목 셋", "품목 넷");
+
+        // 한도만큼은 멈출 수 있다. 이미 멈춘 품목은 세지 않는다.
+        reconciler(shortened, 3, true).run(null);
+        reconciler(shortened, 0, true).run(null);
+        assertThat(trackedItemRepository.findByActiveTrue()).extracting(TrackedItem::getDisplayName)
+                .containsExactlyInAnyOrder("새 이름", "품목 다섯");
+    }
+
+    @Test
+    void keepsCollectingTheExistingItemsWhenTheListIsBroken(CapturedOutput output) {
+        reconcile(yaml(line(1, "품목 하나"), line(2, "품목 둘")));
+
+        reconcile(yaml());
+        reconcile(yaml(line(1, "품목 하나"), "- {id: 2, name: 품목 둘}"));
+        reconcile(new ClassPathResource("catalog/없는-파일.yml"));
+
+        assertThat(output.getOut().split("watchlist not applied", -1)).hasSize(4);
+        assertThat(activeIds()).containsExactlyInAnyOrder("1", "2");
+    }
+
+    @Test
+    void syntheticDemoDataFillsEveryItemOfTheWatchlistAndIsIdempotent() {
+        // SEED-02: SyntheticDemoData는 findByActiveTrue()를 읽으므로, 명단에 품목을 더해도 소스를 고칠 필요가 없다.
+        reconcile(REAL_WATCHLIST);
 
         syntheticDemoData.seed();
         long afterFirst = priceSnapshotRepository.count();
@@ -212,5 +300,30 @@ class WatchlistSeederIT extends PostgresRedisContainers {
         // 두 번째 seed()는 멱등이다. 틱별 existsBy 가드 덕분에 아무 일도 하지 않는다.
         syntheticDemoData.seed();
         assertThat(priceSnapshotRepository.count()).isEqualTo(afterFirst);
+    }
+
+    private void reconcile(Resource watchlist) {
+        reconciler(watchlist, 10, true).run(null);
+    }
+
+    private CatalogReconciler reconciler(Resource watchlist, int maxDeactivations, boolean apply) {
+        return new CatalogReconciler(trackedItemRepository, watchlist, maxDeactivations, apply);
+    }
+
+    private Long idOf(String externalItemId) {
+        return trackedItemRepository.findByExternalItemId(externalItemId).orElseThrow().getId();
+    }
+
+    private List<String> activeIds() {
+        return trackedItemRepository.findByActiveTrue().stream().map(TrackedItem::getExternalItemId).toList();
+    }
+
+    private static String line(int id, String name, Integer... trades) {
+        return "- {id: " + id + ", name: " + name + ", category: 50010, group: 성장재료, role: MATERIAL, icon: use/a.png"
+                + (trades.length == 0 ? "" : ", trades: " + List.of(trades)) + "}";
+    }
+
+    private static Resource yaml(String... lines) {
+        return new ByteArrayResource(String.join("\n", lines).getBytes(StandardCharsets.UTF_8));
     }
 }

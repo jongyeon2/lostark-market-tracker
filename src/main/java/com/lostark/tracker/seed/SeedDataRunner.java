@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * {@code seed} 프로필에서만 기동 시 합성 데모 데이터를 시드한다(DIST-03).
- * {@link com.lostark.tracker.item.service.WatchlistSeeder}({@code @Order(1)}) 다음에 실행되므로,
+ * {@link com.lostark.tracker.item.service.CatalogReconciler}({@code @Order(1)}) 다음에 실행되므로,
  * {@link SyntheticDemoData#seed()}가 {@code findByActiveTrue()}를 읽기 전에 워치리스트 품목이 이미 있다.
  *
  * <p>반환된 건수만 기록하고 요청 본문, 헤더, 비밀값은 절대 기록하지 않는다. {@code seed}에서는 실제

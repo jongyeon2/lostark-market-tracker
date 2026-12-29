@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 불변식(collect/cache/event-impact 소스 변경 0줄)은 계획의 {@code git diff} 게이트와 손대지 않은 기존 회귀
  * 테스트가 따로 보장한다.
  *
- * <p>{@code test} 프로필(WatchlistSeeder 비활성)에서 실행되므로, 부가 정보가 있는 {@link TrackedItem} 픽스처를 직접
+ * <p>{@code test} 프로필(CatalogReconciler 비활성)에서 실행되므로, 부가 정보가 있는 {@link TrackedItem} 픽스처를 직접
  * 넣고 HTTP로 엔드포인트를 호출한다. 키도 네트워크도 필요 없다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)

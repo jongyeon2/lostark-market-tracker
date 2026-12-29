@@ -10,7 +10,7 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
-# 수집: 첫 스케줄 틱을 늦춰, 수집기가 findByActiveTrue()를 읽기 전에 WatchlistSeeder가 워치리스트 upsert를
+# 수집: 첫 스케줄 틱을 늦춰, 수집기가 findByActiveTrue()를 읽기 전에 CatalogReconciler가 워치리스트 upsert를
 # 끝내게 한다(ApplicationRunner는 callRunners에서 실행되는데, @Scheduled 스케줄러는 그보다 앞선 finishRefresh에서
 # 이미 시작된다). 늦추지 않으면 dev 기본값 initial-delay-ms=0 때문에 첫 틱이 빈 tracked_item에서 돈다
 # (items_attempted=0, SUCCESS로 잘못 기록, 스냅샷 0건 → 모든 카드가 "최신가 아직 없음").

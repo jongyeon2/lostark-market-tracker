@@ -42,6 +42,15 @@ lostark:
     base-url: ${LOSTARK_API_BASE_URL:https://developer-lostark.game.onstove.com}
     key: ${LOSTARK_API_KEY:}
 
+# 수집 품목 명단. worker가 기동할 때 DB를 이 파일에 맞춘다(CatalogReconciler).
+# max-deactivations: 한 번에 수집을 멈출 수 있는 품목 수. 명단이 실수로 잘려도 품목이 한꺼번에 멈추지 않게 한다.
+#   개편처럼 일부러 많이 뺄 때는 명단을 고치는 PR에서 이 값도 함께 올린다.
+catalog:
+  watchlist: classpath:catalog/watchlist.yml
+  max-deactivations: 10
+  # false면 무엇이 바뀔지 로그로만 알리고 DB는 바꾸지 않는다.
+  apply: true
+
 # 로스트아크 공식 소식(이벤트 + 공지). 대시보드 패널에 쓰는 독립 저빈도 폴러다(D-01/D-06). 일정과 Redis 키가
 # 별도이고(news:latest, TTL은 NewsService에서 12시간 고정) 6시간에 요청 약 2회라, 거래소 수집의
 # 호출 예산과 경쟁하지 않는다.

@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Objects;
 
 /**
  * 워치리스트에 있는 거래 가능 품목. 외부 API에서는 {@code externalItemId}와 사람이 읽는 {@code displayName}으로
@@ -38,8 +39,7 @@ public class TrackedItem {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
-    // 조회 경로용 부가 정보(V4, v1.2): Phase 12 스파이크에서 정리한 표시용 메타데이터를 옮긴 nullable 필드.
-    // collect/cache/event-impact는 건드리지 않으며 시드 이후 바뀌지 않는다(setter 없음, JPA는 필드 접근 사용).
+    // 조회 경로용 부가 정보(V4, v1.2): 화면 표시에만 쓰는 nullable 필드. 값은 명단(catalog/watchlist.yml)이 정한다.
     @Column(name = "icon_url")
     private String iconUrl;
 
@@ -80,6 +80,29 @@ public class TrackedItem {
         this.roleGroup = roleGroup;
     }
 
+    /**
+     * 명단에 적힌 값으로 맞추고 수집을 켠다(CatalogReconciler). 식별자(Id, 거래 조건)는 바꾸지 않으므로 쌓인 시세가
+     * 그대로 이어진다.
+     *
+     * @return 바뀐 것이 있으면 true
+     */
+    public boolean applyCatalog(String displayName, String category, String iconUrl, String itemGroup,
+                                String roleGroup) {
+        boolean same = active
+                && Objects.equals(this.displayName, displayName)
+                && Objects.equals(this.category, category)
+                && Objects.equals(this.iconUrl, iconUrl)
+                && Objects.equals(this.itemGroup, itemGroup)
+                && Objects.equals(this.roleGroup, roleGroup);
+        this.active = true;
+        this.displayName = displayName;
+        this.category = category;
+        this.iconUrl = iconUrl;
+        this.itemGroup = itemGroup;
+        this.roleGroup = roleGroup;
+        return !same;
+    }
+
     @PrePersist
     void onCreate() {
         if (createdAt == null) {
@@ -99,24 +122,12 @@ public class TrackedItem {
         return externalItemId;
     }
 
-    public void setExternalItemId(String externalItemId) {
-        this.externalItemId = externalItemId;
-    }
-
     public String getDisplayName() {
         return displayName;
     }
 
-    public void setDisplayName(String displayName) {
-        this.displayName = displayName;
-    }
-
     public String getCategory() {
         return category;
-    }
-
-    public void setCategory(String category) {
-        this.category = category;
     }
 
     public boolean isActive() {

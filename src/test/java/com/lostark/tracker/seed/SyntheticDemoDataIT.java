@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code change_rate}를 가진 이벤트를 ≥1개 반환한다. 두 번째 {@code seed()}가 멱등이라는 것(스냅샷 수 그대로)도
  * 증명한다.
  *
- * <p>{@code WatchlistSeeder}가 비활성인({@code @Profile({dev,seed,prod})}) {@code test} 프로필에서 실행되므로, 활성
+ * <p>{@code CatalogReconciler}가 비활성인({@code @Profile({dev,seed,prod})}) {@code test} 프로필에서 실행되므로, 활성
  * 품목 픽스처를 직접 만들고 {@code seed()}를 직접 호출한다. 조회 기간은 시더가 쓰는 것과 같은 {@link Clock}에서
  * 구하므로, 실제 시각과 관계없이 항상 합성 구간을 포함한다.
  *
@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@link SyntheticDemoData#seed()}는 호출할 때마다 시계에서 10분 틱 격자를 다시 구한다. 그래서 두 {@code seed()}
  * 호출이 격자 경계를 걸치면 서로 다른 격자를 계산하고 두 번째 호출이 새 틱을 써서, 아래 두 번 시드하는 테스트 두
  * 개가 확인하는 멱등성이 깨진다. 가정이 아니라 실제로 CI가 정확히 {@code 05:30:00.785Z}에
- * 실패했다(quick-260723-kcs). {@code WatchlistSeederIT}도 같은 이유로 시계를 고정하는데(quick-260713-mur), 당시 이
+ * 실패했다(quick-260723-kcs). {@code CatalogReconcilerIT}도 같은 이유로 시계를 고정하는데(quick-260713-mur), 당시 이
  * 클래스는 빠뜨렸다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
