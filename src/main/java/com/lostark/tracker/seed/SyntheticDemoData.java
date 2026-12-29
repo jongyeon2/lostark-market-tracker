@@ -1,14 +1,14 @@
 package com.lostark.tracker.seed;
 
-import com.lostark.tracker.domain.CollectionRun;
-import com.lostark.tracker.domain.EventType;
-import com.lostark.tracker.domain.GameEvent;
-import com.lostark.tracker.domain.PriceSnapshot;
-import com.lostark.tracker.domain.TrackedItem;
-import com.lostark.tracker.repository.CollectionRunRepository;
-import com.lostark.tracker.repository.GameEventRepository;
-import com.lostark.tracker.repository.PriceSnapshotRepository;
-import com.lostark.tracker.repository.TrackedItemRepository;
+import com.lostark.tracker.collection.domain.CollectionRun;
+import com.lostark.tracker.collection.repository.CollectionRunRepository;
+import com.lostark.tracker.event.domain.EventType;
+import com.lostark.tracker.event.domain.GameEvent;
+import com.lostark.tracker.event.repository.GameEventRepository;
+import com.lostark.tracker.item.domain.TrackedItem;
+import com.lostark.tracker.item.repository.TrackedItemRepository;
+import com.lostark.tracker.price.domain.PriceSnapshot;
+import com.lostark.tracker.price.repository.PriceSnapshotRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +34,7 @@ import java.util.Random;
  * empty — so re-running the {@code seed} profile adds no duplicates and never clobbers admin data.
  *
  * <p><b>Event placement & the staleness contract.</b> Events are placed 5 minutes OFF the 10-minute
- * grid (midway between two seeded ticks) so the {@link com.lostark.tracker.read.EventImpactService}
+ * grid (midway between two seeded ticks) so the {@link com.lostark.tracker.event.service.EventImpactService}
  * anchor selection picks the tick 5 min BEFORE as {@code pre} and the tick 5 min AFTER as
  * {@code post} — two DISTINCT snapshots, both inside the 30-minute {@code STALENESS_ALLOWANCE}. That
  * yields {@code status:"ok"} with a REAL (non-zero) {@code change_rate}. (Placing an event exactly ON

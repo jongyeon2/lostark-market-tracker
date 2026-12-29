@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Boots the synthetic demo seed under the {@code seed} profile ONLY (DIST-03). Ordered AFTER
- * {@link com.lostark.tracker.collect.WatchlistSeeder} ({@code @Order(1)}) so the watchlist items
+ * {@link com.lostark.tracker.item.service.WatchlistSeeder} ({@code @Order(1)}) so the watchlist items
  * exist before {@link SyntheticDemoData#seed()} reads {@code findByActiveTrue()}.
  *
  * <p>Logs only the returned counts — never a request body, header, or secret. The live
