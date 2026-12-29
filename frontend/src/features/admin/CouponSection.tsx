@@ -16,14 +16,14 @@ import { useAdminCoupons, useCreateCoupon, useDeleteCoupon, useReplaceCoupon } f
 import type { AdminCouponRequest, Coupon } from '@/lib/schemas'
 
 /*
-  쿠폰 CRUD section (COUPON-01), mirroring EventSection. An inline form (no dialog) at the top creates
-  (POST 201) / edits (PUT full-replace, 200); the list below (expires_at asc — soonest expiry first)
-  offers 수정 and a destructive 삭제 guarded by an inline 2-step confirm. UNLIKE EventSection, 기간 is
-  a pair of date-only <Input type="date"> whose "YYYY-MM-DD" values are sent verbatim — NO KST↔UTC
-  conversion (D-01, kstLocalToUtcIso deliberately unused). 시작일 is OPTIONAL (V8): left blank it is
-  sent as null and the dashboard renders "~ 만료일" instead of a fabricated start. Because PUT is a
-  full replace, clearing the field on an edit genuinely clears it. Every mutation invalidates ['admin-coupons']
-  AND ['coupons'] → the dashboard panel refreshes too; a 401 triggers the global auto-logout (D-03).
+  쿠폰 CRUD 구역(COUPON-01). EventSection과 같은 구성이다. 위쪽 인라인 폼(대화상자 없음)에서
+  생성(POST 201)과 수정(PUT 전체 교체, 200)을 하고, 아래 목록(expires_at 오름차순, 먼저 만료되는
+  것부터)에서 수정과 삭제를 한다. 삭제는 인라인 2단계 확인을 거친다. EventSection과 달리 기간은
+  날짜만 받는 <Input type="date"> 한 쌍이고, "YYYY-MM-DD" 값을 그대로 보낸다. KST↔UTC 변환이
+  없다(D-01, kstLocalToUtcIso를 일부러 쓰지 않는다). 시작일은 선택 값이다(V8). 비워 두면 null로
+  보내고, 대시보드는 없는 시작일을 지어내는 대신 "~ 만료일"로 보여준다. PUT은 전체 교체이므로
+  수정하면서 이 칸을 비우면 실제로 지워진다. 모든 변경은 ['admin-coupons']와 ['coupons']를 함께
+  무효화해 대시보드 패널도 갱신된다. 401이면 전역 자동 로그아웃이 실행된다(D-03).
 */
 
 const MUTATION_FAIL = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
@@ -32,7 +32,8 @@ const CONNECTION_ERROR =
 
 type Feedback = { kind: 'success' | 'error'; text: string }
 
-// Date-only "YYYY-MM-DD" (D-01) → "YYYY.MM.DD" for display. NOT formatKst (no UTC instant here).
+// 날짜만 있는 "YYYY-MM-DD"(D-01) → 표시용 "YYYY.MM.DD". formatKst를 쓰지 않는다(여기에는 UTC 시점이
+// 없다).
 function formatExpiry(expiresAt: string): string {
   return expiresAt.slice(0, 10).replace(/-/g, '.')
 }
@@ -66,8 +67,8 @@ export function CouponSection() {
     const body: AdminCouponRequest = {
       code: code.trim(),
       reward: reward.trim(),
-      // "YYYY-MM-DD" verbatim — no KST conversion (D-01). Blank 시작일 -> null, not "" (the backend
-      // takes a LocalDate; an empty string is not a date, and null is what "미상" means).
+      // "YYYY-MM-DD"를 그대로 보낸다. KST 변환 없음(D-01). 시작일이 비어 있으면 ""이 아니라
+      // null이다(백엔드는 LocalDate를 받는다. 빈 문자열은 날짜가 아니고, null이 "미상"을 뜻한다).
       startsAt: startsAt || null,
       expiresAt,
     }
@@ -88,7 +89,7 @@ export function CouponSection() {
     setEditingId(coupon.id)
     setCode(coupon.code)
     setReward(coupon.reward)
-    // date-only prefill for <input type="date">; a null 시작일 leaves the field empty.
+    // <input type="date">에 미리 채울 날짜 값. 시작일이 null이면 칸을 비워 둔다.
     setStartsAt(coupon.startsAt?.slice(0, 10) ?? '')
     setExpiresAt(coupon.expiresAt.slice(0, 10))
     setConfirmingDeleteId(null)
@@ -106,7 +107,7 @@ export function CouponSection() {
     })
   }
 
-  // expiresAt is a "YYYY-MM-DD" string, so a lexicographic ascending sort is chronological (soonest first).
+  // expiresAt은 "YYYY-MM-DD" 문자열이라 사전순 오름차순 정렬이 곧 시간순이다(먼저 만료되는 것부터).
   const coupons = couponsQuery.data
     ? [...couponsQuery.data].sort((a, b) => a.expiresAt.localeCompare(b.expiresAt))
     : []
@@ -117,7 +118,7 @@ export function CouponSection() {
         <CardTitle className="text-xl">쿠폰</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Inline create/edit form. Fields stacked, label↔input sm/8px, fields md/16px. */}
+        {/* 인라인 생성/수정 폼. 입력란은 세로로 쌓고, 라벨↔입력 sm/8px, 입력란 사이 md/16px. */}
         <form
           className="space-y-4"
           onSubmit={(event) => {
@@ -205,7 +206,8 @@ export function CouponSection() {
           </p>
         )}
 
-        {/* Coupon list — expires_at asc (soonest first). AsyncBoundary supplies loading/empty/error. */}
+        {/* 쿠폰 목록: expires_at 오름차순(먼저 만료되는 것부터). 로딩/빈 상태/오류는
+            AsyncBoundary가 맡는다. */}
         <AsyncBoundary
           status={couponsQuery.status}
           isEmpty={coupons.length === 0}
@@ -231,7 +233,7 @@ export function CouponSection() {
                   <TableCell className="tabular-nums">{formatExpiry(coupon.expiresAt)}</TableCell>
                   <TableCell className="text-right">
                     {confirmingDeleteId === coupon.id ? (
-                      // Inline 2-step delete confirm — replaces the row actions in place.
+                      // 인라인 2단계 삭제 확인. 행의 버튼 자리를 그대로 대신한다.
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         <span className="text-muted-foreground text-sm">
                           이 쿠폰을 삭제할까요? 되돌릴 수 없습니다.

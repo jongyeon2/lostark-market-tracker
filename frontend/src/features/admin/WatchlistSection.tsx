@@ -22,13 +22,13 @@ import type { AdminItemRequest, TrackedItem } from '@/lib/schemas'
 import { itemLabel } from '@/features/_shared/itemLabel'
 
 /*
-  워치리스트 CRUD section (ADMINUI-04), replacing the 15-02 placeholder. Consumes 15-01's
-  GET /api/admin/items (active+inactive, D-13) so the admin sees deactivated items the public
-  active-only GET cannot show (D-12). An inline add form (D-07) POSTs create (201). Each row shows an
-  활성(up/green) / 비활성(neutral/slate) badge (StatusBadge precedent) with a destructive 비활성 gated by
-  an inline 2-step confirm (D-09, soft-delete 204) or an accent 재활성 that re-POSTs the externalItemId
-  (200, D-13). Every mutation invalidates ['admin-items'] → refetch (D-10) with inline feedback; a 409
-  on add shows the specific duplicate warning; a 401 triggers the 15-02 global auto-logout (D-03).
+  워치리스트 CRUD 구역(ADMINUI-04). 15-01의 GET /api/admin/items(활성+비활성, D-13)를 쓰므로, 활성
+  품목만 주는 공개 GET으로는 볼 수 없는 비활성 품목도 관리자가 본다(D-12). 인라인 추가 폼(D-07)이
+  POST로 생성한다(201). 각 행은 활성(up/초록) / 비활성(neutral/slate) 배지(StatusBadge 선례)를
+  보여준다. 비활성 버튼(destructive)은 인라인 2단계 확인을 거치고(D-09, 소프트 삭제 204), 재활성
+  버튼(강조색)은 그 품목을 다시 POST한다(200, D-13). 모든 변경은 ['admin-items']를 무효화해 다시
+  조회하고(D-10) 결과를 인라인으로 알린다. 추가할 때 409면 중복 전용 경고를 보여주고, 401이면
+  15-02의 전역 자동 로그아웃이 실행된다(D-03).
 */
 const MUTATION_FAIL = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
 const DUPLICATE_WARNING = '이미 활성 상태인 품목이에요.'
@@ -38,7 +38,7 @@ const CONNECTION_ERROR =
 type Feedback = { kind: 'success' | 'warning' | 'error'; text: string }
 
 function ActiveBadge({ active }: { active: boolean }) {
-  // Follows the StatusBadge/ImpactStatusBadge color-badge precedent (semantic bg/10 + text, not accent).
+  // StatusBadge/ImpactStatusBadge의 색 배지 선례를 따른다(강조색이 아니라 의미색 bg/10 + 글자색).
   return active ? (
     <Badge variant="secondary" className="bg-up/10 text-up text-sm font-semibold">
       활성
@@ -76,7 +76,8 @@ export function WatchlistSection() {
         setCategory('')
       },
       onError: (error) => {
-        // A 409 means the item already exists and is active — a specific, actionable warning (D-13/ADMINUI-04).
+        // 409는 그 품목이 이미 있고 활성이라는 뜻이다. 무엇을 해야 할지 알 수 있는 전용 경고를
+        // 보여준다(D-13/ADMINUI-04).
         if (error instanceof ApiError && error.status === 409) {
           setFeedback({ kind: 'warning', text: DUPLICATE_WARNING })
         } else {
@@ -103,7 +104,7 @@ export function WatchlistSection() {
     })
   }
 
-  // 15-01 returns a deterministic order (active first, displayName asc) — render as-is.
+  // 15-01이 정해진 순서(활성 먼저, displayName 오름차순)로 반환하므로 그대로 그린다.
   const items = itemsQuery.data ?? []
   const feedbackClass =
     feedback?.kind === 'error'
@@ -118,7 +119,7 @@ export function WatchlistSection() {
         <CardTitle className="text-xl">워치리스트</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Inline add form (D-07). */}
+        {/* 인라인 추가 폼(D-07). */}
         <form
           className="space-y-4"
           onSubmit={(event) => {
@@ -173,7 +174,7 @@ export function WatchlistSection() {
 
         {feedback && <p className={cn('text-base', feedbackClass)}>{feedback.text}</p>}
 
-        {/* Active + inactive item list (from GET /api/admin/items, D-12/13). */}
+        {/* 활성 + 비활성 품목 목록(GET /api/admin/items에서 받음, D-12/13). */}
         <AsyncBoundary
           status={itemsQuery.status}
           isEmpty={items.length === 0}
@@ -210,7 +211,7 @@ export function WatchlistSection() {
                     <TableCell className="text-right">
                       {item.active ? (
                         confirmingDeactivateId === item.id ? (
-                          // Inline 2-step deactivate confirm (D-09).
+                          // 인라인 2단계 비활성 확인(D-09).
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             <span className="text-muted-foreground text-sm">
                               이 품목을 비활성할까요? 수집 대상에서 제외됩니다.
@@ -245,7 +246,8 @@ export function WatchlistSection() {
                           </Button>
                         )
                       ) : (
-                        // Reactivate = re-POST externalItemId (accent/primary, NOT destructive, D-13).
+                        // 재활성 = 그 품목을 다시 POST(강조색/주 버튼이며 destructive가 아니다,
+                        // D-13).
                         <Button size="sm" onClick={() => reactivate(item)} disabled={reactivating}>
                           {reactivating ? '재활성 중…' : '재활성'}
                         </Button>

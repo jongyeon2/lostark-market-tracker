@@ -7,10 +7,9 @@ import { EventSection } from './EventSection'
 import { WatchlistSection } from './WatchlistSection'
 
 /*
-  The authenticated console shell (D-06). A header bar (Display '관리자 콘솔' left, '로그아웃' right — the
-  public TopNav is deliberately NOT reproduced, admin context is explicit) over a single-page vertical
-  stack of the three section cards (section gap xl/32). 15-03 / 15-04 replace EventSection /
-  WatchlistSection WITHOUT editing this file, so the wave-2/3 plans never touch the shell.
+  인증된 콘솔 셸(D-06). 헤더 바(왼쪽 Display '관리자 콘솔', 오른쪽 '로그아웃'. 공개 TopNav는 일부러
+  넣지 않아 관리자 화면임이 분명하다) 아래에 구역 카드들을 한 페이지에 세로로 쌓는다(구역 간격
+  xl/32). 구역마다 컴포넌트가 따로 있어, 구역을 고칠 때 이 셸은 건드리지 않는다.
 */
 export function AdminConsolePage() {
   const { logout } = useAdminAuth()

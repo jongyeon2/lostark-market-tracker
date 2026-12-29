@@ -1,10 +1,10 @@
 import { useSearchParams } from 'react-router-dom'
 
-// URL-as-state for the timeline (D-04): ?item=&from=&to= lives in the URL so deep-links and
-// screenshots reproduce exactly — the realization of Phase-7 D-04's forward note. All router
-// knowledge stays here so RangeControls/ItemSelect stay dumb controlled components reusable by
-// Phase 10. from/to are ISO-8601 UTC instants directly consumable by getTimeline (the backend
-// PricesController parses them as ISO.DATE_TIME OffsetDateTime).
+// 타임라인 상태를 URL에 둔다(D-04). ?item=&from=&to=가 URL에 있어 딥링크와 스크린샷이 그대로
+// 재현된다. Phase-7 D-04에서 미리 적어 둔 내용을 실현한 것이다. 라우터를 아는 코드는 모두 여기에
+// 있어, RangeControls와 TimelineItemTree는 라우터를 모르는 제어 컴포넌트로 남는다. from/to는
+// getTimeline이 바로 쓸 수 있는 ISO-8601 UTC 시점이다(백엔드 PricesController가 ISO.DATE_TIME
+// OffsetDateTime으로 파싱한다).
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -26,9 +26,9 @@ export function useTimelineParams(): TimelineParams {
   const fromParam = searchParams.get('from')
   const toParam = searchParams.get('to')
 
-  // D-03: when the URL lacks from OR to, default to the last 30 days. This window contains the
-  // seed 8-day window so the chart and its 2 demo markers are never empty on entry. The default
-  // is returned but NOT eagerly written — a bare /timeline stays clean; only explicit changes write.
+  // D-03: URL에 from이나 to가 없으면 최근 30일을 기본값으로 쓴다. 이 기간은 시드의 8일 구간을
+  // 포함하므로, 시드 데이터로 띄워도 들어가자마자 차트와 데모 마커 2개가 비어 보이지 않는다.
+  // 기본값은 반환만 하고 URL에 미리 쓰지 않는다. from/to는 직접 바꿨을 때만 URL에 들어간다.
   let from: string
   let to: string
   if (fromParam && toParam) {
@@ -40,7 +40,7 @@ export function useTimelineParams(): TimelineParams {
     from = new Date(now - THIRTY_DAYS_MS).toISOString()
   }
 
-  // Functional updater merges into existing params so item/from/to stay independently shareable.
+  // 함수형 갱신으로 기존 params에 합치므로 item/from/to를 각각 따로 공유할 수 있다.
   const setItem = (id: number) => {
     setSearchParams((prev) => {
       prev.set('item', String(id))

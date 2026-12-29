@@ -3,10 +3,9 @@ import { useRouteError } from 'react-router-dom'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 /*
-  Top-level fallback (React Router errorElement): a thrown render/route error shows this
-  card instead of a white screen (T-0703-02). Only user-facing copy is rendered — no raw
-  exception/stack/response-body text leaks into the UI (T-0703-03); details go to the dev
-  console only.
+  최상위 대체 화면(React Router errorElement). 렌더링이나 라우트에서 오류가 던져지면 흰 화면 대신
+  이 카드를 보여준다(T-0703-02). 사용자용 문구만 렌더링하고 예외·스택·응답 본문 원문은 화면에 새지
+  않는다(T-0703-03). 자세한 내용은 개발 콘솔에만 남긴다.
 */
 export function RootErrorBoundary() {
   const error = useRouteError()

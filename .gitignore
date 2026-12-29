@@ -1,4 +1,4 @@
-# env / secrets
+# 환경 변수 / 비밀값
 .env
 .env.*
 !.env.example
@@ -23,10 +23,10 @@ Thumbs.db
 build/
 out/
 
-# Logs
+# 로그
 *.log
 
-# Local runtime
+# 로컬 실행 데이터
 docker-data/
 
 # 개인 학습 노트 — 파일 첫 줄이 "커밋하지 않는 개인 노트"라고 선언하고 있는데

@@ -9,14 +9,15 @@ import { StatusBadge } from './StatusBadge'
 import { SummaryMarker } from './SummaryMarker'
 
 /*
-  HealthCard — the Dashboard's focal, full-width proof-of-life widget (DASH-01/02). It consumes the
-  07-02 useCollectionHealth() hook and wraps ITS OWN body in <AsyncBoundary> (Phase 7 D-08), so a
-  health failure renders an in-card ErrorState (+'다시 불러오기') and never blanks the item grid 08-03
-  places below it — per-widget isolation (D-07). On success it composes the 08-01 primitives
-  (StatusBadge for the four-grade status, SummaryMarker for AUTH_ERROR/RATE_LIMITED) — it does not
-  re-derive the mapping. NO_RUNS is a SUCCESS-path waiting branch (calm copy, not an error — 완료조건
-  #5), since health is a single object, not an empty list (AsyncBoundary isEmpty is not used here).
-  Read-only: one hook, no polling, no write surface, no backend change.
+  HealthCard: 수집 파이프라인이 살아 있음을 보여주는 카드(DASH-01/02). 처음에는 대시보드에 있었고,
+  지금은 관리자 콘솔의 CollectionSection이 쓴다. 07-02의 useCollectionHealth() 훅을 쓰고 자기
+  본문을 자체 <AsyncBoundary>로 감싼다(Phase 7 D-08). 그래서 상태 조회가 실패하면 카드 안에
+  ErrorState(+'다시 불러오기')가 보일 뿐 같은 화면의 다른 구역을 가리지 않는다(위젯별 격리, D-07).
+  성공하면 08-01의 기본 요소(네 등급 상태의 StatusBadge, AUTH_ERROR/RATE_LIMITED의 SummaryMarker)를
+  조합하고, 매핑을 다시 만들지 않는다. NO_RUNS는 성공 경로의 대기 분기다(차분한 문구이며 오류가
+  아니다. 완료조건 #5). health는 빈 목록이 아니라 객체 하나이기 때문이다(그래서 AsyncBoundary의
+  isEmpty를 쓰지 않는다).
+  읽기 전용: 훅 하나뿐이고 폴링·쓰기 기능·백엔드 변경이 없다.
 */
 export function HealthCard() {
   const { status, data, refetch } = useCollectionHealth()
@@ -36,7 +37,7 @@ function HealthContent({ health }: { health: CollectionHealth }) {
 
   return (
     <>
-      {/* Title (Heading 20/600) left, four-grade StatusBadge right. */}
+      {/* 왼쪽은 제목(Heading 20/600), 오른쪽은 네 등급 StatusBadge. */}
       <CardHeader className="flex flex-row items-center justify-between gap-4">
         <CardTitle className="text-xl">API 상태</CardTitle>
         <StatusBadge status={status} />
@@ -44,8 +45,9 @@ function HealthContent({ health }: { health: CollectionHealth }) {
 
       <CardContent className="space-y-2">
         {isNoRuns ? (
-          // NO_RUNS waiting branch — calm copy, NOT an error (완료조건 #5). Matches the shared
-          // EmptyState typography (Heading + muted Body) so a not-yet-run pipeline reads as waiting.
+          // NO_RUNS 대기 분기. 차분한 문구이며 오류가 아니다(완료조건 #5). 공용 EmptyState와 같은
+          // 글자 모양(Heading + muted Body)을 써서, 아직 실행된 적 없는 파이프라인이 대기 중으로
+          // 읽힌다.
           <div className="space-y-1">
             <p className="text-xl font-semibold">아직 수집 실행 기록이 없어요</p>
             <p className="text-muted-foreground text-base">
@@ -54,8 +56,8 @@ function HealthContent({ health }: { health: CollectionHealth }) {
           </div>
         ) : (
           <>
-            {/* Counts equal the raw /api/health/collection numbers; tabular-nums aligns digits.
-                실패 turns text-down only when there are real failures. */}
+            {/* 건수는 /api/health/collection의 원래 숫자 그대로다. tabular-nums로 자릿수를 맞춘다.
+                실패는 실제 실패가 있을 때만 text-down이 된다. */}
             <p className="text-sm font-semibold tabular-nums">
               시도 {itemsAttempted} · 성공 {itemsSucceeded} ·{' '}
               <span className={cn(itemsFailed > 0 && 'text-down')}>실패 {itemsFailed}</span>
@@ -66,7 +68,7 @@ function HealthContent({ health }: { health: CollectionHealth }) {
           </>
         )}
 
-        {/* Diagnostic marker (AUTH_ERROR/RATE_LIMITED) — renders nothing when summaryMessage is null. */}
+        {/* 진단 마커(AUTH_ERROR/RATE_LIMITED). summaryMessage가 null이면 아무것도 그리지 않는다. */}
         <SummaryMarker summaryMessage={summaryMessage} />
       </CardContent>
     </>

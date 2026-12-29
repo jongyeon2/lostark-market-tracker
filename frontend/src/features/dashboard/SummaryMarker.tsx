@@ -3,12 +3,12 @@ import { Gauge, ShieldAlert, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /*
-  SummaryMarker — the optional summaryMessage diagnostic marker (D-06). Renders a FIXED categorical
-  Korean label for each known category and NOTHING otherwise. It never echoes the raw summaryMessage
-  value to the DOM: the backend response carries no secret field by design (DASH-02), and this maps
-  only the known categories, so no token/stack/secret has a path to the screen. AUTH_ERROR shows in
-  down/red, RATE_LIMITED in warning/amber; null (or any unmapped value) returns null.
-  Purely presentational: the value is supplied by the caller (08-02 HealthCard).
+  SummaryMarker: 있을 때만 보이는 summaryMessage 진단 마커(D-06). 아는 분류마다 고정된 한글 라벨을
+  그리고, 그 외에는 아무것도 그리지 않는다. summaryMessage 원문을 DOM에 그대로 내보내지 않는다.
+  백엔드 응답에는 설계상 비밀값 필드가 없고(DASH-02) 여기서도 아는 분류만 연결하므로,
+  토큰·스택·비밀값이 화면에 닿을 길이 없다. AUTH_ERROR는 down/빨강, RATE_LIMITED는 warning/노랑으로
+  보이고, null(또는 연결되지 않은 값)이면 null을 반환한다.
+  표시만 한다. 값은 호출하는 쪽(HealthCard)이 넘긴다.
 */
 
 type MarkerMeta = { label: string; icon: LucideIcon; className: string }
@@ -19,13 +19,14 @@ const MARKER_MAP: Record<string, MarkerMeta> = {
 }
 
 export function SummaryMarker({ summaryMessage }: { summaryMessage: string | null }) {
-  // null OR any unmapped value → render nothing. The raw value is never echoed (no secret-leak path).
+  // null이거나 연결되지 않은 값 → 아무것도 그리지 않는다. 원문은 절대 내보내지 않는다(비밀값이 샐
+  // 길이 없다).
   const meta = summaryMessage === null ? undefined : MARKER_MAP[summaryMessage]
   if (!meta) return null
   const Icon = meta.icon
 
   return (
-    // Label 14/600 line, icon-left with a text label always present (never color-only / icon-only).
+    // 라벨 14/600 한 줄. 아이콘은 왼쪽이고 글자 라벨이 항상 있다(색만 / 아이콘만 쓰지 않는다).
     <p className={cn('flex items-center gap-1 text-sm font-semibold', meta.className)}>
       <Icon aria-hidden="true" className="size-4" />
       {meta.label}

@@ -4,10 +4,10 @@ import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
-// Hand-authored shadcn new-york Select block over @radix-ui/react-select.
-// Authored by hand (not via `npx shadcn add select`) because that CLI path
-// misplaces the block into a literal `@/` directory and injects a stray
-// `radix-ui` umbrella package on this Windows setup. Consumed by 09-02 ItemSelect (D-05).
+// @radix-ui/react-select 위에 직접 작성한 shadcn new-york Select 블록.
+// `npx shadcn add select`를 쓰지 않은 이유: 이 Windows 환경에서는 그 CLI가 블록을 글자 그대로
+// `@/`라는 디렉터리에 잘못 넣고, 필요 없는 `radix-ui` 통합 패키지까지 추가한다. EventSection(이벤트
+// 유형)과 SortSelect(거래소 정렬)가 쓴다.
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />

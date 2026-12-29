@@ -7,9 +7,9 @@ import { Input } from '@/components/ui/input'
 import { useAdminAuth } from './AdminAuthContext'
 
 /*
-  The centered login gate (UI-SPEC Layout → 수직·수평 중앙 Card, max-w-sm). While anonymous this is
-  ALL that mounts (D-05) — no console write UI exists in the DOM. The secret lives only in local state
-  behind a type="password" input and is never rendered as text, logged, or echoed (invariant).
+  가운데 놓인 로그인 게이트(UI-SPEC Layout → 수직·수평 중앙 Card, max-w-sm). 익명 상태에서는 이것만
+  마운트된다(D-05). 콘솔의 쓰기 UI는 DOM에 없다. 비밀값은 type="password" 입력 뒤의 로컬 상태에만
+  있고, 글자로 렌더링하거나 로그로 남기거나 되돌려 보여주지 않는다(불변 조건).
 */
 export function AdminLoginForm() {
   const { notice, login } = useAdminAuth()
@@ -24,7 +24,7 @@ export function AdminLoginForm() {
           <p className="text-muted-foreground text-base">관리자 시크릿을 입력해 로그인하세요.</p>
         </CardHeader>
         <CardContent>
-          {/* Enter submits (native form). Fields: label↔input sm/8px, elements md/16px. */}
+          {/* Enter로 제출된다(네이티브 form 동작). 입력란: 라벨↔입력 sm/8px, 요소 사이 md/16px. */}
           <form
             className="space-y-4"
             onSubmit={(event) => {

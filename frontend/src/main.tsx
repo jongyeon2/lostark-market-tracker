@@ -14,10 +14,10 @@ import { AdminRoute } from '@/features/admin/AdminRoute'
 import './index.css'
 
 /*
-  D-03: React Router with real paths so refresh / deep-link / browser-back all work
-  (in-memory tab switching rejected). /dashboard · /timeline · /impact under a persistent
-  AppLayout shell; / redirects to /dashboard. Structured so Phase 9-10 can add filter state
-  as URL searchParams (D-04) without restructuring the route tree.
+  D-03: 실제 경로를 쓰는 React Router. 새로고침 / 딥링크 / 브라우저 뒤로 가기가 모두
+  동작한다(메모리에서만 탭을 바꾸는 방식은 채택하지 않았다). 공개 화면은 항상 떠 있는 AppLayout 셸
+  아래에 있고 /는 /dashboard로 redirect한다. 라우트 트리를 다시 짜지 않고도 필터 상태를 URL
+  searchParams로 넣을 수 있는 구조다(D-04).
 */
 const router = createBrowserRouter([
   {
@@ -36,8 +36,8 @@ const router = createBrowserRouter([
       { path: 'gems', element: <Navigate to="/dashboard" replace /> },
     ],
   },
-  // Admin console (D-04): a SIBLING top-level route — a separate shell with NO public TopNav, reached
-  // by direct URL only. The public /dashboard·/timeline·/impact branch above is untouched.
+  // 관리자 콘솔(D-04): 형제 최상위 라우트다. 공개 TopNav가 없는 별도 셸이며 URL을 직접 입력해야만
+  // 들어간다. 위의 공개 화면 가지와는 서로 영향을 주지 않는다.
   { path: '/admin', element: <AdminRoute /> },
 ])
 

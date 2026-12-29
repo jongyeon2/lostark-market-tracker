@@ -15,28 +15,28 @@ import { ItemImpactSection } from './ItemImpactSection'
 import { NewsPanel, NoticeRail } from './NewsPanel'
 
 /*
-  DashboardPage — the client dashboard, a maplanet-style 3-column layout (Phase 23, UX-01/UX-02):
-  좌 CategoryNav(카테고리 필터)+공지 레일(lg) / 중앙 선택 카테고리 물품 / 우 쿠폰·진행 이벤트. useItems() is client-sorted
-  by role via sortByRole (backend stays 0-line); deriveCategories groups the sorted items into
-  non-empty leaves (각인서 딜러/서포터 + 재료 4 itemGroup — categories.ts is the single source). Picking a
-  leaf filters the center list; selection is local useState only (A4 — YAGNI, no URL/router state).
+  DashboardPage: 사용자 대시보드. maplanet 스타일의 3열 레이아웃(Phase 23, UX-01/UX-02):
+  좌 CategoryNav(카테고리 필터)+공지 레일(lg) / 중앙 선택 카테고리 물품 / 우 쿠폰·진행 이벤트.
+  useItems()는 클라이언트에서 sortByRole로 역할순 정렬한다(백엔드 변경 0줄). deriveCategories가
+  정렬된 품목을 비어 있지 않은 리프로 묶는다(각인서 딜러/서포터 + 재료 itemGroup 5개.
+  categories.ts가 단일 출처다). 리프를 고르면 가운데 목록이 걸러진다. 선택은 로컬 useState에만
+  둔다(A4: YAGNI, URL/라우터 상태 없음).
 
-  2부(2026-12-23): 1부 경매장 보석 leaf(useGems·GemCard)는 제거됐다 — 2부 보석은 거래소 일반 품목이라 재료 leaf로
-  들어온다.
+  2부(2026-12-23): 1부 경매장 보석 leaf(useGems·GemCard)는 제거됐다 — 2부 보석은 거래소 일반
+  품목이라 재료 leaf로 들어온다.
 
-  Phase 28 (DASH-02/DASH-03): the /impact page is gone too — clicking an item card now selects it and
-  renders that item's event-impact directly BELOW the list, so you never navigate away from the item
-  you were already looking at. The list itself lives in a height-CAPPED scroll box on lg+ (see
-  ITEM_BOX_MAX_HEIGHT) so the impact section stays visible without scrolling past 11 cards, while a
-  short category still shrinks to its content instead of trailing blank space. Both new pieces of
-  state are local useState (A4 YAGNI, same as the category).
+  Phase 28(DASH-02/DASH-03): /impact 페이지도 없어졌다. 품목 카드를 클릭하면 그 품목이 선택되고
+  이벤트 영향이 목록 바로 아래에 렌더링되므로, 이미 보고 있던 품목을 떠날 일이 없다. 목록은 lg
+  이상에서 높이가 제한된 스크롤 상자에 들어간다(ITEM_BOX_MAX_HEIGHT 참고). 그래서 긴 목록을 끝까지
+  스크롤하지 않아도 이벤트 영향 구역이 보이고, 짧은 카테고리는 빈 공간을 남기지 않고 내용 크기로
+  줄어든다. 새로 생긴 두 상태도 로컬 useState다(A4 YAGNI, 카테고리와 같다).
 
-  The center item list and each news widget keep their OWN AsyncBoundary so one side failing never
-  blanks the other (D-07, preserved from the 2-column version). 공지사항은 좌측 레일(NoticeRail)로
-  옮겼고(2026-07-19), 우측 NewsPanel엔 제목 없이 쿠폰+진행 이벤트만 남는다.
-  Mobile (< lg) collapses to one column in source order: 칩 탭 → 물품 → 이벤트 영향 → 쿠폰·이벤트 → 공지,
-  and the scroll box drops its height cap (a nested scroller fights the page scroll on a phone).
-  Read-only: no write UI, no polling.
+  가운데 품목 목록과 소식 위젯은 각자 자기 AsyncBoundary를 가져, 한쪽이 실패해도 다른 쪽을 가리지
+  않는다(D-07, 2열 버전부터 유지). 공지사항은 좌측 레일(NoticeRail)로 옮겼고(2026-07-19), 우측
+  NewsPanel엔 제목 없이 쿠폰+진행 이벤트만 남는다.
+  모바일(lg 미만)은 소스 순서대로 한 열이 된다: 칩 탭 → 물품 → 이벤트 영향 → 쿠폰·이벤트 → 공지.
+  스크롤 상자의 높이 제한도 풀린다(휴대폰에서는 안쪽 스크롤이 페이지 스크롤과 충돌한다).
+  읽기 전용: 쓰기 UI도 폴링도 없다.
 */
 
 /*
@@ -44,7 +44,8 @@ import { NewsPanel, NoticeRail } from './NewsPanel'
   6장(468px)은 답답하다는 피드백으로 8장까지 늘렸다.
 
   🔑 고정 높이(h-)가 아니라 상한(max-h-)이다 — 사용자 결정 2026-07-16. 카테고리별 물품 수가
-  11/7/11/8/6/6이라 628px로 고정하면 6개짜리(재련보조·아크그리드젬)는 아래 160px가 빈 채로 남는다.
+  1개(생활재료)부터 45개(주문서)까지라 628px로 고정하면 6개짜리(보석·아크그리드젬)는 아래 160px가 빈
+  채로 남는다.
   상한으로 두면 8장 이상일 때만 628px에서 스크롤이 시작되고, 그 미만이면 내용만큼 줄어 빈칸이 없다.
   대가는 카테고리를 바꿀 때 아래 이벤트 영향의 세로 위치가 움직이는 것(수용됨) — 어차피 목록 전체가
   바뀌는 순간이다.
@@ -60,9 +61,9 @@ export function DashboardPage() {
   const sorted = useMemo(() => (data ? sortByRole(data) : []), [data])
   const categories = useMemo(() => deriveCategories(sorted), [sorted])
 
-  // Local selection; default/fallback = first non-empty leaf. Deriving the EFFECTIVE id each render
-  // (rather than syncing with useEffect) self-heals when a data change removes the picked category —
-  // no stale or empty selection can persist.
+  // 로컬 선택 상태. 기본·대체 값은 비어 있지 않은 첫 리프다. useEffect로 맞추지 않고 렌더링할
+  // 때마다 실제로 쓸 id를 구하므로, 데이터가 바뀌어 고른 카테고리가 사라져도 스스로 회복한다.
+  // 낡거나 빈 선택이 남을 수 없다.
   const [picked, setPicked] = useState<string | null>(null)
   const selectedId =
     picked && categories.some((c) => c.id === picked) ? picked : firstCategoryId(categories)
@@ -86,7 +87,7 @@ export function DashboardPage() {
     // 두 곳이 되고, 실제로 그래서 껍데기만 넓혔을 때 그리드가 옛 값에서 다시 잘렸다(2026-07-15).
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[18rem_minmax(0,1fr)_18rem] lg:gap-12">
       {/* 좌(lg) / 상단(모바일) — 카테고리와 공지를 각각 별개의 흰 카드로 나눈다(사용자 결정 2026-07-20:
-          둘을 한 박스에 넣으니 불편 → 박스 분리 + 구분선 제거). 폭·패딩은 우측 소식 박스와 동일(20rem·p-6).
+          둘을 한 박스에 넣으니 불편 → 박스 분리 + 구분선 제거). 폭·패딩은 우측 소식 박스와 동일(18rem·p-6).
           카드 스타일은 lg:*로만 걸어 모바일은 카드 없이 칩 행이 노출되고, 공지는 NewsPanel 하단 카드로
           내려간다. 두 카드를 한 sticky 블록(space-y-6)으로 묶어 긴 본문 스크롤에도 좌측이 통째로 머문다.
           top-20(80px)=TopNav 72px+여백8, self-start라야 셀이 행 높이로 늘지 않아 sticky가 동작한다. */}

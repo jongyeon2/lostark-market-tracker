@@ -33,12 +33,12 @@ import {
 import { getAdminSecret } from '@/features/admin/auth/adminSecret'
 
 /*
-  Single typed API client (D-12). Every response is validated at the boundary with the
-  matching zod schema's .parse (D-06): a non-2xx status OR a schema mismatch THROWS, so
-  400 (bad range / window) · 404 (unknown item) · drift surface as React Query errors →
-  the shared ErrorState ("loudly fail"), never a silent empty render. Paths are the
-  relative proxied /api/... (the 07-01 Vite proxy fronts :8080, same-origin). Endpoints
-  are permitAll — no auth header; retry policy lives in React Query, not here.
+  타입이 있는 단일 API 클라이언트(D-12). 모든 응답을 경계에서 짝이 되는 zod 스키마의 .parse로
+  검증한다(D-06). 2xx가 아니거나 스키마가 맞지 않으면 예외를 던진다. 그래서 400(잘못된 기간 /
+  window) · 404(모르는 품목) · 계약 어긋남이 React Query 오류로 드러나 공용 ErrorState로
+  이어지고("분명하게 실패"), 조용히 빈 화면이 되지 않는다. 경로는 상대 경로 /api/...다(개발에서는
+  07-01의 Vite 프록시가 :8080으로 넘겨 같은 출처로 보인다). 공개 조회 엔드포인트는 permitAll이라
+  인증 헤더가 없다. 재시도 정책은 여기가 아니라 React Query에 있다.
 */
 
 export class ApiError extends Error {
@@ -54,7 +54,7 @@ export class ApiError extends Error {
 async function request(path: string): Promise<unknown> {
   const res = await fetch(path, { headers: { Accept: 'application/json' } })
   if (!res.ok) {
-    // Surface the HTTP status so 400/404 reach the screen's ErrorState, not a silent empty render.
+    // HTTP 상태를 드러내, 400/404가 조용히 빈 화면이 되지 않고 화면의 ErrorState에 닿게 한다.
     throw new ApiError(res.status, path)
   }
   return res.json()
@@ -101,23 +101,25 @@ export async function getEventImpact(
   return eventImpactSchema.parse(await request(`/api/items/${id}/event-impact?${qs.toString()}`))
 }
 
-// GET /api/news (17.2) — public read; the frontend never calls Lostark directly (D-06). Same zod
-// boundary as the other reads: a non-2xx or schema mismatch throws → the panel's ErrorState.
+// GET /api/news (17.2): 공개 조회. 프론트는 로스트아크를 직접 호출하지 않는다(D-06). 다른 조회와
+// 같은 zod 경계라, 2xx가 아니거나 스키마가 맞지 않으면 예외를 던져 패널의 ErrorState로 간다.
 export async function getNews(): Promise<NewsResponse> {
   return newsResponseSchema.parse(await request('/api/news'))
 }
 
 /*
-  Admin WRITE surface (Phase 15). Unlike the public read `request` above, every admin call carries
-  the X-Admin-Secret header — attached HERE from sessionStorage (adminSecret.ts, D-01) so no call
-  site handles the header. A 401 anywhere AFTER login means the secret is stale/rotated → the
-  registered onAdminUnauthorized handler fires the global auto-logout (D-03) before the error
-  propagates. The secret VALUE is never logged or interpolated into a thrown message — ApiError
-  carries only status + path.
+  관리자 쓰기 기능(Phase 15). 위의 공개 조회용 `request`와 달리 관리자 호출에는 모두 X-Admin-Secret
+  헤더가 붙는다. sessionStorage(adminSecret.ts, D-01)에서 읽어 여기서 붙이므로 호출하는 쪽은 헤더를
+  다루지 않는다. 로그인한 뒤 어디서든 401이 나면 비밀값이 낡았거나 바뀌었다는 뜻이다. 오류가
+  전파되기 전에, 등록된 onAdminUnauthorized 핸들러가 전역 자동 로그아웃을 실행한다(D-03). 비밀값은
+  로그로 남기거나 예외 메시지에 넣지 않는다. ApiError에는 상태 코드 + 경로만 담긴다.
 */
 let onAdminUnauthorized: () => void = () => {}
 
-/** Registered once by AdminAuthProvider so a 401 in adminRequest triggers the global auto-logout (D-03). */
+/**
+ * AdminAuthProvider가 한 번 등록한다. adminRequest에서 401이 나면 전역 자동 로그아웃을
+ * 실행한다(D-03).
+ */
 export function setAdminUnauthorizedHandler(handler: () => void): void {
   onAdminUnauthorized = handler
 }
@@ -139,20 +141,20 @@ export async function adminRequest(
   }
   const res = await fetch(path, init)
   if (!res.ok) {
-    // Stale/rotated secret: auto-logout BEFORE the error reaches the caller (D-03).
+    // 낡았거나 바뀐 비밀값: 오류가 호출한 쪽에 닿기 전에 자동 로그아웃한다(D-03).
     if (res.status === 401) {
       onAdminUnauthorized()
     }
     throw new ApiError(res.status, path)
   }
-  // 204 No Content (DELETE) has no JSON body.
+  // 204 No Content(DELETE)에는 JSON 본문이 없다.
   return res.status === 204 ? undefined : res.json()
 }
 
 /*
-  Side-effect-free login probe (D-02): a GET that mutates nothing, using the PASSED secret (NOT
-  sessionStorage — the caller stores it only on success). 200 ⇒ valid, 401 ⇒ rejected, any other
-  non-2xx / network throw ⇒ a connection failure the login form distinguishes from a rejection.
+  부수 효과가 없는 로그인 확인(D-02). 아무것도 바꾸지 않는 GET이며, sessionStorage가 아니라
+  넘겨받은 비밀값을 쓴다(저장은 성공했을 때만 호출한 쪽이 한다). 200 ⇒ 유효, 401 ⇒ 거절, 그 밖의
+  2xx 아닌 응답이나 네트워크 예외 ⇒ 연결 실패이며 로그인 폼이 거절과 구분해 보여준다.
 */
 export async function probeAdminSecret(secret: string): Promise<boolean> {
   const res = await fetch('/api/admin/events', {
@@ -167,9 +169,9 @@ export async function probeAdminSecret(secret: string): Promise<boolean> {
   throw new ApiError(res.status, '/api/admin/events')
 }
 
-// ---- Admin game-event CRUD (Phase 15, ADMINUI-03) ----
-// Each fn wraps adminRequest and validates the response with the zod boundary schema (D-05/06 on
-// the write path). occurredAt crosses as a UTC ISO '...Z' string (converted in the form, D-08).
+// ---- 관리자 게임 이벤트 CRUD (Phase 15, ADMINUI-03) ----
+// 각 함수는 adminRequest를 감싸고 응답을 zod 경계 스키마로 검증한다(쓰기 경로의 D-05/06).
+// occurredAt은 UTC ISO '...Z' 문자열로 오간다(변환은 폼에서 한다, D-08).
 
 export async function getAdminEvents(): Promise<GameEvents> {
   return gameEventsSchema.parse(await adminRequest('/api/admin/events', { method: 'GET' }))
@@ -191,34 +193,35 @@ export async function replaceAdminEvent(
 }
 
 export async function deleteAdminEvent(id: number): Promise<void> {
-  // 204 No Content — adminRequest resolves undefined; nothing to parse.
+  // 204 No Content: adminRequest가 undefined로 끝난다. 파싱할 것이 없다.
   await adminRequest(`/api/admin/events/${id}`, { method: 'DELETE' })
 }
 
-// ---- Admin watchlist-item CRUD (Phase 15, ADMINUI-04) ----
-// Consumes the 15-01 read-only GET /api/admin/items (active+inactive, D-13). The response reuses the
-// existing trackedItemSchema boundary (no new schema). A 409 (active duplicate) surfaces as ApiError
-// so the form can special-case it.
+// ---- 관리자 워치리스트 품목 CRUD (Phase 15, ADMINUI-04) ----
+// 15-01의 읽기 전용 GET /api/admin/items(활성+비활성, D-13)를 쓴다. 응답은 기존 trackedItemSchema
+// 경계를 그대로 쓴다(새 스키마 없음). 409(활성 품목 중복)는 ApiError로 드러나 폼이 따로 처리할 수
+// 있다.
 
 export async function getAdminItems(): Promise<TrackedItems> {
   return trackedItemsSchema.parse(await adminRequest('/api/admin/items', { method: 'GET' }))
 }
 
 export async function addAdminItem(body: AdminItemRequest): Promise<TrackedItem> {
-  // POST doubles as create (201) and reactivate (200): the backend branches on externalItemId (D-13).
+  // POST는 생성(201)과 재활성(200)을 겸한다. 백엔드가 externalItemId와 tradeRemainCount로 기존 행을
+  // 찾아 나눈다(D-13, V11).
   return trackedItemSchema.parse(await adminRequest('/api/admin/items', { method: 'POST', body }))
 }
 
 export async function deactivateAdminItem(id: number): Promise<void> {
-  // 204 soft-delete (active=false; row + price history preserved, backend D-03).
+  // 204 소프트 삭제(active=false. 행과 가격 이력은 보존된다, 백엔드 D-03).
   await adminRequest(`/api/admin/items/${id}`, { method: 'DELETE' })
 }
 
-// ---- Coupon read + admin CRUD (Phase 17.3, COUPON-01) ----
-// Public getCoupons consumes GET /api/coupons (unexpired, soonest-first) — the dashboard (17.3-03)
-// reads it too. The admin fns mirror the game-event CRUD: adminRequest attaches X-Admin-Secret and
-// each response is validated at the zod boundary. expiresAt crosses as the raw "YYYY-MM-DD" date
-// string (no KST conversion, D-01). The frontend never calls Lostark directly.
+// ---- 쿠폰 조회 + 관리자 CRUD (Phase 17.3, COUPON-01) ----
+// 공개용 getCoupons는 GET /api/coupons(미만료, 먼저 만료되는 것부터)를 쓰며 대시보드가 읽는다.
+// 관리자 함수는 게임 이벤트 CRUD와 같은 구성이다: adminRequest가 X-Admin-Secret을 붙이고 응답마다
+// zod 경계에서 검증한다. expiresAt은 "YYYY-MM-DD" 날짜 문자열 그대로 오간다(KST 변환 없음, D-01).
+// 프론트는 로스트아크를 직접 호출하지 않는다.
 
 export async function getCoupons(): Promise<Coupons> {
   return couponsSchema.parse(await request('/api/coupons'))
@@ -279,6 +282,6 @@ export async function replaceAdminCoupon(id: number, body: AdminCouponRequest): 
 }
 
 export async function deleteAdminCoupon(id: number): Promise<void> {
-  // 204 No Content — adminRequest resolves undefined; nothing to parse.
+  // 204 No Content: adminRequest가 undefined로 끝난다. 파싱할 것이 없다.
   await adminRequest(`/api/admin/coupons/${id}`, { method: 'DELETE' })
 }

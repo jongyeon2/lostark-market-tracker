@@ -6,13 +6,13 @@
     "module": "ESNext",
     "skipLibCheck": true,
 
-    /* Bundler mode */
+    /* 번들러 모드 */
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "moduleDetection": "force",
     "noEmit": true,
 
-    /* Linting */
+    /* 린트 규칙 */
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

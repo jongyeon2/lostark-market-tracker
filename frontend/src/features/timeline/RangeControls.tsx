@@ -1,14 +1,14 @@
 import { Button } from '@/components/ui/button'
 
-// Controlled range controls (D-04, TIME-05): preset buttons + KST-aware native date inputs.
-// Holds NO router/query state — 09-05 wires it to useTimelineParams and Phase 10 reuses it.
-// Off-by-9h discipline (Phase-7 D-09) is honored at the INPUT boundary: the user sees/edits a
-// KST calendar date while the emitted from/to are UTC instants.
+// 제어되는 기간 선택기(D-04, TIME-05): 프리셋 버튼 + KST 기준의 네이티브 날짜 입력.
+// 라우터나 쿼리 상태를 갖지 않는다. TimelinePage가 useTimelineParams에 연결한다.
+// 9시간 어긋남 방지 원칙(Phase-7 D-09)을 입력 경계에서 지킨다. 사용자는 KST 달력 날짜를 보고
+// 고치지만 내보내는 from/to는 UTC 시점이다.
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const PRESETS = [7, 30, 90] as const
 
-// KST calendar date (YYYY-MM-DD) of a UTC instant. en-CA yields the YYYY-MM-DD ordering directly.
+// UTC 시점의 KST 달력 날짜(YYYY-MM-DD). en-CA는 YYYY-MM-DD 순서를 바로 준다.
 const kstDateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' })
 function toKstDate(iso: string): string {
   return kstDateFormatter.format(new Date(iso))
@@ -38,9 +38,9 @@ export function RangeControls({
     onRangeChange(new Date(now - n * DAY_MS).toISOString(), new Date(now).toISOString())
   }
 
-  // Convert the picked KST calendar date back to a UTC instant at the KST day boundary so the
-  // off-by-9h guard holds. A to <= from pick is intentionally NOT blocked — it must reach the
-  // request so 09-05 can render the distinct 400 state (ROADMAP 완료조건 #5, D-09).
+  // 고른 KST 달력 날짜를 KST 하루 경계의 UTC 시점으로 되돌려 9시간 어긋남을 막는다. to <= from인
+  // 선택은 일부러 막지 않는다. 요청까지 가야 TimelinePage가 별도의 400 상태를 보여줄 수
+  // 있다(ROADMAP 완료조건 #5, D-09).
   const onFromDate = (v: string) => {
     if (!v) return
     onRangeChange(new Date(`${v}T00:00:00+09:00`).toISOString(), to)

@@ -2,12 +2,11 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
-// shadcn (new-york) table block — hand-authored, NOT via `npx shadcn add table`.
-// On this Windows environment `npx shadcn add table` misplaces the block into a literal
-// `@/` directory and pulls in an unneeded radix dependency (10-UI-SPEC Registry Safety);
-// authoring by hand keeps the file under src/components/ui/ with the same data-slot + cn
-// conventions as card.tsx / badge.tsx. Pure presentational primitives — no business logic,
-// no Radix dependency (a styled <table> wrapper family).
+// shadcn(new-york) table 블록. `npx shadcn add table`이 아니라 직접 작성했다.
+// 이 Windows 환경에서는 `npx shadcn add table`이 블록을 글자 그대로 `@/`라는 디렉터리에 잘못 넣고
+// 필요 없는 radix 의존성을 끌어온다(10-UI-SPEC Registry Safety). 직접 작성하면 파일이
+// src/components/ui/ 아래에 있고 card.tsx / badge.tsx와 같은 data-slot + cn 관례를 지킨다. 표시
+// 전용 기본 요소라 업무 로직도 Radix 의존성도 없다(스타일을 입힌 <table> 래퍼 모음).
 
 function Table({ className, ...props }: React.ComponentProps<'table'>) {
   return (

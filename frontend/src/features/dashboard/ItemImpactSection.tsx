@@ -15,21 +15,20 @@ import { cn } from '@/lib/utils'
 import type { EventType } from '@/lib/schemas'
 
 /*
-  ItemImpactSection — the event-impact results for the item selected in the dashboard's center column
-  (Phase 28, DASH-02). The /impact PAGE is gone: it made you navigate away and re-pick, with a selector,
-  the item you were already looking at.
+  ItemImpactSection: 대시보드 가운데 열에서 선택한 품목의 이벤트 영향 결과(Phase 28, DASH-02).
+  /impact 페이지는 없어졌다. 이미 보고 있던 품목을 두고 다른 화면으로 옮겨 가 선택기로 다시 고르게
+  했기 때문이다.
 
-  What moved is only the COMPOSITION. Every part that decides what the numbers mean is reused as-is —
-  EventImpactTable / EventImpactCards / impactFormat / ImpactStatusBadge / CorrelationBanner are
-  untouched. Re-implementing any of them would fork the 10-UI-SPEC copy contract (the 404/empty
-  wording below is verbatim from it) and let the table and cards drift apart. WindowControls is the
-  one part that did NOT come along: the window picker was dropped (사용자 결정 2026-07-15) and the
-  component had no other caller, so it was deleted rather than left orphaned.
+  옮긴 것은 조합뿐이다. 숫자의 의미를 정하는 부분은 모두 그대로 다시 쓴다. EventImpactTable /
+  EventImpactCards / impactFormat / ImpactStatusBadge / CorrelationBanner는 손대지 않았다. 이 중
+  하나라도 다시 구현하면 10-UI-SPEC의 문구 계약이 갈라지고(아래 404/빈 상태 문구는 거기 적힌
+  그대로다) 표와 카드가 서로 달라질 수 있다. 함께 오지 않은 것은 WindowControls 하나다. 기간
+  선택기를 뺐고(사용자 결정 2026-07-15) 이 컴포넌트를 쓰는 곳이 더 없어서, 남겨 두지 않고 삭제했다.
 
-  Both responsive views render; CSS (md breakpoint) toggles which is visible (D-04/D-09) — unchanged.
-  LatestPriceCard is deliberately NOT included: the selected item's card sits directly above and
-  already shows its 최저가, so repeating it would just push the events further down. Neither is the
-  item's NAME: the card you just clicked is right above, still wearing its selected state.
+  반응형 뷰 둘을 모두 렌더링하고 CSS(md 중단점)가 어느 쪽을 보일지 정한다(D-04/D-09). 이전과 같다.
+  LatestPriceCard는 일부러 넣지 않았다. 선택한 품목의 카드가 바로 위에서 이미 최저가를 보여주므로,
+  다시 넣으면 이벤트만 더 아래로 밀린다. 품목 이름도 넣지 않았다. 방금 클릭한 카드가 바로 위에
+  선택된 상태로 남아 있다.
 */
 
 /*
@@ -62,7 +61,8 @@ export function ItemImpactSection({ itemId }: { itemId: number }) {
   /*
     필터·정렬이 바뀌면 limit을 되돌린다. 거래소 검색이 검색어·정렬 변경 시 1페이지로 가는 것과 같은
     이유 — 좁아진 결과에 이전의 늘어난 limit을 들고 가면 "더 보기"를 몇 번 눌렀는지가 화면에 남는다.
-    itemId가 바뀔 때도 마찬가지라 함께 리셋한다.
+    단, itemId가 바뀔 때는 아직 되돌리지 않는다. limit은 이 컴포넌트에 있고 key={itemId}는 자식
+    ImpactResults에만 걸려 있다.
   */
   function pickTypes(next: EventType[]) {
     setTypes(next)
@@ -177,15 +177,14 @@ function ImpactFilters({
 }
 
 /*
-  ImpactResults — its OWN error scope, HONEST about every outcome (D-03/D-09): it reads
-  ApiError.status and shows distinct copy for 404 (unknown item) / 200-empty (no events, D-11) — each
-  with its own next action. Copy is verbatim from 10-UI-SPEC; the backend occurred_at-desc order is
-  preserved.
+  ImpactResults: 자체 오류 범위를 가지며 모든 결과를 정직하게 알린다(D-03/D-09). ApiError.status를
+  읽어 404(모르는 품목) / 200인데 빈 결과(이벤트 없음, D-11)에 서로 다른 문구와 각각의 다음 행동을
+  보여준다. 문구는 10-UI-SPEC 그대로이고, 백엔드가 준 순서(최신순/오래된순)를 유지한다.
 
-  The 400 branch that used to live here (window ≤0 or >168, with a "24시간으로 보기" reset button) is
-  GONE with the window picker: the window is now the constant 24, which the backend always accepts, so
-  a 400 is unreachable. Keeping it would be dead code claiming an outcome that cannot happen, and its
-  button would "reset" 24 to 24. A genuine 400 (contract change) still surfaces via ErrorState below.
+  여기 있던 400 분기(window ≤0 또는 >168, "24시간으로 보기" 초기화 버튼 포함)는 기간 선택기와 함께
+  없앴다. window는 이제 상수 24라 window 때문에 400이 나지는 않는다. 남겨 두면 일어날 수 없는
+  결과를 주장하는 죽은 코드가 되고, 버튼은 24를 24로 "초기화"하게 된다. 다른 이유의 400은 아래
+  ErrorState로 드러난다. (limit은 백엔드 상한이 200이라, 더 보기로 이를 넘기면 400이 난다.)
 */
 function ImpactResults({
   itemId,
@@ -226,14 +225,15 @@ function ImpactResults({
         </Alert>
       )
     }
-    // network/other — inherited shared error copy ('백엔드에 연결하지 못했어요…').
+    // 네트워크 등 그 밖의 오류. 공용 오류 문구를 그대로 쓴다('백엔드에 연결하지 못했어요…').
     return <ErrorState onRetry={() => impact.refetch()} />
   }
 
   const { events, totalCount } = impact.data
 
-  // D-11 / 17-01 D-04 Impact: 200 + empty events (admin registered 0 events) — distinct from per-row
-  // insufficient_data (handled inside EventImpactTable/Cards, untouched).
+  // D-11 / 17-01 D-04 Impact: 200 + 빈 events(등록된 이벤트가 없거나, 고른 종류에 맞는 이벤트가
+  // 없음). 행 단위의 insufficient_data와는 다르다(그쪽은 EventImpactTable/Cards가 처리하며 손대지
+  // 않았다).
   if (events.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 py-16 text-center">
@@ -245,7 +245,7 @@ function ImpactResults({
     )
   }
 
-  // Both responsive views render; CSS (md breakpoint) toggles which is visible (D-04/D-09).
+  // 반응형 뷰 둘을 모두 렌더링하고 CSS(md 중단점)가 어느 쪽을 보일지 정한다(D-04/D-09).
   const hasMore = events.length < totalCount
   return (
     <>

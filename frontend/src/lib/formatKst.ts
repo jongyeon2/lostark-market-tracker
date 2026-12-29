@@ -1,13 +1,13 @@
 /*
-  formatKst — UTC ISO-8601 → KST for DISPLAY only. The off-by-9h guard carried from the
-  backend's honest-data discipline to the UI (FND-05, D-09):
+  formatKst: UTC ISO-8601 → KST 변환이며 표시에만 쓴다. 백엔드의 정직한 데이터 원칙에서 이어받은
+  9시간 어긋남 방지를 UI에 적용한 것이다(FND-05, D-09).
 
-    DISPLAY = KST via native Intl.DateTimeFormat({ timeZone: 'Asia/Seoul' })
-    MATH    = raw UTC epoch ms (toEpochMs) — chart x-axis position & sorting stay on the
-              UTC instant; only the visible label is KST-formatted.
+    표시 = 네이티브 Intl.DateTimeFormat({ timeZone: 'Asia/Seoul' })으로 바꾼 KST
+    계산 = 원래 UTC epoch ms(toEpochMs). 차트 x축 위치와 정렬은 UTC 시점 그대로 하고, 보이는 라벨만
+      KST로 표기한다.
 
-  The instant is NEVER hand-shifted by +9h — Intl owns the conversion (DST/edge-correct).
-  No third-party timezone library is imported; the native Intl API is the only dependency.
+  시점을 손으로 +9h 옮기지 않는다. 변환은 Intl이 맡는다(서머타임/경계까지 정확하다).
+  외부 시간대 라이브러리는 import하지 않는다. 네이티브 Intl API가 유일한 의존성이다.
 */
 
 const kstFormatter = new Intl.DateTimeFormat('ko-KR', {
@@ -20,14 +20,14 @@ const kstFormatter = new Intl.DateTimeFormat('ko-KR', {
   hour12: false,
 })
 
-/** Format a UTC ISO-8601 string (or epoch ms) as a readable KST timestamp. */
+/** UTC ISO-8601 문자열(또는 epoch ms)을 읽기 쉬운 KST 시각으로 표기한다. */
 export function formatKst(value: string | number): string {
   return kstFormatter.format(new Date(value))
 }
 
 /**
- * Raw UTC epoch ms for chart x-axis positioning and sorting. Position math MUST stay on
- * this UTC instant (never the KST-shifted value) so axes never drift by 9 hours.
+ * 차트 x축 위치와 정렬에 쓰는 원래 UTC epoch ms. 위치 계산은 반드시 이 UTC 시점으로 해야 한다(KST로
+ * 옮긴 값은 절대 쓰지 않는다). 그래야 축이 9시간 밀리지 않는다.
  */
 export function toEpochMs(iso: string): number {
   return new Date(iso).getTime()

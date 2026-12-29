@@ -7,20 +7,20 @@
     "module": "ESNext",
     "skipLibCheck": true,
 
-    /* Bundler mode */
+    /* 번들러 모드 */
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
 
-    /* Linting */
+    /* 린트 규칙 */
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
 
-    /* Path alias (kept in sync with vite.config.ts resolve.alias) */
+    /* 경로 별칭(vite.config.ts의 resolve.alias와 맞춘다) */
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
