@@ -35,11 +35,12 @@ public class BackfillCaptureService {
     }
 
     /**
-     * 이 품목의 {@code YDayAvgPrice}를 KST 기준 전날 값으로 멱등 upsert한다. API가 값을 주지 않았으면 아무 일도
-     * 하지 않는다. 예외를 던지지 않으며, 실패는 로그만 남기고 삼킨다(fail-open).
+     * 이 품목의 {@code YDayAvgPrice}를 KST 기준 전날 값으로 멱등 upsert한다. API가 값을 주지 않았거나 0이면 아무
+     * 일도 하지 않는다. 0은 평균이 0골드라는 뜻이 아니라 어제 거래가 없었다는 뜻이다. 예외를 던지지 않으며, 실패는
+     * 로그만 남기고 삼킨다(fail-open).
      */
     public void captureYDayAvg(TrackedItem item, ItemFetchResult result) {
-        if (result.yDayAvgPrice() == null) {
+        if (result.yDayAvgPrice() == null || result.yDayAvgPrice() <= 0) {
             return;
         }
         // YDayAvgPrice는 전날의 평균이므로 KST 기준 어제 날짜로 기록한다.
