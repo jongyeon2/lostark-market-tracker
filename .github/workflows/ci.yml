@@ -183,6 +183,7 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
 
       # 최신 compose와 백업 스크립트를 VM에 복사(VM은 git 불요 — pull 기반 배포). 백업은 VM의 cron이 이 파일을 실행한다.
+      # 스크립트는 옆에 올린 뒤 이름을 바꾼다. 제자리에 덮어쓰면 마침 실행 중인 백업이 바뀐 내용을 이어서 읽는다.
       - name: Copy compose and backup script to VM
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
@@ -193,7 +194,9 @@ jobs:
             "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/docker-compose.prod.yml"
           scp -p -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
             scripts/backup-db.sh \
-            "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/scripts/backup-db.sh"
+            "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/scripts/backup-db.sh.new"
+          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new "$VM_USER@$VM_HOST" \
+            "cd /opt/lostark-price-tracker/scripts && mv -f backup-db.sh.new backup-db.sh"
 
       # 이번 커밋 SHA 이미지를 pull하고 재기동(VM 빌드 0). VM의 docker login으로 private pull.
       # worker를 먼저 교체해 정상 기동(마이그레이션 포함)을 확인한 뒤 나머지를 교체한다. 새 버전이 뜨지 못하면

@@ -1,8 +1,8 @@
 -- 수집 과정의 기록을 남긴다(docs/renewal/architecture-v2.md D2). 두 테이블 모두 30일만 보관한다.
 --
--- api_raw_response: 수집·백필·소식 호출 1건마다 1행(재시도도 각각 1행). 받은 응답을 그대로 둔다.
---   http_status와 payload는 응답을 받지 못했으면(타임아웃 등) NULL이다. 요청 헤더와 API 키는 저장하지 않는다.
---   하루 수십 MB라 백업에서 뺀다(scripts/backup-db.sh).
+-- api_raw_response: 수집·백필·소식 호출 1건마다 1행(재시도도 각각 1행). 응답 본문을 JSON으로 둔다.
+--   JSON이 아닌 본문은 앞부분만 문자열로 남긴다. http_status와 payload는 응답을 받지 못했으면(타임아웃 등) NULL이다.
+--   요청 헤더와 API 키는 저장하지 않는다. 용량이 커서 백업에서 뺀다(scripts/backup-db.sh).
 -- collection_item_result: 수집 실행 × 품목마다 1행. 왜 시세가 비었는지를 outcome으로 남긴다.
 --
 -- expand-only: 새 테이블만 추가하므로 이전 이미지로 되돌려도 영향이 없다.

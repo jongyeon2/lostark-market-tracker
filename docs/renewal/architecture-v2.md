@@ -127,7 +127,7 @@
   - (b) 원본을 영구 보존: 재해석이 필요한 기간은 길어야 수주다. 원본을 오래 쌓을 이유가 없다.
 - **주의:**
   - 원본 저장 실패가 수집을 깨뜨리면 안 된다(fail-open, 기존 백필 캡처와 같은 원칙). 그래서 원본은 전용 스레드 하나가 뒤에서 저장하고, 200건 넘게 밀리면 새 원본을 버린다. 품목별 결과는 수집 실행을 마무리한 뒤에 저장한다.
-  - 응답에 키가 들어 있지 않음을 확인한다. 요청 헤더는 저장하지 않는다.
+  - 응답에 키가 들어 있지 않음을 확인한다. 요청 헤더는 저장하지 않는다. 실제 API 응답은 배포 후 `SELECT count(*) FROM api_raw_response WHERE payload::text ~ 'eyJ[A-Za-z0-9_-]+[.]'`가 0인지로 확인한다.
 
 ### D3. 정규화 확장 — 거래량과 최근 거래가
 - **결정:** `item_daily_stats.trade_count BIGINT NULL`과 `price_snapshot.recent_price BIGINT NULL`을 추가한다(expand-only).

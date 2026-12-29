@@ -70,13 +70,14 @@ class CollectionResilienceIT extends PostgresRedisContainers {
 
     private PriceCollector collector() {
         // perCall 5초는 유한 재시도의 백오프가 들어갈 여유이고, 전체 8초는 안전장치다.
-        return collector(itemResultRepository, 5);
+        return collector(itemResultRepository, 5, 8);
     }
 
-    private PriceCollector collector(CollectionItemResultRepository itemResults, long perCallSeconds) {
+    private PriceCollector collector(CollectionItemResultRepository itemResults, long perCallSeconds,
+                                     long overallSeconds) {
         return new PriceCollector(itemFetchService, trackedItemRepository, priceSnapshotRepository,
                 collectionRunRepository, itemResults, latestPriceCache, backfillCaptureService,
-                mock(CollectionHeartbeat.class), Clock.fixed(FIXED, ZoneOffset.UTC), perCallSeconds, 8);
+                mock(CollectionHeartbeat.class), Clock.fixed(FIXED, ZoneOffset.UTC), perCallSeconds, overallSeconds);
     }
 
     @BeforeEach
@@ -159,6 +160,23 @@ class CollectionResilienceIT extends PostgresRedisContainers {
         assertThat(run.getStatus()).isEqualTo("FAILED");
         // 분류 마커만 담는다. 키나 Authorization 헤더는 절대 담지 않는다(D-08).
         assertThat(run.getSummaryMessage()).isEqualTo("AUTH_ERROR");
+        assertThat(itemResultRepository.findAll()).extracting(CollectionItemResult::getOutcome)
+                .containsExactly(ItemOutcome.AUTH);
+    }
+
+    @Test
+    void itemsUnfinishedAtTheOverallTimeoutAreRecordedAsTimeout() {
+        seed("1001", "slow");
+        when(apiClient.searchMarketItems(any(), eq("slow"), any())).thenAnswer(inv -> {
+            Thread.sleep(2_000);
+            return oneItem(1001, 100);
+        });
+
+        collector(itemResultRepository, 5, 1).collectTick(); // 호출별 5초보다 전체 1초가 먼저 끝난다
+
+        assertThat(itemResultRepository.findAll()).extracting(CollectionItemResult::getOutcome)
+                .containsExactly(ItemOutcome.TIMEOUT);
+        assertThat(latestRun().getItemsFailed()).isEqualTo(1);
     }
 
     @Test
@@ -183,7 +201,7 @@ class CollectionResilienceIT extends PostgresRedisContainers {
         when(apiClient.searchMarketItems(any(), eq("broken"), any())).thenThrow(new IllegalStateException("parse"));
         when(apiClient.searchMarketItems(any(), eq("scroll"), any())).thenReturn(oneItem(1008, 100));
 
-        collector(itemResultRepository, 2).collectTick();
+        collector(itemResultRepository, 2, 8).collectTick();
 
         CollectionRun run = latestRun();
         Map<Long, String> names = trackedItemRepository.findAll().stream()
@@ -213,7 +231,7 @@ class CollectionResilienceIT extends PostgresRedisContainers {
         CollectionItemResultRepository broken = mock(CollectionItemResultRepository.class);
         when(broken.saveAll(any())).thenThrow(new DataAccessResourceFailureException("disk full"));
 
-        collector(broken, 5).collectTick();
+        collector(broken, 5, 8).collectTick();
 
         assertThat(priceSnapshotRepository.findAll()).hasSize(1);
         assertThat(latestRun().getStatus()).isEqualTo("SUCCESS");

@@ -314,7 +314,11 @@ FROM api_raw_response
 WHERE called_at > now() - interval '1 day' AND request_key LIKE '%:품목명'
 ORDER BY called_at DESC LIMIT 5;
 
--- 3) 용량
+-- 3) 수집 실행 하나에서 실제로 나간 호출과 응답 코드 (빈 값 = 응답을 받지 못함)
+SELECT http_status, count(*) FROM api_raw_response
+WHERE collection_run_id = (SELECT max(id) FROM collection_run) GROUP BY 1;
+
+-- 4) 용량
 SELECT pg_size_pretty(pg_total_relation_size('api_raw_response')) AS 원본,
        pg_size_pretty(pg_total_relation_size('collection_item_result')) AS 품목별_결과;
 ```
@@ -323,10 +327,13 @@ SELECT pg_size_pretty(pg_total_relation_size('api_raw_response')) AS 원본,
 |---|---|---|
 | `NO_LISTING` | 그 거래 조건의 매물이 없음 | 정상. 며칠째 계속이면 품목 Id·이름 설정을 의심한다 |
 | `NOT_FOUND` | 응답에 그 품목이 없음 | 이름이나 Id가 바뀌었는지 원본에서 확인 |
-| `RATE_LIMITED` | 호출 한도 초과 | 배포 직후 한 번이면 정상. 계속되면 호출량 확인 |
-| `TRANSIENT` · `TIMEOUT` | 로스트아크 서버 오류·지연 | 점검 중인지 확인 |
+| `RATE_LIMITED` | 호출 한도 초과 | 배포 직후 한 번이면 정상. 3)에 429가 있으면 로스트아크가, 없으면 우리 토큰 버킷이 막은 것이다 |
+| `TRANSIENT` | 로스트아크 서버 오류(5xx, 연결 실패) | 점검 중인지 확인 |
+| `TIMEOUT` | 5초 안에 끝나지 않음 | **먼저 3)을 본다.** 429가 있으면 한도 초과다(재시도를 기다리다 시간을 넘김). 빈 값이 많으면 서버 지연이다. 호출 수가 검색 수보다 적으면 앞 호출에 밀려 나가지 못한 것이다 |
 | `AUTH` | API 키 거절 | 키 재발급 |
 | `CLIENT_ERROR` · `ERROR` | 요청 거절 · 응답 해석 실패 | API 형식이 바뀌었는지 원본에서 확인 |
+
+> 401 응답은 상태 코드만 남고 본문은 비어 있을 수 있다(Java HTTP 클라이언트가 본문을 버린다).
 
 ## 10. 자동 배포 (CI/CD 파이프라인) · 운영 Runbook
 
@@ -413,9 +420,9 @@ GitHub → Actions → 실패한 run에서 **어느 job/step**이 붉은지부�
 2. **images 실패** → 이미지 빌드/GHCR push. Dockerfile 또는 `packages: write` 권한 확인.
 3. **deploy 실패** → 단계별로:
    - `Connect to Tailscale` → **§10.7 Tailscale 대응**.
-   - `Copy compose to VM` / `Pull image & restart` 의 SSH 실패(`Permission denied`/`timeout`) → 키(`SSH_PRIVATE_KEY`)·`VM_HOST`(tailnet IP)·VM `authorized_keys`·iptables 확인(**§10.8 SSH**).
+   - `Copy compose and backup script to VM` / `Pull image & restart` 의 SSH 실패(`Permission denied`/`timeout`) → 키(`SSH_PRIVATE_KEY`)·`VM_HOST`(tailnet IP)·VM `authorized_keys`·iptables 확인(**§10.8 SSH**). 복사만 `Permission denied`면 VM에서 `ls -ld /opt/lostark-price-tracker/scripts`로 배포 계정이 쓸 수 있는지 본다. 복사가 실패하면 컨테이너는 바뀌지 않는다.
    - `Pull image & restart` 의 pull 실패(`unauthorized`/`denied`/`manifest unknown`) → **§10.6 GHCR 인증**.
-   - `Pull image & restart` 가 `container ...-worker-1 is unhealthy`로 실패 → 새 `worker`가 기동하지 못한 것. 이전 `api`는 계속 응답하지만 수집은 멈춰 있다. VM에서 `docker compose logs worker`(Flyway·DB 연결) 확인 후 **§10.4 롤백**. ⚠️ **역할 분리(P3)의 첫 배포**가 실패했다면 고치거나 revert할 때까지 VM을 재부팅하지 않는다. compose는 새것인데 `latest`는 아직 옛 이미지라, 두 컨테이너가 모두 수집하게 된다.
+   - `Pull image & restart` 가 `container ...-worker-1 is unhealthy`로 실패 → 새 `worker`가 기동하지 못한 것. 이전 `api`는 계속 응답하지만 수집은 멈춰 있다. VM에서 `docker compose logs worker`(Flyway·DB 연결) 확인 후 **§10.4 롤백**.
    - `Smoke test` 실패 → `worker`는 떴으나 `api`가 안 뜬 것. VM에서 `docker compose logs api`(DB 연결·포트) 확인. 회복 안 되면 **§10.4 롤백**.
 
 ### 10.6 GHCR 인증 만료/실패 대응
@@ -429,7 +436,7 @@ echo <새_PAT> | docker login ghcr.io -u jongyeon2 --password-stdin   # read:pac
 IMAGE_TAG=sha-<배포된커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull   # 재확인
 ```
 
-  `IMAGE_TAG` 없이 `pull`하지 않는다. `latest`가 아직 승인하지 않은 최신 이미지로 바뀌어 다음 재부팅 때 뜬다. classic PAT 만료 시 GitHub에서 재발급(read:packages). PAT는 **VM에만** 두고 CI/코드/문서에 넣지 않는다.
+  `IMAGE_TAG` 없이 `pull`하지 않는다. `latest`가 아직 승인하지 않은 최신 이미지로 바뀌어, 태그 없이 `up`을 실행하면 그 버전이 뜬다. classic PAT 만료 시 GitHub에서 재발급(read:packages). PAT는 **VM에만** 두고 CI/코드/문서에 넣지 않는다.
 
 ### 10.7 Tailscale 연결 실패 대응
 
@@ -466,7 +473,7 @@ API가 아예 없어 소실되면 영구히 못 만들고, 가격은 상세 통�
 | 스크립트 | `scripts/backup-db.sh` (cron이 하루 1회 · **03:17 UTC = 12:17 KST**, 서버는 `Etc/UTC`). 배포할 때마다 CI가 저장소의 파일로 덮어쓰므로 VM에서 직접 고치지 않는다 |
 | 방식 | `pg_dump -Fc` — **무중단**(PG는 MVCC라 수집 중에도 일관된 스냅샷) |
 | 목적지 | 버킷 `lostark-backup` · Japan Central (Osaka) · Standard · Private (Always Free 20GB) |
-| 제외 | `api_raw_response`의 내용(표 구조만 담는다). 하루 수십 MB인데 진단용이라 잃어도 서비스에 영향이 없다. 복원하면 이 표만 비어 있다 |
+| 제외 | `api_raw_response`의 내용(표 구조만 담는다). 30일이면 수백 MB인데 진단용이라 잃어도 서비스에 영향이 없다. 복원하면 이 표만 비어 있다 |
 | 객체명 | `db/YYYY-MM-DD.dump` (UTC) |
 | 인증 | **쓰기 전용 버킷 PAR** — VM에 OCI CLI·API 키 없음 |
 | 보관 | **서버측 수명주기** — 스크립트엔 삭제 로직이 없다(권한 자체가 없음). 실수명은 최대 60일(§11.1 ②) |
@@ -625,10 +632,17 @@ cd /opt/lostark-price-tracker
 docker compose -f docker-compose.prod.yml --env-file .env.prod stop worker api   # 쓰기 멈춤
 docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres \
   sh -c 'cat > /tmp/r.dump' < ~/db_2026-07-16.dump
+# V13 배포 전에 뜬 덤프일 때만 실행한다(아래 경고 참조)
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec postgres \
+  psql -U lostark -d lostark -c 'DROP TABLE IF EXISTS api_raw_response, collection_item_result'
 docker compose -f docker-compose.prod.yml --env-file .env.prod exec postgres \
   pg_restore -U lostark -d lostark --clean --if-exists --no-owner --exit-on-error /tmp/r.dump
 docker compose -f docker-compose.prod.yml --env-file .env.prod start worker api
 ```
+
+> ⚠️ **덤프를 뜬 뒤에 새 표가 생겼다면 그 표부터 지운다.** `--clean`은 덤프에 있는 표만 지우는데, 새 표가 그 표들을
+> FK로 참조하고 있으면 `cannot drop constraint ...`로 **일부 제약과 인덱스만 지워진 채 멈춘다.** 지운 표는 `worker`가
+> 뜰 때 Flyway가 다시 만든다. V13(수집 기록 표 2개)이 첫 사례다.
 
 > 덤프에는 `flyway_schema_history`도 들어 있으므로 스키마와 데이터가 한 시점으로 일관되게 돌아온다.
 > 복원 후 앱이 뜨면서 Flyway가 `validate`로 확인한다.
