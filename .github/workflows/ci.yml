@@ -148,16 +148,30 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 조회에 실패해도 "없음"으로 보고 다시 만든다. 같은 소스라 결과는 같다.
+      # "없음"이라는 답일 때만 만든다. 베이스 이미지가 그사이 바뀔 수 있어, 있는 태그를 다시 만들면 같은 태그가 다른
+      # 이미지를 가리키게 된다. 조회 자체가 실패하면 job을 실패시킨다.
       - name: Find missing images
         id: missing
         env:
           APP: ghcr.io/jongyeon2/lostark-app:${{ needs.changes.outputs.app_tag }}
           WEB: ghcr.io/jongyeon2/lostark-web:${{ needs.changes.outputs.web_tag }}
         run: |
-          missing() { if docker buildx imagetools inspect "$1" > /dev/null 2>&1; then echo false; else echo true; fi; }
-          echo "app=$(missing "$APP")" | tee -a "$GITHUB_OUTPUT"
-          echo "web=$(missing "$WEB")" | tee -a "$GITHUB_OUTPUT"
+          missing() {
+            local error
+            if error=$(docker buildx imagetools inspect "$1" 2>&1 > /dev/null); then
+              echo false
+            elif [[ "$error" == *"not found"* ]]; then
+              echo true
+            else
+              echo "$error" >&2
+              return 1
+            fi
+          }
+          app=$(missing "$APP")
+          web=$(missing "$WEB")
+          echo "만들 이미지: app=$app web=$web"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
 
       # 백엔드 런타임 이미지(Dockerfile, context .) → linux/arm64.
       - name: Build & push app image (backend)
@@ -223,7 +237,8 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
 
       # 배포에 쓰는 파일을 VM에 복사(VM은 git 불요 — pull 기반 배포). 백업은 VM의 cron이 실행한다.
-      # 구성 파일은 .new로만 올린다. 새 버전 확인이 끝나야 deploy.sh가 제 이름으로 바꾼다.
+      # 구성 파일은 실행마다 다른 이름으로 올린다. 새 버전 확인이 끝나야 deploy.sh가 제 이름으로 바꾸고, VM에서 아직
+      # 도는 앞선 배포의 파일도 덮어쓰지 않는다.
       # 스크립트는 옆에 올린 뒤 이름을 바꾼다. 제자리에 덮어쓰면 마침 실행 중인 스크립트가 바뀐 내용을 이어서 읽는다.
       - name: Copy deploy files to VM
         env:
@@ -232,7 +247,7 @@ jobs:
         run: |
           scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
             docker-compose.prod.yml \
-            "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/docker-compose.prod.yml.new"
+            "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/docker-compose.prod.yml.$GITHUB_RUN_ID"
           for script in deploy backup-db; do
             scp -p -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
               "scripts/$script.sh" \
@@ -251,7 +266,7 @@ jobs:
           WEB_TAG: ${{ needs.changes.outputs.web_tag }}
         run: |
           ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 "$VM_USER@$VM_HOST" \
-            "bash /opt/lostark-price-tracker/scripts/deploy.sh '$APP_TAG' '$WEB_TAG' docker-compose.prod.yml.new"
+            "bash /opt/lostark-price-tracker/scripts/deploy.sh '$APP_TAG' '$WEB_TAG' docker-compose.prod.yml.$GITHUB_RUN_ID"
 
       # 바깥에서도 보이는지 마지막으로 확인한다. deploy.sh는 VM 안에서 확인하므로, 여기서만 실패하면 DNS·방화벽처럼
       # 이미지를 되돌려도 낫지 않는 문제다. 그래서 되돌리지 않고 실패로만 알린다.

@@ -284,8 +284,10 @@ docker compose -f docker-compose.prod.yml logs -f api worker
 # 특정 버전으로 바꾸기(수동 배포·롤백, §10.4) — VM 빌드 없음, GHCR pull
 bash scripts/deploy.sh sha-<앱 커밋> sha-<화면 커밋>
 
-# .env.prod를 고친 뒤 적용하기 — 태그 파일을 함께 주어야 지금 버전 그대로 다시 뜬다
-docker compose -f docker-compose.prod.yml --env-file .env.prod --env-file .deploy-tags up -d
+# .env.prod를 고친 뒤 적용하기 — 지금 태그로 다시 배포한다(순서와 확인을 그대로 지킨다)
+cat .deploy-tags
+bash scripts/deploy.sh <APP_TAG 값> <WEB_TAG 값>
+# ⚠️ 실패해도 .env.prod는 되돌아가지 않는다. 고치기 전에 복사본을 남긴다.
 
 # DB 백업은 자동이다 — §11 참조. 수동으로 한 번 뜨려면:
 scripts/backup-db.sh
@@ -377,7 +379,7 @@ main push
 - **교체 순서**: 새 `worker`가 정상 기동해야 `api`를 바꾼다. 새 버전이 뜨지 못하면(마이그레이션 실패 등) 첫 번째 `up`이 실패하고 **이전 `api`가 계속 응답한다**. 수집은 이전 `worker`로 되돌아갈 때까지 멈춘다.
 - ⚠️ **두 단계를 `up -d` 한 번으로 합치지 않는다.** compose는 바뀐 컨테이너를 모두 내린 뒤 순서대로 띄운다. 한 번에 실행하면 `worker`가 뜨는 동안 `api`도 꺼져 있다(로컬 실측: 끊김 32초 → 두 단계로 나누면 13초).
 - **배포 직후 수집**: 이전 `worker`가 1분 안에 수집을 성공으로 끝냈으면 새 `worker`는 첫 수집을 건너뛴다. 두 번의 수집이 1분 안에 겹치면 API 한도를 넘기 때문이다. 로그에 `collection tick skipped`가 남고, 다음 수집은 10분 뒤다.
-- **`postgres`·`redis`는 배포가 받지 않는다**: 새 패치가 나온 날의 배포가 DB를 재시작시키지 않게 하기 위해서다. 올릴 때는 백업(§11)을 확인하고 직접 `docker compose -f docker-compose.prod.yml pull postgres redis`를 실행한 뒤, §9의 `up -d` 명령으로 적용한다.
+- **`postgres`·`redis`는 배포가 받지 않는다**: 새 패치가 나온 날의 배포가 DB를 재시작시키지 않게 하기 위해서다. 올릴 때는 백업(§11)을 확인하고 직접 `docker compose -f docker-compose.prod.yml pull postgres redis`를 실행한 뒤, 지금 태그로 다시 배포한다(§9).
 
 - **접근**: runner는 공개 SSH(22)가 아니라 **Tailscale tailnet 경유**로 VM에 SSH한다. 앱/레지스트리 시크릿은 CI에 넣지 않는다 — VM이 1회 `docker login ghcr.io`로 private 이미지를 pull한다.
 - **불변 이미지**: `sha-<커밋>` 태그로 배포·롤백. 재부팅하면 돌던 컨테이너가 같은 이미지로 다시 뜬다(§7). 태그 없는 수동 명령은 VM의 `latest`를 쓴다. `compose up`은 로컬에 이미 있는 `latest`를 새로 받지 않으므로, 배포가 확인을 통과할 때마다 `deploy.sh`가 VM의 `latest`를 그 이미지로 옮긴다.
@@ -431,20 +433,22 @@ bash scripts/deploy.sh sha-<앱 커밋> sha-<화면 커밋>
 - 컨테이너 구성(`docker-compose.prod.yml`)은 지금 것을 그대로 쓴다. 구성까지 되돌려야 하면 문제 커밋을 `git revert`한다.
 - ⚠️ **역할 분리(2026-12-29, P3) 이전 이미지로는 되돌리지 않는다.** 옛 앱 이미지는 `APP_ROLE`을 몰라 두 컨테이너가 모두 수집하고, 옛 web 이미지는 없어진 `app` 서비스를 찾는다.
 - 수동 롤백은 **다음 `main` 배포 전까지만** 유지된다. 계속 되돌려 두려면 문제 커밋을 `git revert`해서 `main`에 머지한다.
+- ⚠️ **앱을 되돌렸다면 `git revert`부터 머지한다.** 앱 버전은 "앱을 마지막으로 바꾼 커밋"이라, 그전에는 화면만 바꾼 배포도 문제의 앱을 다시 올린다. 자동으로 되돌아간 경우도 같아서, 앱을 고치거나 revert하기 전에는 화면 배포까지 계속 실패한다.
 
 ### 10.5 배포 실패 진단 순서
 
 GitHub → Actions → 실패한 run에서 **어느 job/step**이 붉은지부터 본다:
 
-1. **backend / frontend 실패** → 테스트·빌드 문제. 배포 전 게이트라 **VM 영향 0**(라이브는 이전 버전 유지). 로그 보고 코드 수정 후 재푸시.
-2. **images 실패** → 이미지 빌드/GHCR push. Dockerfile 또는 `packages: write` 권한 확인.
+1. **backend / frontend / deploy-files 실패** → 테스트·빌드 문제이거나, `Caddyfile`·셸 스크립트의 오류(`deploy-files`). 배포 전 게이트라 **VM 영향 0**(라이브는 이전 버전 유지). 로그 보고 코드 수정 후 재푸시.
+2. **images 실패** → 이미지 빌드/GHCR push. Dockerfile 또는 `packages: write` 권한 확인. `Find missing images`에서 멈췄으면 GHCR 조회가 실패한 것이니 잠시 뒤 다시 실행한다.
 3. **deploy 실패** → 단계별로:
    - `Connect to Tailscale` → **§10.7 Tailscale 대응**.
    - `Copy deploy files to VM` / `Deploy (roll back on failure)` 의 SSH 실패(`Permission denied`/`timeout`) → 키(`SSH_PRIVATE_KEY`)·`VM_HOST`(tailnet IP)·VM `authorized_keys`·iptables 확인(**§10.8 SSH**). 복사만 `Permission denied`면 VM에서 `ls -ld /opt/lostark-price-tracker/scripts`로 배포 계정이 쓸 수 있는지 본다. 복사가 실패하면 컨테이너는 바뀌지 않는다.
    - `Deploy (roll back on failure)` 실패 → 마지막 줄의 `[deploy] ERROR`를 본다:
      - `이미지를 받지 못했다` → 컨테이너는 바뀌지 않았다. **§10.6 GHCR 인증**.
+     - `구성 파일이 요청한 이미지를 쓰지 않는다` → 컨테이너는 바뀌지 않았다. VM의 구성 파일이 앱·화면 태그를 나누기 전(2026-12-29 P7 이전) 것이다. 지금 `main`을 배포하면 새 구성 파일이 함께 올라간다.
      - `직전 버전으로 되돌렸다` → **서비스는 정상이다.** 되돌리면서 실패한 버전의 컨테이너는 사라졌으므로 VM의 `/opt/lostark-price-tracker/deploy-failed.log`에서 원인을 찾는다(`worker`면 Flyway·DB 연결, `api`면 기동 오류, `caddy`면 설정). 고친 뒤 새 PR로 배포한다.
-     - `직전 버전으로도 되돌리지 못했다` → **서비스가 멈춰 있을 수 있다.** `docker compose -f docker-compose.prod.yml ps`와 `logs`로 DB·디스크처럼 두 버전에 공통인 원인을 먼저 본다(`df -h`, `docker compose … logs postgres`).
+     - `직전 버전으로 다 되돌리지 못했다` → **조회나 수집이 멈춰 있을 수 있다.** `docker compose -f docker-compose.prod.yml ps`와 `logs`로 DB·디스크처럼 두 버전에 공통인 원인을 먼저 본다(`df -h`, `docker compose … logs postgres`).
      - `다른 배포가 진행 중이다` → 앞선 배포가 VM에서 아직 돌고 있다. 끝나면 job을 다시 실행한다.
    - 중간에 연결이 끊기거나 job을 취소했다 → `deploy.sh`는 VM에서 끝까지 돈다. 결과는 `deploy.log`에 있다.
    - `Smoke test` 실패 → VM 안에서는 정상인데 바깥에서 안 보이는 것이라 되돌리지 않는다. DNS·방화벽(§4)·인증서를 본다.
@@ -750,7 +754,7 @@ cd /opt/lostark-price-tracker
 docker compose -f docker-compose.prod.yml --env-file .env.prod --env-file .deploy-tags up -d --no-deps --force-recreate worker
 ```
 
-> 운영 compose 명령은 **항상 `--env-file .env.prod`와 `-f docker-compose.prod.yml`을 함께** 쓴다. `--no-deps`가 의존 서비스 동반 재생성을 막고, `--force-recreate`가 새 env를 확실히 반영한다. 재생성 후 컨테이너 안에 값이 들어갔는지 확인: `docker compose ... exec worker printenv COLLECTION_PING_URL`(값 자체를 남에게 보이는 화면에 띄우지 말 것).
+> 운영 compose 명령은 **항상 `--env-file .env.prod`와 `-f docker-compose.prod.yml`을 함께** 쓴다. 컨테이너를 새로 만드는 `up`과 이미지를 받는 `pull`에는 `--env-file .deploy-tags`도 붙인다. `--no-deps`가 의존 서비스 동반 재생성을 막고, `--force-recreate`가 새 env를 확실히 반영한다. 재생성 후 컨테이너 안에 값이 들어갔는지 확인: `docker compose ... exec worker printenv COLLECTION_PING_URL`(값 자체를 남에게 보이는 화면에 띄우지 말 것).
 
 ### 12.3 사이트 · TLS (UptimeRobot)
 
