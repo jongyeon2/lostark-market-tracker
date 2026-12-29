@@ -49,6 +49,15 @@ class MarketResponseReadingTest {
         assertThat(result.yDayAvgPrice()).isEqualTo(495.5);
     }
 
+    /** 응답 뒤에 다른 글자가 붙어 와도 앞의 시세는 읽는다. */
+    @Test
+    void textAfterTheResponseDoesNotStopCollection() {
+        ItemFetchResult result = fetch(PLAIN, "{\"Items\":[" + GOOD_ROW + "]} {}");
+
+        assertThat(result.outcome()).isEqualTo(ItemOutcome.SUCCESS);
+        assertThat(result.minPrice()).isEqualTo(500L);
+    }
+
     /** 번호가 없는 행은 어떤 품목과도 맞지 않는다. 같은 응답의 정상 행은 영향을 받지 않는다. */
     @ParameterizedTest
     @ValueSource(strings = {
