@@ -40,7 +40,7 @@ import java.util.stream.Collectors;
  * 기다리며(호출당 최대 {@link #MAX_TOKEN_WAIT_SECONDS}), 그래도 못 얻으면 건너뛴다. 기동 시에는 첫 수집 틱과
  * 경쟁하는데(2부: 검색 57회 + 상세 57회 &gt; 버킷 90토큰), 그냥 건너뛰면 해당 품목의 백필이 다음 일일 실행까지
  * 조용히 누락되기 때문이다. 품목별로 fail-open이며, 치명적 인증 오류에서는 전체를 즉시 중단한다. 품목 id만 기록하고
- * 키는 절대 기록하지 않는다. ({@code WatchlistSeeder}처럼) {@code test} 프로필에서 제외해 통합 테스트 중 실제 API
+ * 키는 절대 기록하지 않는다. ({@code CatalogReconciler}처럼) {@code test} 프로필에서 제외해 통합 테스트 중 실제 API
  * 호출이 자동으로 나가지 않게 한다. {@code DetailStatsBackfillRunnerIT}는 {@link #backfill()}을 직접 호출한다.
  */
 @Component

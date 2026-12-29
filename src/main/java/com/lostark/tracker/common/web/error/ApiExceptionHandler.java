@@ -32,7 +32,7 @@ public class ApiExceptionHandler {
         return error(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    /** 관리자 계층의 일반화된 404(PUT/DELETE 대상 이벤트·품목 없음). D-09 계약이다. */
+    /** 관리자 계층의 일반화된 404(PUT/DELETE 대상 이벤트·쿠폰 없음). D-09 계약이다. */
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleResourceNotFound(ResourceNotFoundException ex) {
         return error(HttpStatus.NOT_FOUND, ex.getMessage());
@@ -43,15 +43,8 @@ public class ApiExceptionHandler {
         return error(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    /** 이미 활성 상태인 고유 리소스를 관리자가 다시 생성(external_item_id 중복) -> 409 (D-05). */
-    @ExceptionHandler(DuplicateResourceException.class)
-    public ResponseEntity<ApiErrorResponse> handleDuplicate(DuplicateResourceException ex) {
-        return error(HttpStatus.CONFLICT, ex.getMessage());
-    }
-
     /**
-     * 관리자 쓰기 API의 {@code @Valid} 본문 위반(빈 title, null event_type / occurred_at, 빈 externalItemId /
-     * displayName)을 공통 계약의 400으로 모은다(D-10). 메시지는 문제가 된 필드를 이어 붙이며("필드: 사유") 비밀값은
+     * 관리자 쓰기 API의 {@code @Valid} 본문 위반(빈 title, null event_type / occurred_at 등)을 공통 계약의 400으로 모은다(D-10). 메시지는 문제가 된 필드를 이어 붙이며("필드: 사유") 비밀값은
      * 절대 담지 않는다.
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -15,12 +15,6 @@ public interface TrackedItemRepository extends JpaRepository<TrackedItem, Long> 
      * 거래 조건 구분이 없는 일반 품목(trade_remain_count IS NULL)을 Id로 찾는다. 주문서처럼 같은 Id에 거래 조건별 행이
      * 여럿인 품목은 여기서 잡히지 않는다 — 그런 품목은 {@link #findByExternalItemIdAndTradeRemainCount}를 쓴다.
      */
-    /** 이 Id에 거래 조건 행(trade_remain_count NOT NULL)이 있는지 — 일반 행과 섞이지 않게 하는 admin 가드용. */
-    boolean existsByExternalItemIdAndTradeRemainCountIsNotNull(String externalItemId);
-
-    /** 이 Id에 일반 행(trade_remain_count IS NULL)이 있는지. */
-    boolean existsByExternalItemIdAndTradeRemainCountIsNull(String externalItemId);
-
     default Optional<TrackedItem> findByExternalItemId(String externalItemId) {
         return findByExternalItemIdAndTradeRemainCount(externalItemId, null);
     }

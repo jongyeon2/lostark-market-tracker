@@ -24,7 +24,7 @@ interface CategoryDef {
 }
 
 /*
-  재료 leaf 라벨 = item_group 값 그대로(WatchlistSeeder 단일 출처).
+  재료 leaf 라벨 = item_group 값 그대로(출처: 백엔드의 catalog/watchlist.yml).
   2부(2026-12-23): 1부 재련 그룹(재련재료/상급재련/재련보조)은 V10으로 비활성화돼 목록에 오지 않는다 → 2부 그룹으로 교체.
   보석은 2부에 거래소 일반 품목(TrackedItem)이 되어 여기 재료 leaf로 들어온다(1부 경매장 /api/gems 경로는 제거됨).
   화면 구성 개편은 리뉴얼 UI 단계에서.

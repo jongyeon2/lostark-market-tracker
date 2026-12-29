@@ -18,8 +18,8 @@ import java.util.List;
 /**
  * 추적 품목 읽기 전용 엔드포인트. {@code GET /api/items}는 활성 워치리스트를 반환하고(API-01),
  * {@code GET /api/items/{id}/latest}는 cache-aside 조회 모델로 최신가를 제공한다(API-02). 비활성 품목은 목록에서
- * 제외한다. 공개 조회 범위는 활성 워치리스트뿐이다. 품목 생성·삭제는 {@code /api/admin/items} 뒤로 옮겼고(D-04)
- * 여기는 읽기 전용이다.
+ * 제외한다. 공개 조회 범위는 활성 워치리스트뿐이다. 품목은 API가 아니라 명단 파일({@code catalog/watchlist.yml})로
+ * 바꾼다.
  */
 @RestController
 @RunsOn(AppRole.API)
