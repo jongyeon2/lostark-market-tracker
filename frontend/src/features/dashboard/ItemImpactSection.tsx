@@ -62,7 +62,8 @@ export function ItemImpactSection({ itemId }: { itemId: number }) {
 
   /*
     품목이 바뀌어도 limit을 되돌린다. effect가 아니라 렌더링 중에 되돌려야, 늘어난 limit으로 새 품목을
-    한 번 요청하는 일이 없다. 종류·정렬은 품목을 바꿔도 유지한다(같은 조건으로 품목을 비교할 수 있게).
+    한 번 요청하는 일이 없다. 종류·정렬은 같은 카테고리 안에서 품목을 바꾸는 동안 유지한다(카테고리를
+    바꾸면 선택이 풀려 이 컴포넌트가 언마운트되므로 함께 초기화된다).
   */
   const [limitItemId, setLimitItemId] = useState(itemId)
   if (limitItemId !== itemId) {
@@ -279,7 +280,7 @@ function ImpactResults({
           </p>
         ) : null}
         {hasMore && !atMax ? (
-          <Button variant="outline" onClick={onMore} disabled={impact.isFetching}>
+          <Button variant="outline" onClick={onMore} disabled={impact.isFetching || impact.isPlaceholderData}>
             {impact.isFetching ? '불러오는 중…' : `더 보기 (+${LIMIT_STEP})`}
           </Button>
         ) : null}
