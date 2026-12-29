@@ -28,23 +28,23 @@ class CatalogReconcilerConfigTest {
             .withBean(TrackedItemRepository.class, () -> mock(TrackedItemRepository.class))
             .withUserConfiguration(CatalogReconciler.class);
 
-    @Test
-    void productionOnlyCompares(CapturedOutput output) {
-        runner.withPropertyValues("spring.profiles.active=prod").run(context -> {
-            context.getBean(CatalogReconciler.class).run(null);
-
-            assertThat(output).contains("watchlist compared, not applied");
-            verify(context.getBean(TrackedItemRepository.class), never()).saveAll(anyIterable());
-        });
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"dev", "seed"})
-    void localProfilesApplyTheList(String profile) {
+    @ValueSource(strings = {"prod", "dev", "seed"})
+    void appliesTheList(String profile) {
         runner.withPropertyValues("spring.profiles.active=" + profile).run(context -> {
             context.getBean(CatalogReconciler.class).run(null);
 
             verify(context.getBean(TrackedItemRepository.class)).saveAll(anyIterable());
+        });
+    }
+
+    @Test
+    void onlyComparesWhenApplyIsTurnedOff(CapturedOutput output) {
+        runner.withPropertyValues("spring.profiles.active=prod", "catalog.apply=false").run(context -> {
+            context.getBean(CatalogReconciler.class).run(null);
+
+            assertThat(output).contains("watchlist compared, not applied");
+            verify(context.getBean(TrackedItemRepository.class), never()).saveAll(anyIterable());
         });
     }
 
