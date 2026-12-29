@@ -1,12 +1,5 @@
 package com.lostark.tracker.news.client;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.module.paramnames.ParameterNamesModule;
 import com.lostark.tracker.lostark.client.RecordedCall;
 import com.lostark.tracker.lostark.ratelimit.ApiCallGate.Priority;
 import com.lostark.tracker.news.dto.NewsDtos.NewsEvent;
@@ -14,6 +7,13 @@ import com.lostark.tracker.news.dto.NewsDtos.NewsNotice;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -51,7 +51,6 @@ public class LostarkNewsClient {
      * {@code RewardDate})를 허용한다.
      */
     private final ObjectMapper newsMapper = JsonMapper.builder()
-            .addModule(new ParameterNamesModule())
             .propertyNamingStrategy(PropertyNamingStrategies.UPPER_CAMEL_CASE)
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
@@ -120,7 +119,7 @@ public class LostarkNewsClient {
                 return List.of();
             }
             return newsMapper.convertValue(root, type);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (JacksonException e) {
             // 형식이 잘못된 본문. 조회 실패로 드러내어 NewsService가 마지막 캐시를 유지하게 한다(D-07).
             throw new IllegalStateException("Lostark /news parse failure for " + path, e);
         }

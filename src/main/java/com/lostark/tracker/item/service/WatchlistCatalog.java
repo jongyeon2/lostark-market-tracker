@@ -1,11 +1,13 @@
 package com.lostark.tracker.item.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.core.io.Resource;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,8 +30,10 @@ final class WatchlistCatalog {
     private static final String ENGRAVING_GROUP = "각인서";
     private static final Set<String> ROLES = Set.of("MATERIAL", "DEALER", "SUPPORT");
 
-    /** 모르는 필드가 있으면 거부한다(기본값). 그래서 필드 이름의 오타도 걸린다. */
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    /** 모르는 필드가 있으면 거부한다. 그래서 필드 이름의 오타도 걸린다. Jackson 3부터는 기본값이 아니라서 직접 켠다. */
+    private static final ObjectMapper MAPPER = JsonMapper.builder()
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
 
     /** 명단의 한 줄. {@code trades}가 있으면 숫자마다 품목이 하나씩 생긴다. */
     private record Line(String id, String name, String category, String group, String role, String icon,

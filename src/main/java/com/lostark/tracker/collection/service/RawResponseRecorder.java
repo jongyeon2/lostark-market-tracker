@@ -1,10 +1,5 @@
 package com.lostark.tracker.collection.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.databind.node.TextNode;
 import com.lostark.tracker.collection.config.CollectionConfig;
 import com.lostark.tracker.collection.domain.ApiRawResponse;
 import com.lostark.tracker.collection.repository.ApiRawResponseRepository;
@@ -14,6 +9,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.StringNode;
 
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
@@ -65,8 +65,8 @@ public class RawResponseRecorder implements RawResponseSink {
         try {
             STRICT_JSON.readTree(text);
             return text;
-        } catch (JsonProcessingException notJson) {
-            return TextNode.valueOf(text.substring(0, Math.min(text.length(), MAX_NON_JSON_CHARS))).toString();
+        } catch (JacksonException notJson) {
+            return StringNode.valueOf(text.substring(0, Math.min(text.length(), MAX_NON_JSON_CHARS))).toString();
         }
     }
 }

@@ -1,13 +1,13 @@
 package com.lostark.tracker.news.service;
 
 import com.lostark.tracker.news.client.LostarkNewsClient;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lostark.tracker.news.dto.NewsDtos.NewsEvent;
 import com.lostark.tracker.news.dto.NewsDtos.NewsResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.Instant;

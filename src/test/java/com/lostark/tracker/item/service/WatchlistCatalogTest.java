@@ -47,6 +47,8 @@ class WatchlistCatalogTest {
             "- {id: 1, name: 닫지 않은 줄\n",
             // 필드 이름 오타(group -> grup)
             "- {id: 1, name: 품목, category: 50010, grup: 성장재료, role: MATERIAL, icon: use/a.png}\n",
+            // 없어도 되는 필드의 이름 오타(trades -> trade). 넘어가면 거래 조건별 품목이 일반 품목 하나로 바뀐다
+            "- {id: 1, name: 품목, category: 50010, group: 성장재료, role: MATERIAL, icon: use/a.png, trade: [0, 1]}\n",
             // 빠진 값(icon)
             "- {id: 1, name: 품목, category: 50010, group: 성장재료, role: MATERIAL}\n",
             // 같은 필드가 두 번

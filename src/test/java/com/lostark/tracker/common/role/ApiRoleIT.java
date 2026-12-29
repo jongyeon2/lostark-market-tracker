@@ -3,7 +3,7 @@ package com.lostark.tracker.common.role;
 import com.lostark.tracker.support.PostgresRedisContainers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 import org.springframework.test.context.ActiveProfiles;
@@ -31,5 +31,14 @@ class ApiRoleIT extends PostgresRedisContainers {
         mockMvc.perform(get("/api/admin/items")).andExpect(status().isUnauthorized());
 
         assertThat(scheduling.getScheduledTasks()).isEmpty();
+    }
+
+    /** 인터넷에 열린 상태 주소는 {@code /actuator/health} 하나다. 버전을 올려도 새 주소가 저절로 열리면 안 된다. */
+    @Test
+    void exposesOnlyTheHealthSummary() throws Exception {
+        mockMvc.perform(get("/actuator/health")).andExpect(status().isOk());
+        mockMvc.perform(get("/actuator/health/liveness")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/actuator/health/readiness")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/actuator/env")).andExpect(status().isNotFound());
     }
 }
