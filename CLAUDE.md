@@ -26,7 +26,7 @@
 
 ## Architecture
 
-- 백엔드 패키지 `com.lostark.tracker`: 수집(`collect`, `ratelimit`) → 저장(`domain`, `repository`) → 서빙(`cache`, `read`, `web`) + 부가(`gem`, `news`, `backfill`, `admin`, `health`, `security`, `seed`)
+- 백엔드 패키지 `com.lostark.tracker`는 도메인 우선: `item`(수집 대상) · `price`(시세 저장·조회·캐시) · `collection`(수집·백필·수집 상태) · `event`(이벤트·전후 비교) · `coupon` · `news` · `market`(실시간 검색). 각 도메인 안은 `controller/`(관리자용은 `controller/admin/`) · `service/` · `repository/` · `domain/` · `dto/`. 도메인이 아닌 것은 `lostark`(외부 API 클라이언트·레이트리밋) · `common`(보안·예외·설정) · `seed` · `spike`. 설계 근거: `docs/renewal/architecture-v2.md`
 - 프론트: 공용(`src/lib`, `src/components`) + 화면별 `src/features/*`
 - `.planning/`은 과거 개발 과정·의사결정 기록(아카이브, README에서 참조). 새 작업 흐름의 필수 경로가 아니다.
 

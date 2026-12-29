@@ -1,16 +1,16 @@
 package com.lostark.tracker.seed;
 
-import com.lostark.tracker.domain.CollectionRun;
-import com.lostark.tracker.domain.TrackedItem;
-import com.lostark.tracker.repository.CollectionRunRepository;
-import com.lostark.tracker.repository.GameEventRepository;
-import com.lostark.tracker.repository.PriceSnapshotRepository;
-import com.lostark.tracker.repository.TrackedItemRepository;
+import com.lostark.tracker.collection.domain.CollectionRun;
+import com.lostark.tracker.collection.repository.CollectionRunRepository;
+import com.lostark.tracker.event.dto.EventImpactItem;
+import com.lostark.tracker.event.dto.EventImpactResponse;
+import com.lostark.tracker.event.repository.GameEventRepository;
+import com.lostark.tracker.item.domain.TrackedItem;
+import com.lostark.tracker.item.repository.TrackedItemRepository;
+import com.lostark.tracker.price.dto.TimelineResponse;
+import com.lostark.tracker.price.repository.PriceSnapshotRepository;
 import com.lostark.tracker.seed.SyntheticDemoData.SeedSummary;
 import com.lostark.tracker.support.PostgresRedisContainers;
-import com.lostark.tracker.web.dto.EventImpactItem;
-import com.lostark.tracker.web.dto.EventImpactResponse;
-import com.lostark.tracker.web.dto.TimelineResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

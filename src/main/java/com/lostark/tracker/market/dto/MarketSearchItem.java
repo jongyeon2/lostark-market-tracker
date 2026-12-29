@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
  * One row of a {@code POST /markets/items} response as the market-search feature needs it (아바타·모험의 서
- * 실시간 조회). Distinct from {@link com.lostark.tracker.collect.dto.MarketItem}, which the collector uses
+ * 실시간 조회). Distinct from {@link com.lostark.tracker.lostark.dto.MarketItem}, which the collector uses
  * and which deliberately ignores Grade/Icon — this feature SHOWS those, so it maps them.
  *
  * <p>This DTO is used BOTH ways: deserialized from the PascalCase upstream response AND serialized to the

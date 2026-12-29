@@ -209,17 +209,18 @@ npm run dev
 
 ```text
 src/main/java/com/lostark/tracker/
-├── collect/     # 시세 수집
-├── ratelimit/   # Open API 호출 제한 관리
-├── cache/       # Redis 캐시
-├── read/        # 조회 기능
-├── market/      # 아바타 · 모험의 서 조회
-├── gem/         # 보석 시세
+├── item/        # 수집 대상 품목
+├── price/       # 시세 저장 · 조회 · 캐시
+├── collection/  # 시세 수집 · 백필 · 수집 상태
+├── event/       # 게임 이벤트 · 이벤트 전후 가격 변화
+├── coupon/      # 쿠폰
 ├── news/        # 로스트아크 공식 소식
-├── domain/      # 도메인 모델
-├── web/         # API 및 예외 처리
-├── security/    # 관리자 인증
+├── market/      # 아바타 · 모험의 서 조회
+├── lostark/     # Open API 연동 · 호출 제한 관리
+├── common/      # 관리자 인증 · 예외 처리 · 공통 설정
 └── seed/        # 데모 데이터
+
+각 도메인 안은 controller/ · service/ · repository/ · domain/ · dto/ 로 나눈다.
 
 frontend/        # React Frontend
 docs/deploy/     # 배포 및 장애 대응 문서
