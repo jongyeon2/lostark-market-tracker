@@ -24,7 +24,7 @@ import java.time.ZoneOffset;
  * <p>이 엔티티는 조회와 검증(V6에 대한 {@code ddl-auto=validate})에 쓴다. 실제 쓰기는
  * {@link com.lostark.tracker.price.repository.ItemDailyStatRepository}의 멱등 네이티브 upsert이므로, 다시 실행하면
  * 중복 행을 추가하지 않고 {@code avgPrice}를 그 자리에서 갱신한다(D-03). 타임스탬프는 {@code GameEvent}의
- * @PrePersist/@PreUpdate 패턴을 따른다.
+ * {@code @PrePersist}/{@code @PreUpdate} 패턴을 따른다.
  */
 @Entity
 @Table(name = "item_daily_stats")
