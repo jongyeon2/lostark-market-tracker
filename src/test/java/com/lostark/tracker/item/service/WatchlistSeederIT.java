@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * quick-260811 전율), {@link SyntheticDemoData}가 키나 네트워크 없이 그 새 품목들의 합성 이력을 채운다는
  * 것(SEED-02)을 증명한다. 모두 Testcontainers에서 실행한다.
  *
- * <p>{@code WatchlistSeeder}가 비활성인({@code @Profile({dev,seed})}) {@code test} 프로필에서 실행된다. 그래서
+ * <p>{@code WatchlistSeeder}가 비활성인({@code @Profile({dev,seed,prod})}) {@code test} 프로필에서 실행된다. 그래서
  * 주입받은 리포지토리로 시더를 직접 만들어 {@code run(null)}을 호출한다. 프로필을 조작하지 않고 완전히 통제되며,
  * 외부 API를 건드리지 않아 키가 필요 없다. {@code SyntheticDemoData}는 프로필이 없는 일반 {@code @Component}라
  * 그대로 주입받는다. 새 품목을 받아들이는 데 그 소스를 한 줄도(0 changes) 바꿀 필요가 없다는 근거가 이
@@ -52,8 +52,8 @@ class WatchlistSeederIT extends PostgresRedisContainers {
     CollectionRunRepository collectionRunRepository;
 
     // clean()에서 테스트마다 고정된 시계로 생성해 seed()의 10분 격자 타임스탬프를 결정적으로 만든다. 실제 시계의
-    // now()를 쓰면 첫 seed()(삽입 25k건, 수십 초)와 두 번째 seed()가 10분 격자 경계를 걸칠 수 있다 → 타임스탬프가
-    // 달라짐 → 멱등성이 깨짐(불안정한 테스트). 운영에서는 부팅 때 seed()를 한 번만 호출하므로, 시계 고정은
+    // now()를 쓰면 첫 seed()(88품목 × 1,152틱 ≈ 10만 건 삽입)와 두 번째 seed()가 10분 격자 경계를 걸칠 수 있다
+    // → 타임스탬프가 달라짐 → 멱등성이 깨짐(불안정한 테스트). 운영에서는 부팅 때 seed()를 한 번만 호출하므로, 시계 고정은
     // 테스트만을 위한 장치이고 제품 동작은 바뀌지 않는다.
     private SyntheticDemoData syntheticDemoData;
 

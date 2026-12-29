@@ -54,8 +54,8 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
     @BeforeEach
     void setUp() {
         itemDailyStatRepository.deleteAll();
-        // 숫자로 된 외부 id(러너가 Long.parseLong으로 파싱한다). V3 유니크 제약을 피하려고 실행마다 고유하게
-        // 만든다.
+        // 숫자로 된 외부 id(러너가 Long.parseLong으로 파싱한다). 품목 식별 유니크 제약(V11)을 피하려고
+        // 실행마다 고유하게 만든다.
         material = trackedItemRepository.save(new TrackedItem(
                 "9" + System.nanoTime(), "운명의 파괴석 결정", "50010", null, "재련재료", "MATERIAL"));
         engraving = trackedItemRepository.save(new TrackedItem(

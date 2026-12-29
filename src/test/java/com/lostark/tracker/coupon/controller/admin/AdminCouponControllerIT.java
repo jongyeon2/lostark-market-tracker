@@ -30,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 찍은 created_at/updated_at, 목록 GET은 expires_at 오름차순(만료 포함), PUT은 code/reward/expiresAt 전체 교체와
  * updated_at 전진, DELETE 204, 없는 id에 대한 PUT/DELETE 404, @Valid 위반 400. 404/400 본문은 모두
  * {timestamp,status,error,message} 계약으로 확인한다. 인증 게이트 사례도 추가한다. X-Admin-Secret 없는 POST는 401
- * 계약을 반환한다(SPEC: 비밀값 없는 요청은 401). 인증이 필요한 호출은 모두 X-Admin-Secret을 보낸다.
+ * 계약을 반환한다(SPEC: 비밀값 없는 요청은 401). 이 401 사례를 뺀 나머지 호출은 모두
+ * X-Admin-Secret을 보낸다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")

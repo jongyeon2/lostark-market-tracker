@@ -83,7 +83,7 @@ class AdminEventControllerIT extends PostgresRedisContainers {
 
     @Test
     void createNewClassEventPersistsAdditiveEnumValue() {
-        // v1.5(EVT-01): additive event types(NEW_CLASS/NEW_RAID/GENERAL_PATCH)가 바인딩·영속을 왕복한다.
+        // v1.5(EVT-01): 추가된 이벤트 유형(NEW_CLASS/NEW_RAID/GENERAL_PATCH)가 바인딩·영속을 왕복한다.
         // 차원술사 출시발 각인서 시세 변동을 NEW_CLASS로 상관 기록하는 시나리오.
         GameEventRequest request = new GameEventRequest(EventType.NEW_CLASS, "차원술사 출시", JAN, "신규 직업");
 

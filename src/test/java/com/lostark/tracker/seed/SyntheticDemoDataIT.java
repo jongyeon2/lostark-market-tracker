@@ -34,8 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code change_rate}를 가진 이벤트를 ≥1개 반환한다. 두 번째 {@code seed()}가 멱등이라는 것(스냅샷 수 그대로)도
  * 증명한다.
  *
- * <p>{@code WatchlistSeeder}가 비활성인({@code @Profile({dev,seed})}) {@code test} 프로필에서 실행되므로, 활성 품목
- * 픽스처를 직접 만들고 {@code seed()}를 직접 호출한다. 조회 기간은 시더가 쓰는 것과 같은 {@link Clock}에서
+ * <p>{@code WatchlistSeeder}가 비활성인({@code @Profile({dev,seed,prod})}) {@code test} 프로필에서 실행되므로, 활성
+ * 품목 픽스처를 직접 만들고 {@code seed()}를 직접 호출한다. 조회 기간은 시더가 쓰는 것과 같은 {@link Clock}에서
  * 구하므로, 실제 시각과 관계없이 항상 합성 구간을 포함한다.
  *
  * <p>🔑 그 시계는 앱의 {@code Clock.systemUTC()} 빈이 아니라 테스트마다 멈춰 둔 시계({@link #frozenClock})다.

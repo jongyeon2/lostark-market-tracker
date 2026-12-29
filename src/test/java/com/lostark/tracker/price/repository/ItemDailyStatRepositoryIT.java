@@ -38,7 +38,7 @@ class ItemDailyStatRepositoryIT extends PostgresRedisContainers {
     void clean() {
         // 이 계획에서 추가한 테이블만 비운다. price_snapshot은 절대 건드리지 않고(Core Value 가드) tracked_item
         // 전체 삭제도 하지 않는다(공유 Testcontainers DB에서는 다른 테스트의 price_snapshot 행이 FK로 막는다).
-        // 실행마다 고유한 external_item_id로 V3 유니크 제약을 피한다.
+        // 실행마다 고유한 external_item_id로 품목 식별 유니크 제약(V11)을 피한다.
         itemDailyStatRepository.deleteAll();
         String externalId = "IDS-IT-" + System.nanoTime();
         itemId = trackedItemRepository.save(new TrackedItem(externalId, "융화 재료", "50010")).getId();

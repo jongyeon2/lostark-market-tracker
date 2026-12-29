@@ -136,7 +136,7 @@ public class WatchlistSeeder implements ApplicationRunner {
             new SeedItem("67410303", "혼돈의 젬 : 침식", "230000", ICON_BASE + "use_13_113.png", "아크그리드젬", "MATERIAL"),
             new SeedItem("67410403", "혼돈의 젬 : 왜곡", "230000", ICON_BASE + "use_13_114.png", "아크그리드젬", "MATERIAL"),
             new SeedItem("67410503", "혼돈의 젬 : 붕괴", "230000", ICON_BASE + "use_13_115.png", "아크그리드젬", "MATERIAL"),
-            // 딜러 각인서 11 (role_group=DEALER, item_group=각인서, category=40000, Grade=유물) — all use_9_25.png.
+            // 딜러 각인서 11 (role_group=DEALER, item_group=각인서, category=40000, Grade=유물) — 모두 use_9_25.png.
             new SeedItem("65200505", "유물 원한 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
             new SeedItem("65201005", "유물 예리한 둔기 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
             new SeedItem("65202805", "유물 저주받은 인형 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
@@ -152,7 +152,7 @@ public class WatchlistSeeder implements ApplicationRunner {
             //   못 챙겨 수요 발생 / 속전속결 — 신규 직업 트레이서의 드로우 기술용.
             new SeedItem("65204305", "유물 정밀 단도 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
             new SeedItem("65204005", "유물 속전속결 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "DEALER"),
-            // 서포터 각인서 7 (role_group=SUPPORT, item_group=각인서, category=40000, Grade=유물) — all use_9_25.png.
+            // 서포터 각인서 7 (role_group=SUPPORT, item_group=각인서, category=40000, Grade=유물) — 모두 use_9_25.png.
             new SeedItem("65203405", "유물 각성 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "SUPPORT"),
             new SeedItem("65204105", "유물 전문의 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "SUPPORT"),
             new SeedItem("65200805", "유물 구슬동자 각인서", "40000", ICON_BASE + "use_9_25.png", "각인서", "SUPPORT"),

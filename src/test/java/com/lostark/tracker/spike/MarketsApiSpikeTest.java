@@ -220,8 +220,8 @@ class MarketsApiSpikeTest extends PostgresRedisContainers {
             }
         }
 
-        // 3) 아크그리드 젬 probe — search '젬' in 아크그리드재료(230000). 0 rows => 젬은 경매장(AUCTIONS,
-        //    Phase 24)에 있고 MARKETS엔 없음을 의미. Metadata only.
+        // 3) 아크그리드 젬 확인. 아크그리드재료(230000)에서 '젬'을 검색한다. 0행이면 젬은 경매장(AUCTIONS,
+        //    Phase 24)에 있고 MARKETS엔 없음을 의미. 메타데이터만 출력한다.
         try {
             ResponseEntity<String> gem = client.searchMarketItems(ARKGRID_CATEGORY, "젬");
             System.out.println("=== SPIKE 21 arkgrid gem cat=" + ARKGRID_CATEGORY + " name='젬' STATUS = " + gem.getStatusCode());
@@ -252,8 +252,8 @@ class MarketsApiSpikeTest extends PostgresRedisContainers {
     }
 
     /**
-     * Phase 22b (MKT-02): confirm whether 상급 재련(야금술/재봉술)에 [19-20] tier가 존재하는지 — 가격
-     * 오름차순 page 1은 상위 tier를 가리므로 DESC(비싼 것 먼저) p1 + ASC p2로 열거. Metadata only.
+     * Phase 22b (MKT-02): 상급 재련(야금술/재봉술)에 [19-20] tier가 존재하는지 확인한다 — 가격
+     * 오름차순 page 1은 상위 tier를 가리므로 DESC(비싼 것 먼저) p1 + ASC p2로 열거. 메타데이터만 출력한다.
      */
     @Test
     void captureAdvancedHoningTiers() {
@@ -273,7 +273,8 @@ class MarketsApiSpikeTest extends PostgresRedisContainers {
      * Quick task 260714 (MKT-02 후속): 진짜 상급 재련 재료 = 장인의 야금술(무기)/장인의 재봉술(방어구)
      * 1~4단계. "야금술 : 업화 [19-20]" 계열은 일반 재련 성공률 보조 재료로 별개(재분류 대상). 이름검색
      * '장인의 야금술'/'장인의 재봉술'(부분일치)로 4단계 전부 열거 — 단계별 등급이 다르므로 DESC(비싼 것
-     * 먼저)·ASC p1 둘 다 찍어 상·하위 단계를 모두 잡는다. Metadata only(Id/Name/Grade/Icon), no prices.
+     * 먼저)·ASC p1 둘 다 찍어 상·하위 단계를 모두 잡는다. 메타데이터(Id/Name/Grade/Icon)만 다루고
+     * 가격은 없다.
      */
     @Test
     void captureRefineMasterBooks() throws java.io.IOException {

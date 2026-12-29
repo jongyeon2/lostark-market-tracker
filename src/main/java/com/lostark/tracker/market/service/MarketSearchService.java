@@ -61,7 +61,7 @@ public class MarketSearchService {
     private static final Map<String, String> SORT = Map.of(
             "min_price", "CURRENT_MIN_PRICE",
             "recent_price", "RECENT_PRICE");
-    /** Frontend direction -> upstream SortCondition. ASC = 낮은가격순, DESC = 높은가격순. */
+    /** 프론트 정렬 방향 -> 업스트림 SortCondition. ASC = 낮은가격순, DESC = 높은가격순. */
     private static final Map<String, String> DIRECTION = Map.of(
             "asc", "ASC",
             "desc", "DESC");
