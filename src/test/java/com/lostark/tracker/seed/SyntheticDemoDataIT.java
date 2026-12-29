@@ -42,8 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@link SyntheticDemoData#seed()}는 호출할 때마다 시계에서 10분 틱 격자를 다시 구한다. 그래서 두 {@code seed()}
  * 호출이 격자 경계를 걸치면 서로 다른 격자를 계산하고 두 번째 호출이 새 틱을 써서, 아래 두 번 시드하는 테스트 두
  * 개가 확인하는 멱등성이 깨진다. 가정이 아니라 실제로 CI가 정확히 {@code 05:30:00.785Z}에
- * 실패했다(quick-260723-kcs). {@code CatalogReconcilerIT}도 같은 이유로 시계를 고정하는데(quick-260713-mur), 당시 이
- * 클래스는 빠뜨렸다.
+ * 실패했다(quick-260723-kcs).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")

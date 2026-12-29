@@ -76,9 +76,12 @@ final class WatchlistCatalog {
         try (InputStream in = resource.getInputStream()) {
             Object yaml = new Yaml(new SafeConstructor(options)).load(in);
             // "trades:"처럼 값을 빠뜨리면 필드가 없는 것과 똑같이 읽혀, 거래 조건별 품목이 일반 품목으로 바뀐다.
-            if (yaml instanceof List<?> lines && lines.stream()
-                    .anyMatch(line -> line instanceof Map<?, ?> fields && fields.containsValue(null))) {
-                throw new IllegalStateException("a field has no value");
+            if (yaml instanceof List<?> lines) {
+                for (Object line : lines) {
+                    if (line instanceof Map<?, ?> fields && fields.containsValue(null)) {
+                        throw new IllegalStateException("a field has no value: " + line);
+                    }
+                }
             }
             return MAPPER.convertValue(yaml, new TypeReference<List<Line>>() {
             });
@@ -95,7 +98,7 @@ final class WatchlistCatalog {
                 && matches(line.group(), "\\S.*\\S")
                 && matches(line.icon(), "[\\w/]+\\.png")
                 && line.role() != null && ROLES.contains(line.role())
-                // 화면이 각인서는 역할로, 나머지는 그룹으로 분류한다(categories.ts). 어긋나면 어디에도 나오지 않는다.
+                // 화면이 각인서는 역할로, 나머지는 그룹으로 분류한다(categories.ts). 어긋나면 아무 데도 안 나오거나 두 곳에 나온다.
                 && ENGRAVING_GROUP.equals(line.group()) != "MATERIAL".equals(line.role())
                 && (line.trades() == null || !line.trades().isEmpty()
                         && line.trades().stream().allMatch(trade -> trade != null && trade >= 0));

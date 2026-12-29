@@ -9,6 +9,7 @@ collection:
   initial-delay-ms: 10000
 
 # 명단으로 바꾼 뒤 첫 배포는 비교만 한다. 운영 로그에서 바뀔 것이 0건인지 확인한 뒤 이 블록을 지운다.
+# (그때 CatalogReconcilerConfigTest의 운영 검증도 "적용한다"로 바꾼다)
 catalog:
   apply: false
 

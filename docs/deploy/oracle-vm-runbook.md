@@ -351,7 +351,7 @@ docker logs lostark-price-tracker-worker-1 2>&1 | grep -A 5 watchlist
 | `watchlist not applied — collection continues …` | 명단을 읽지 못했거나 DB 오류다. 이어지는 예외 내용을 본다 |
 
 - 뒤의 두 경우에도 수집은 DB에 있던 품목으로 계속된다.
-- **롤백(§10.4)으로 품목이 되돌아오는지는 이미지에 따라 다르다.** 명단 적용이 켜진 이미지끼리면 그 이미지에 든 명단이 다시 적용된다(멈출 품목이 한도를 넘으면 적용되지 않는다). 적용을 켜기 전 이미지(명단을 비교만 하거나 명단이 없던 버전)로 되돌리면 **멈춘 품목은 멈춘 채로 남는다.** 이때는 명단을 고친 PR을 배포하거나, 급하면 `UPDATE tracked_item SET active = true WHERE id IN (…);`으로 켠다.
+- **롤백(§10.4)으로 품목이 되돌아오는지는 이미지에 따라 다르다.** 명단 적용이 켜진 이미지끼리면 그 이미지에 든 명단이 다시 적용된다(멈출 품목이 한도를 넘으면 적용되지 않는다). 적용을 켜기 전 이미지(명단을 비교만 하거나 명단이 없던 버전)로 되돌리면 **멈춘 품목은 멈춘 채로 남는다.** 이때는 명단을 고친 PR을 배포하거나, 급하면 `UPDATE tracked_item SET active = true WHERE external_item_id IN ('66112730');`처럼 켠다. 번호는 명단과 로그에 나오는 거래소 번호다. 거래 조건별 품목 하나만 켤 때는 `AND trade_remain_count = 0`처럼 조건을 더한다.
 
 ## 10. 자동 배포 (CI/CD 파이프라인) · 운영 Runbook
 
