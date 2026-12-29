@@ -1,42 +1,48 @@
-## Project
+# Loaket: 로스트아크 거래소 시세 서비스
 
-**로스트아크 거래소 시세 수집·분석 파이프라인 (Lostark Price Tracker)**
+로스트아크 거래소의 시세를 10분마다 모아 저장하고, 가격 흐름과 게임 이벤트 전후의 변화를 보여 준다. <https://loaket.kr>에서 운영 중이다.
 
-레이트리밋이 걸린 로스트아크 거래소(MARKETS) Open API에서 시세를 주기적으로 수집해 시계열로 적재하고, Redis 캐시 계층으로 서빙하며, 관리자가 등록한 주요 게임 이벤트와 가격 변동을 시점 상관시키는 백엔드 데이터 파이프라인이다. 신입 백엔드 개발자의 **설명 가능한 엔지니어링 실력**을 증명하기 위한 포트폴리오 프로젝트로, 도메인은 게임이지만 구조는 금융 마켓 데이터 파이프라인과 동일하다. 대상 청중은 신입 백엔드 채용 면접관과 본인(로아 유저)이다.
+- **가장 중요한 것은 시세를 빠짐없이 모으는 일이다.** 다른 기능이 고장 나도 수집은 계속되어야 한다.
+- 신입 백엔드 개발자의 포트폴리오다. 면접에서 **왜 이렇게 만들었는지 설명할 수 있는 코드**를 쓴다.
+- 서버 1대로 운영하는 작은 서비스라 MSA, Kafka, Spring Batch는 쓰지 않기로 했다.
 
-**Core Value:** **레이트리밋이 걸린 외부 마켓 API에서 시세를 빠짐없이 수집해 시계열로 쌓고, 캐시로 안정적으로 서빙한다.** 다른 모든 게 실패해도 이 수집·저장·서빙 파이프라인은 동작해야 한다. event-impact(이벤트 상관)는 그 위에 얹는 헤드라인 기능이며, 수집 신뢰성이 흔들리면 상관 분석은 나쁜 데이터 위 장식 수학이 된다.
+## 확인 방법
 
-### Constraints
+- **서버:** `./gradlew build` (Docker가 켜져 있어야 한다)
+- **화면:** `frontend/`에서 `npm run build`. 화면에는 자동 테스트가 없으므로 바꾼 화면은 직접 띄워서 본다.
 
-- **Timeline**: 약 1개월 (단일 개발자)
-- **Tech stack**: Java / Spring Boot / JPA / Redis / **PostgreSQL** — MySQL 전용 SQL·타입 미사용
-- **DB 환경**: 개발 = docker-compose `postgres` 컨테이너, 테스트 = Testcontainers PostgreSQL (로컬·CI 동일 메커니즘)
-- **제외 기술**: MSA · Kafka · Spring Batch (명시적 제외)
-- **API**: 로스트아크 개발자 포털 JWT 키(재발급 가능), `Authorization: bearer {token}`, 레이트리밋 키당 분당 100회(정확 수치 Task 0 확인)
-- **데이터 소스**: 거래소(MARKETS)만. 경매장/보석은 v2
-- **착수 게이트**: Task 0(API 검증 스파이크) 전엔 데이터 모델 미확정 — 특히 avg_price/trade_count 실제 제공 여부
+## 코드를 둘 곳
 
-## Technology Stack
+- **서버:** 기능별 폴더(`item`, `price`, `collection` 등) 안에서 `controller`, `service`, `repository`, `domain`, `dto`로 나눈다.
+- **화면:** 한 화면에서만 쓰면 `frontend/src/features/`, 여러 화면이 함께 쓰면 `components/`나 `lib/`에 둔다.
 
-- **Backend**: Java 21, Spring Boot 3.4 (web · data-jpa · data-redis · security · actuator · validation), Flyway (`src/main/resources/db/migration`)
-- **DB / Cache**: PostgreSQL 16, Redis 7 (레이트리밋 토큰버킷 Lua: `src/main/resources/redis/token_bucket.lua`)
-- **Test**: JUnit 5, Testcontainers (PostgreSQL · Redis) — `./gradlew build`
-- **Frontend** (`frontend/`): React 19, TypeScript, Vite 6, Tailwind v4, shadcn 스타일 UI, TanStack Query, zod, Recharts — `npm run build` (= `tsc -b && vite build`)
-- **Infra**: Docker Compose, Caddy, GitHub Actions, GHCR, Oracle Cloud ARM VM, Tailscale
+## 지켜야 할 규칙
 
-## Architecture
+- **수집 품목은 `src/main/resources/catalog/watchlist.yml`에서만 바꾼다.** 서버가 켜질 때 DB를 이 명단에 맞추므로 DB를 직접 고치거나 Flyway 파일을 만들지 않는다.
+- **로스트아크 API는 `lostarkRestClientBuilder`로만 부르고, 호출마다 종류(`Priority`)를 표시한다.** 1분에 100번까지만 부를 수 있어서 `ApiCallGate` 한 곳에서 횟수를 센다.
+- **새 컨트롤러에는 `@RunsOn(AppRole.API)`, 새 예약 작업에는 `@RunsOn(AppRole.WORKER)`를 붙인다.** 운영에서는 조회(`api`)와 수집(`worker`)을 따로 띄운다. `worker`가 둘이면 같은 시세를 두 번 모으므로 항상 1개만 띄운다.
+- **DB 변경은 추가만 한다.** 배포 중에는 이전 버전이 새 DB를 함께 쓴다. 컬럼을 지우거나 이름을 바꾸는 일은 그 컬럼을 쓰지 않는 버전을 배포한 뒤에 따로 한다.
+- **이미 적용된 Flyway 파일은 고치지 않는다.** 고치면 서버가 켜지지 않는다.
+- **게임 내용은 추측하지 않는다.** 모르면 물어본다.
+- **주석과 문서는 쉬운 한국어로 쓴다.**
 
-- 백엔드 패키지 `com.lostark.tracker`는 도메인 우선: `item`(수집 대상) · `price`(시세 저장·조회·캐시) · `collection`(수집·백필·수집 상태) · `event`(이벤트·전후 비교) · `coupon` · `news` · `market`(실시간 검색). 각 도메인 안은 `controller/`(관리자용은 `controller/admin/`) · `service/` · `repository/` · `domain/` · `dto/`. 도메인이 아닌 것은 `lostark`(외부 API 클라이언트·레이트리밋) · `common`(보안·예외·설정·실행 역할) · `seed` · `spike`. 설계 근거: `docs/renewal/architecture-v2.md`
-- 실행 역할(`app.role`): 운영은 같은 이미지를 `worker`(수집·백필·소식·시드·Flyway)와 `api`(조회·관리자) 두 컨테이너로 띄운다. 로컬·테스트는 `all`. 새 컨트롤러에는 `@RunsOn(AppRole.API)`, 새 예약 작업·기동 러너에는 `@RunsOn(AppRole.WORKER)`를 붙인다(빠뜨리면 `AppRoleTest`가 실패). worker는 항상 1개만.
-- 프론트: 공용(`src/lib`, `src/components`) + 화면별 `src/features/*`
-- `.planning/`은 과거 개발 과정·의사결정 기록(아카이브, README에서 참조). 새 작업 흐름의 필수 경로가 아니다.
+## 놓치기 쉬운 것
 
-## Deployment
+- 명단에 새 `group`을 만들면 `frontend/src/features/_shared/categories.ts`에도 더한다. 빠뜨리면 오류 없이 화면에서만 안 보인다.
+- 브라우저 보안 정책(CSP)은 운영에만 있어 내 컴퓨터에서는 문제가 드러나지 않는다. 인라인 스크립트, 외부 주소, 글꼴을 더할 때는 `frontend/Caddyfile`의 정책과 맞는지 본다.
+- `frontend/Caddyfile`은 자동으로 검사하지 않는다. 고쳤으면 머지 전에 `caddy validate`로 확인한다.
+- `.env`는 `source`로 읽지 않는다. API 키에 공백이 있어 키 일부가 화면에 찍힌다.
 
-**`main`에 머지하면 테스트·이미지 빌드까지 자동, 운영 배포(`deploy` job)는 GitHub environment `production`의 필수 승인(jongyeon2) 후 실행된다** (`.github/workflows/ci.yml`, 저장소 변수 `DEPLOY_ENABLED=true`). 승인은 Actions 실행 화면의 Review deployments.
+## 배포
 
-- 문서·기록만 바뀐 push(`docs/`, `.planning/`, `frontend/docs/`, `*.md`, `.gitignore`, `.github/dependabot.yml`)는 `changes` job이 판정해 `images`·`deploy`를 skip한다. 이 목록 밖 파일이 하나라도 바뀌면 배포된다.
-- 흐름: `backend` + `frontend` 테스트 → `changes`(경로 판정) → `images`(arm64 이미지를 GHCR에 push, 태그 `sha-<7자리>`·`latest`) → `deploy`(Tailscale SSH → VM에서 `docker compose pull` → worker 교체·헬스 대기 → api·caddy 교체 → `https://loaket.kr` 스모크)
-- Flyway 마이그레이션은 앱 기동 시 운영 DB에 자동 적용된다 — 마이그레이션 포함 변경은 특히 신중히.
-- Caddyfile 변경은 CI가 검증하지 않는다(배포 스모크가 유일 게이트) — 머지 전 로컬 검증.
-- 작업은 브랜치 → PR(CI 그린) → main 머지 순서. main에 직접 push하지 않는다.
+1. 브랜치에서 작업하고 PR을 올린다. `main`에 직접 올리지 않는다.
+2. 머지하면 테스트와 이미지 만들기까지 자동으로 진행된다. 문서만 바뀌었으면 여기서 끝난다.
+3. GitHub Actions에서 승인해야 운영에 반영된다. DB 변경도 이때 자동으로 적용된다.
+
+## 필요할 때 볼 문서
+
+- **구조를 바꿀 때:** `docs/renewal/architecture-v2.md` (그렇게 정한 이유)
+- **품목이나 게임 데이터를 다룰 때:** `docs/renewal/part2-domain.md`
+- **서버 운영과 장애 대응:** `docs/deploy/oracle-vm-runbook.md`
+- **로컬 실행과 전체 폴더 설명:** `README.md`
+- **지난 기록:** `.planning/`, `docs/specs/` (지금과 다를 수 있다)
