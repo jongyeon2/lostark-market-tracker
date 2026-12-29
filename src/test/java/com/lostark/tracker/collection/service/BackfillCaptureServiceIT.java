@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 
 /**
  * YDayAvgPrice 백필 저장(Phase 17.4, plan 02)을 Testcontainers에서 고정한다: 소수를 보존한 KST 전날 날짜 기록, 멱등
- * 재저장, null이면 무동작, fail-open 계약(리포지토리 오류가 수집 틱으로 절대 전파되지 않음). stat_date가
+ * 재저장, null이나 0이면 무동작, fail-open 계약(리포지토리 오류가 수집 틱으로 절대 전파되지 않음). stat_date가
  * 결정적이도록 시계를 고정하며, 실제 API는 호출하지 않는다(ItemFetchResult를 직접 만든다).
  */
 @SpringBootTest
@@ -85,6 +85,22 @@ class BackfillCaptureServiceIT extends PostgresRedisContainers {
     void nullYDayAvgPriceIsNoOp() {
         service.captureYDayAvg(item, ItemFetchResult.success(item.getId(), 145500L, null, null, FETCHED_AT));
         assertThat(itemDailyStatRepository.findAll()).isEmpty();
+    }
+
+    /** 거래소는 어제 거래가 없던 품목의 YDayAvgPrice를 0으로 준다. 평균이 0골드라는 뜻이 아니다. */
+    @Test
+    void zeroYDayAvgPriceMeansNoTradeAndIsNotStored() {
+        service.captureYDayAvg(item, ItemFetchResult.success(item.getId(), 145500L, null, 0.0, FETCHED_AT));
+        assertThat(itemDailyStatRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void zeroYDayAvgPriceDoesNotOverwriteStoredAverage() {
+        service.captureYDayAvg(item, ItemFetchResult.success(item.getId(), 145500L, null, 147007.4, FETCHED_AT));
+        service.captureYDayAvg(item, ItemFetchResult.success(item.getId(), 145500L, null, 0.0, FETCHED_AT));
+
+        assertThat(itemDailyStatRepository.findAll()).singleElement()
+                .satisfies(row -> assertThat(row.getAvgPrice()).isEqualByComparingTo(new BigDecimal("147007.4")));
     }
 
     @Test
