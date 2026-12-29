@@ -51,12 +51,13 @@ public class LostarkApiClient {
      * {@code categoryCode}(말단 코드)의 거래소 목록을 {@code itemName}으로 걸러 조회한다. 파싱한 응답 전체를
      * 반환하며, 원하는 품목은 호출자가 Id로 찾는다(D-05).
      *
+     * @param collectionRunId 응답 원본에 함께 남길 수집 실행 id(없으면 null). 요청 내용에는 영향이 없다
      * @throws AuthApiException 401/403 (치명적, 재시도 금지)
      * @throws RateLimitedApiException 429 (Retry-After가 있으면 함께 전달)
      * @throws TransientApiException 5xx 또는 I/O / 읽기 타임아웃 (재시도 가능)
      * @throws NonRetryableApiException 그 밖의 4xx (가볍게 건너뜀)
      */
-    public MarketItemsResponse searchMarketItems(String categoryCode, String itemName) {
+    public MarketItemsResponse searchMarketItems(String categoryCode, String itemName, Long collectionRunId) {
         String requestBody = """
                 {
                   "Sort": "CURRENT_MIN_PRICE",
@@ -70,6 +71,8 @@ public class LostarkApiClient {
         try {
             return restClient.post()
                     .uri("/markets/items")
+                    .attribute(RecordedCall.ATTRIBUTE, new RecordedCall(
+                            "POST /markets/items", categoryCode + ":" + itemName, collectionRunId))
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(requestBody)
                     .retrieve()
@@ -127,6 +130,8 @@ public class LostarkApiClient {
         try {
             ItemDetailResponse[] details = restClient.get()
                     .uri("/markets/items/{id}", itemId)
+                    .attribute(RecordedCall.ATTRIBUTE, new RecordedCall(
+                            "GET /markets/items/{id}", String.valueOf(itemId), null))
                     .retrieve()
                     .onStatus(s -> s.value() == 401 || s.value() == 403,
                             (req, res) -> {

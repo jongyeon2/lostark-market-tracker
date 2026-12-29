@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.module.paramnames.ParameterNamesModule;
+import com.lostark.tracker.lostark.client.RecordedCall;
 import com.lostark.tracker.news.dto.NewsDtos.NewsEvent;
 import com.lostark.tracker.news.dto.NewsDtos.NewsNotice;
 import org.springframework.beans.factory.annotation.Value;
@@ -103,7 +104,11 @@ public class LostarkNewsClient {
      * 되어 호출자로 전파된다.
      */
     private <T> List<T> readArray(String path, TypeReference<List<T>> type) {
-        String body = restClient.get().uri(path).retrieve().body(String.class);
+        String body = restClient.get()
+                .uri(path)
+                .attribute(RecordedCall.ATTRIBUTE, new RecordedCall("GET " + path, null, null))
+                .retrieve()
+                .body(String.class);
         if (body == null || body.isBlank()) {
             return List.of();
         }

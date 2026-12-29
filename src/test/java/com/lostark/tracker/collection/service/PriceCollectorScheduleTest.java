@@ -1,6 +1,7 @@
 package com.lostark.tracker.collection.service;
 
 import com.lostark.tracker.collection.domain.CollectionRun;
+import com.lostark.tracker.collection.repository.CollectionItemResultRepository;
 import com.lostark.tracker.collection.repository.CollectionRunRepository;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
 import com.lostark.tracker.price.repository.PriceSnapshotRepository;
@@ -33,7 +34,8 @@ class PriceCollectorScheduleTest {
     private final CollectionRunRepository collectionRunRepository = mock(CollectionRunRepository.class);
 
     private final PriceCollector collector = new PriceCollector(mock(ItemFetchService.class), trackedItemRepository,
-            mock(PriceSnapshotRepository.class), collectionRunRepository, mock(LatestPriceCache.class),
+            mock(PriceSnapshotRepository.class), collectionRunRepository,
+            mock(CollectionItemResultRepository.class), mock(LatestPriceCache.class),
             mock(BackfillCaptureService.class), mock(CollectionHeartbeat.class),
             Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), 2, 3);
 

@@ -1,6 +1,9 @@
 package com.lostark.tracker.collection.service;
 
+import com.lostark.tracker.collection.domain.CollectionItemResult;
 import com.lostark.tracker.collection.domain.CollectionRun;
+import com.lostark.tracker.collection.domain.ItemOutcome;
+import com.lostark.tracker.collection.repository.CollectionItemResultRepository;
 import com.lostark.tracker.collection.repository.CollectionRunRepository;
 import com.lostark.tracker.common.role.AppRole;
 import com.lostark.tracker.common.role.RunsOn;
@@ -37,8 +40,9 @@ import java.util.stream.Collectors;
  * 다음을 수행한다. {@code collection_run}을 RUNNING으로 열고, 틱 전체가 공유하는 정규화된 {@code collected_at}
  * 하나를 계산한다(D-15). {@link ItemFetchService}로 활성 품목 조회를 비동기로 fan-out하고,
  * {@code allOf().get(...)}으로 기다린다. 이때 호출별 타임아웃과 틱 간격보다 짧은 전체 타임아웃을 함께 건다(D-07,
- * 유일한 CRITICAL 실패 모드). 성공한 결과만 저장하고(멱등, UNIQUE, D-16), 느리거나 실패한 품목은 스냅샷 없이 실행
- * 건수에만 반영한다. 마지막으로 건수와 건수 기반 상태로 실행을 마무리한다(02-03에서 더 세분화).
+ * 유일한 CRITICAL 실패 모드). 성공한 결과만 스냅샷으로 저장하고(멱등, UNIQUE, D-16), 느리거나 실패한 품목은 실행 건수에
+ * 반영한다. 마지막으로 건수와 건수 기반 상태로 실행을 마무리하고(02-03에서 더 세분화), 품목마다 어떻게 끝났는지를
+ * {@code collection_item_result}에 남긴다.
  */
 @Component
 @RunsOn(AppRole.WORKER)
@@ -59,6 +63,7 @@ public class PriceCollector {
     private final TrackedItemRepository trackedItemRepository;
     private final PriceSnapshotRepository priceSnapshotRepository;
     private final CollectionRunRepository collectionRunRepository;
+    private final CollectionItemResultRepository itemResultRepository;
     private final LatestPriceCache latestPriceCache;
     private final BackfillCaptureService backfillCaptureService;
     private final CollectionHeartbeat heartbeat;
@@ -70,6 +75,7 @@ public class PriceCollector {
                           TrackedItemRepository trackedItemRepository,
                           PriceSnapshotRepository priceSnapshotRepository,
                           CollectionRunRepository collectionRunRepository,
+                          CollectionItemResultRepository itemResultRepository,
                           LatestPriceCache latestPriceCache,
                           BackfillCaptureService backfillCaptureService,
                           CollectionHeartbeat heartbeat,
@@ -80,6 +86,7 @@ public class PriceCollector {
         this.trackedItemRepository = trackedItemRepository;
         this.priceSnapshotRepository = priceSnapshotRepository;
         this.collectionRunRepository = collectionRunRepository;
+        this.itemResultRepository = itemResultRepository;
         this.latestPriceCache = latestPriceCache;
         this.backfillCaptureService = backfillCaptureService;
         this.heartbeat = heartbeat;
@@ -150,13 +157,13 @@ public class PriceCollector {
                     .map(i -> new ItemFetchService.FetchTarget(i.getId(), i.getExternalItemId(), i.getTradeRemainCount()))
                     .toList();
             CompletableFuture<List<ItemFetchResult>> groupFuture = fetchService
-                    .fetchGroup(targets, first.getCategory(), first.getDisplayName(), fatalAuth)
+                    .fetchGroup(targets, first.getCategory(), first.getDisplayName(), run.getId(), fatalAuth)
                     .orTimeout(perCallTimeoutSeconds, TimeUnit.SECONDS);
             for (TrackedItem item : group) {
                 futures.add(new ItemFuture(item, groupFuture.thenApply(results -> results.stream()
                         .filter(r -> item.getId().equals(r.trackedItemId()))
                         .findFirst()
-                        .orElse(null))));
+                        .orElseThrow())));
             }
         }
 
@@ -166,29 +173,31 @@ public class PriceCollector {
         int succeeded = 0;
         int failed = 0;
         List<Long> noListingIds = new ArrayList<>();
+        List<CollectionItemResult> itemResults = new ArrayList<>();
         boolean anyRateLimited = false;
         for (ItemFuture itf : futures) {
-            ItemFetchResult result = settledResult(itf.future());
-            if (result != null && result.isSuccess()) {
+            ItemFetchResult result = settledResult(itf);
+            itemResults.add(new CollectionItemResult(run.getId(), itf.item().getId(), result.outcome(), result.minPrice()));
+            if (result.isSuccess()) {
                 persistSnapshot(itf.item(), collectedAt, result);
                 // 덧붙인 fail-open 백필 훅(BACKFILL-01): 이번 성공에 얹혀 추가 비용 없이 YDayAvgPrice를 저장한다.
                 // 스냅샷이 커밋된 뒤 실행되고 예외를 던지지 않으므로 수집 틱을 깨뜨릴 수 없다.
                 backfillCaptureService.captureYDayAvg(itf.item(), result);
                 succeeded++;
-            } else if (result != null && result.isNoListing()) {
+            } else if (result.isNoListing()) {
                 // 거래 조건별 품목에 지금 매물이 없음 — 정상 답이라 실패로 세지 않는다(스냅샷 없음).
                 noListingIds.add(itf.item().getId());
             } else {
                 failed++;
-                if (result != null && "RATE_LIMITED".equals(result.failureReason())) {
+                if (result.outcome() == ItemOutcome.RATE_LIMITED) {
                     anyRateLimited = true;
                 }
             }
         }
 
         if (!noListingIds.isEmpty()) {
-            // 실패로 세지 않으므로 여기가 유일한 흔적: Id·이름·카테고리 설정이 틀린 품목도 "매물 없음"으로 보이기 때문에,
-            // 같은 품목이 계속 찍히면 시드 설정을 의심한다.
+            // 실패로 세지 않으므로 따로 알린다: Id·이름·카테고리 설정이 틀린 품목도 "매물 없음"으로 보이기 때문에, 같은
+            // 품목이 계속 찍히면 시드 설정을 의심한다.
             log.info("collection tick: {} trade-condition item(s) had no listing: {}", noListingIds.size(), noListingIds);
         }
         String status = succeeded + noListingIds.size() == items.size() ? "SUCCESS"
@@ -204,6 +213,17 @@ public class PriceCollector {
         // /fail로 ping을 보내 즉시 알리고, 워치리스트가 비어 생기는 거짓 SUCCESS도 이렇게 실패로 보고된다. ping
         // URL이 없으면 아무 일도 하지 않는다.
         heartbeat.report(succeeded);
+
+        saveItemResults(run, itemResults);
+    }
+
+    /** 품목별 결과는 진단용 기록이므로 저장에 실패해도 수집은 성공이다(fail-open). */
+    private void saveItemResults(CollectionRun run, List<CollectionItemResult> itemResults) {
+        try {
+            itemResultRepository.saveAll(itemResults);
+        } catch (RuntimeException e) {
+            log.warn("item results not saved for collection run {}", run.getId(), e);
+        }
     }
 
     private void awaitAll(List<ItemFuture> futures) {
@@ -219,16 +239,15 @@ public class PriceCollector {
         }
     }
 
-    /** future가 정상 완료됐을 때만 결과를 반환하고, 아니면(타임아웃/실패) null을 반환한다. */
-    private ItemFetchResult settledResult(CompletableFuture<ItemFetchResult> future) {
-        if (future.isDone() && !future.isCompletedExceptionally() && !future.isCancelled()) {
-            try {
-                return future.getNow(null);
-            } catch (RuntimeException e) {
-                return null;
-            }
-        }
-        return null;
+    /** 끝난 조회는 그 결과를, 끝나지 못한 조회는 이유(제한 시간 초과 / 그 밖의 예외)를 돌려준다. */
+    private static ItemFetchResult settledResult(ItemFuture itf) {
+        Long itemId = itf.item().getId();
+        return switch (itf.future().state()) {
+            case SUCCESS -> itf.future().resultNow();
+            case FAILED -> ItemFetchResult.withoutPrice(itemId,
+                    itf.future().exceptionNow() instanceof TimeoutException ? ItemOutcome.TIMEOUT : ItemOutcome.ERROR);
+            case RUNNING, CANCELLED -> ItemFetchResult.withoutPrice(itemId, ItemOutcome.TIMEOUT);
+        };
     }
 
     private void persistSnapshot(TrackedItem item, OffsetDateTime collectedAt, ItemFetchResult result) {
