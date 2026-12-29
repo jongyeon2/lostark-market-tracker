@@ -47,6 +47,8 @@ const IMPACT_WINDOW_HOURS = 24
 */
 const INITIAL_LIMIT = 50
 const LIMIT_STEP = 50
+// 백엔드 상한(EventImpactController.MAX_LIMIT)과 같은 값. 넘겨서 요청하면 400이라 여기서 멈춘다.
+const MAX_LIMIT = 200
 
 const SORT_OPTIONS: { value: EventImpactSort; label: string }[] = [
   { value: 'occurred_desc', label: '최신순' },
@@ -59,10 +61,19 @@ export function ItemImpactSection({ itemId }: { itemId: number }) {
   const [limit, setLimit] = useState(INITIAL_LIMIT)
 
   /*
+    품목이 바뀌어도 limit을 되돌린다. effect가 아니라 렌더링 중에 되돌려야, 늘어난 limit으로 새 품목을
+    한 번 요청하는 일이 없다. 종류·정렬은 같은 카테고리 안에서 품목을 바꾸는 동안 유지한다(카테고리를
+    바꾸면 선택이 풀려 이 컴포넌트가 언마운트되므로 함께 초기화된다).
+  */
+  const [limitItemId, setLimitItemId] = useState(itemId)
+  if (limitItemId !== itemId) {
+    setLimitItemId(itemId)
+    setLimit(INITIAL_LIMIT)
+  }
+
+  /*
     필터·정렬이 바뀌면 limit을 되돌린다. 거래소 검색이 검색어·정렬 변경 시 1페이지로 가는 것과 같은
     이유 — 좁아진 결과에 이전의 늘어난 limit을 들고 가면 "더 보기"를 몇 번 눌렀는지가 화면에 남는다.
-    단, itemId가 바뀔 때는 아직 되돌리지 않는다. limit은 이 컴포넌트에 있고 key={itemId}는 자식
-    ImpactResults에만 걸려 있다.
   */
   function pickTypes(next: EventType[]) {
     setTypes(next)
@@ -86,7 +97,7 @@ export function ItemImpactSection({ itemId }: { itemId: number }) {
         types={types}
         sort={sort}
         limit={limit}
-        onMore={() => setLimit((n) => n + LIMIT_STEP)}
+        onMore={() => setLimit((n) => Math.min(n + LIMIT_STEP, MAX_LIMIT))}
       />
     </section>
   )
@@ -184,7 +195,7 @@ function ImpactFilters({
   여기 있던 400 분기(window ≤0 또는 >168, "24시간으로 보기" 초기화 버튼 포함)는 기간 선택기와 함께
   없앴다. window는 이제 상수 24라 window 때문에 400이 나지는 않는다. 남겨 두면 일어날 수 없는
   결과를 주장하는 죽은 코드가 되고, 버튼은 24를 24로 "초기화"하게 된다. 다른 이유의 400은 아래
-  ErrorState로 드러난다. (limit은 백엔드 상한이 200이라, 더 보기로 이를 넘기면 400이 난다.)
+  ErrorState로 드러난다.
 */
 function ImpactResults({
   itemId,
@@ -247,6 +258,8 @@ function ImpactResults({
 
   // 반응형 뷰 둘을 모두 렌더링하고 CSS(md 중단점)가 어느 쪽을 보일지 정한다(D-04/D-09).
   const hasMore = events.length < totalCount
+  // 상한까지 다 받은 상태. 200건을 불러오는 동안에는 이전 목록(placeholder)이 보이므로 아직 아니다.
+  const atMax = limit >= MAX_LIMIT && !impact.isPlaceholderData
   return (
     <>
       <EventImpactTable events={events} />
@@ -261,8 +274,13 @@ function ImpactResults({
             ? `전체 ${totalCount.toLocaleString('ko-KR')}건 중 ${events.length.toLocaleString('ko-KR')}건`
             : `${totalCount.toLocaleString('ko-KR')}건`}
         </p>
-        {hasMore ? (
-          <Button variant="outline" onClick={onMore} disabled={impact.isFetching}>
+        {hasMore && atMax ? (
+          <p className="text-muted-foreground text-sm">
+            한 번에 {MAX_LIMIT}건까지 볼 수 있어요. 종류를 고르거나 정렬을 바꿔 보세요.
+          </p>
+        ) : null}
+        {hasMore && !atMax ? (
+          <Button variant="outline" onClick={onMore} disabled={impact.isFetching || impact.isPlaceholderData}>
             {impact.isFetching ? '불러오는 중…' : `더 보기 (+${LIMIT_STEP})`}
           </Button>
         ) : null}
