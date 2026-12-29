@@ -21,7 +21,6 @@
     "noFallthroughCasesInSwitch": true,
 
     /* 경로 별칭(vite.config.ts의 resolve.alias와 맞춘다) */
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }

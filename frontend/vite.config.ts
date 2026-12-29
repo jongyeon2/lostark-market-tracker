@@ -8,6 +8,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     /*
+      Vite 8의 기본값은 safari16.4라 iOS 15와 16 초반에서는 스크립트를 읽지 못해 빈 화면이 된다. Safari만 낮춘다.
+      나머지는 Vite 8의 기본값이다.
+    */
+    target: ['chrome111', 'edge111', 'firefox114', 'safari15.4'],
+    /*
       폰트는 절대 data URI로 인라인하지 않는다.
 
       Vite는 4KB(assetsInlineLimit 기본값) 미만 에셋을 자동으로 base64 data URI로 바꾼다. 폰트
