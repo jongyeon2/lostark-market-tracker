@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.ClassPathResource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -27,6 +28,15 @@ class WatchlistCatalogTest {
                 new CatalogItem("2", 1, "주문서", "250010", WatchlistCatalog.ICON_ROOT + "use/b.png", "주문서", "MATERIAL"));
     }
 
+    @Test
+    void everyItemOfTheRealWatchlistHasAPlaceOnTheScreen() {
+        // 화면의 분류 목록(frontend/src/features/_shared/categories.ts)과 같아야 한다.
+        assertThat(WatchlistCatalog.load(new ClassPathResource("catalog/watchlist.yml")))
+                .isNotEmpty()
+                .allSatisfy(item -> assertThat(item.itemGroup())
+                        .isIn("각인서", "성장재료", "보석", "주문서", "생활재료", "아크그리드젬"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "",
@@ -45,6 +55,11 @@ class WatchlistCatalogTest {
             "- {id: 1, name: 품목, category: 50010, group: 성장재료, role: 재료, icon: use/a.png}\n",
             "- {id: 1, name: 품목, category: 50010, group: 성장재료, role: MATERIAL, icon: use/a.png, trades: []}\n",
             "- {id: 1, name: 품목, category: 50010, group: 성장재료, role: MATERIAL, icon: use/a.png, trades: [-1]}\n",
+            // 값을 빠뜨린 trades
+            "- {id: 1, name: 품목, category: 50010, group: 성장재료, role: MATERIAL, icon: use/a.png, trades: }\n",
+            // 화면의 분류와 어긋나는 역할
+            "- {id: 1, name: 품목, category: 40000, group: 각인서, role: MATERIAL, icon: use/a.png}\n",
+            "- {id: 1, name: 품목, category: 50010, group: 성장재료, role: DEALER, icon: use/a.png}\n",
             // 거래 조건이 두 번
             "- {id: 1, name: 품목, category: 50010, group: 성장재료, role: MATERIAL, icon: use/a.png, trades: [0, 0]}\n",
     })

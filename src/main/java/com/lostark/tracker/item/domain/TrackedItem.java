@@ -10,7 +10,6 @@ import jakarta.persistence.Table;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Objects;
 
 /**
  * 워치리스트에 있는 거래 가능 품목. 외부 API에서는 {@code externalItemId}와 사람이 읽는 {@code displayName}으로
@@ -83,24 +82,15 @@ public class TrackedItem {
     /**
      * 명단에 적힌 값으로 맞추고 수집을 켠다(CatalogReconciler). 식별자(Id, 거래 조건)는 바꾸지 않으므로 쌓인 시세가
      * 그대로 이어진다.
-     *
-     * @return 바뀐 것이 있으면 true
      */
-    public boolean applyCatalog(String displayName, String category, String iconUrl, String itemGroup,
-                                String roleGroup) {
-        boolean same = active
-                && Objects.equals(this.displayName, displayName)
-                && Objects.equals(this.category, category)
-                && Objects.equals(this.iconUrl, iconUrl)
-                && Objects.equals(this.itemGroup, itemGroup)
-                && Objects.equals(this.roleGroup, roleGroup);
+    public void applyCatalog(String displayName, String category, String iconUrl, String itemGroup,
+                             String roleGroup) {
         this.active = true;
         this.displayName = displayName;
         this.category = category;
         this.iconUrl = iconUrl;
         this.itemGroup = itemGroup;
         this.roleGroup = roleGroup;
-        return !same;
     }
 
     @PrePersist

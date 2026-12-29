@@ -62,20 +62,19 @@ public class CatalogReconciler implements ApplicationRunner {
         }
     }
 
-    /** 트랜잭션 밖에서 읽은 엔티티라, 값을 바꿔도 마지막 {@code saveAll}에 넘기지 않으면 DB에 반영되지 않는다. */
+    /** 먼저 비교만 하고, 적용하기로 정해진 뒤에야 품목을 고친다. */
     private void reconcile(List<CatalogItem> catalog) {
         Map<CatalogItem.Key, TrackedItem> notInCatalog = new LinkedHashMap<>();
         trackedItemRepository.findAll().forEach(item -> notInCatalog.put(CatalogItem.Key.of(item), item));
 
         List<TrackedItem> added = new ArrayList<>();
-        List<TrackedItem> updated = new ArrayList<>();
+        Map<CatalogItem, TrackedItem> updated = new LinkedHashMap<>();
         for (CatalogItem entry : catalog) {
             TrackedItem item = notInCatalog.remove(entry.key());
             if (item == null) {
                 added.add(entry.toNewItem());
-            } else if (item.applyCatalog(entry.displayName(), entry.category(), entry.iconUrl(),
-                    entry.itemGroup(), entry.roleGroup())) {
-                updated.add(item);
+            } else if (!entry.differencesFrom(item).isEmpty()) {
+                updated.put(entry, item);
             }
         }
         List<TrackedItem> deactivated = notInCatalog.values().stream().filter(TrackedItem::isActive).toList();
@@ -87,24 +86,31 @@ public class CatalogReconciler implements ApplicationRunner {
         log.info("watchlist {}: {} items (add {}, update {}, stop {})", apply ? "applying" : "compared, not applied",
                 catalog.size(), added.size(), updated.size(), deactivated.size());
         if (!added.isEmpty() || !updated.isEmpty() || !deactivated.isEmpty()) {
-            log.info("watchlist changes: add {}, update {}, stop {}", names(added), names(updated), names(deactivated));
+            log.info("watchlist changes: add {}, update {}, stop {}", names(added),
+                    updated.entrySet().stream()
+                            .map(e -> name(e.getValue()) + " " + String.join("+", e.getKey().differencesFrom(e.getValue())))
+                            .toList(),
+                    names(deactivated));
         }
         if (!apply) {
             return;
         }
 
+        updated.forEach(CatalogItem::applyTo);
         deactivated.forEach(item -> item.setActive(false));
         // saveAll 한 번 = 트랜잭션 하나. 도중에 실패하면 일부만 바뀌지 않고 모두 되돌아간다.
         List<TrackedItem> changed = new ArrayList<>(added);
-        changed.addAll(updated);
+        changed.addAll(updated.values());
         changed.addAll(deactivated);
         trackedItemRepository.saveAll(changed);
     }
 
     private static List<String> names(List<TrackedItem> items) {
-        return items.stream()
-                .map(item -> item.getDisplayName() + "(" + item.getExternalItemId()
-                        + (item.getTradeRemainCount() == null ? "" : "/" + item.getTradeRemainCount()) + ")")
-                .toList();
+        return items.stream().map(CatalogReconciler::name).toList();
+    }
+
+    private static String name(TrackedItem item) {
+        return item.getDisplayName() + "(" + item.getExternalItemId()
+                + (item.getTradeRemainCount() == null ? "" : "/" + item.getTradeRemainCount()) + ")";
     }
 }

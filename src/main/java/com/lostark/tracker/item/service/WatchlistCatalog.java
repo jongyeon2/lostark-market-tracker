@@ -25,6 +25,7 @@ final class WatchlistCatalog {
 
     static final String ICON_ROOT = "https://cdn-lostark.game.onstove.com/efui_iconatlas/";
 
+    private static final String ENGRAVING_GROUP = "각인서";
     private static final Set<String> ROLES = Set.of("MATERIAL", "DEALER", "SUPPORT");
 
     /** 모르는 필드가 있으면 거부한다(기본값). 그래서 필드 이름의 오타도 걸린다. */
@@ -52,7 +53,8 @@ final class WatchlistCatalog {
             validate(line);
             boolean split = line.trades() != null;
             // 같은 Id에 일반 품목과 거래 조건별 품목이 섞이면, 수집기가 일반 품목에 아무 조건의 가격이나 넣는다(V11).
-            if (splitByTrade.merge(line.id(), split, (before, now) -> before) != split) {
+            Boolean before = splitByTrade.putIfAbsent(line.id(), split);
+            if (before != null && before != split) {
                 throw new IllegalStateException("watchlist mixes plain and per-trade lines: " + line);
             }
             List<Integer> trades = split ? line.trades() : Collections.singletonList(null);
@@ -73,6 +75,11 @@ final class WatchlistCatalog {
         options.setAllowDuplicateKeys(false);
         try (InputStream in = resource.getInputStream()) {
             Object yaml = new Yaml(new SafeConstructor(options)).load(in);
+            // "trades:"처럼 값을 빠뜨리면 필드가 없는 것과 똑같이 읽혀, 거래 조건별 품목이 일반 품목으로 바뀐다.
+            if (yaml instanceof List<?> lines && lines.stream()
+                    .anyMatch(line -> line instanceof Map<?, ?> fields && fields.containsValue(null))) {
+                throw new IllegalStateException("a field has no value");
+            }
             return MAPPER.convertValue(yaml, new TypeReference<List<Line>>() {
             });
         } catch (IOException | RuntimeException e) {
@@ -88,6 +95,8 @@ final class WatchlistCatalog {
                 && matches(line.group(), "\\S.*\\S")
                 && matches(line.icon(), "[\\w/]+\\.png")
                 && line.role() != null && ROLES.contains(line.role())
+                // 화면이 각인서는 역할로, 나머지는 그룹으로 분류한다(categories.ts). 어긋나면 어디에도 나오지 않는다.
+                && ENGRAVING_GROUP.equals(line.group()) != "MATERIAL".equals(line.role())
                 && (line.trades() == null || !line.trades().isEmpty()
                         && line.trades().stream().allMatch(trade -> trade != null && trade >= 0));
         if (!valid) {

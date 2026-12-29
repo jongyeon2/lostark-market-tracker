@@ -10,13 +10,13 @@
 # id        거래소 아이템 번호. 추측하지 말고 API 응답에서 확인한 값만 쓴다.
 # name      거래소 검색어이자 화면에 보이는 이름
 # category  거래소 말단 카테고리 코드
-# group     화면의 분류
-# role      MATERIAL | DEALER | SUPPORT (딜러·서포터 구분은 각인서에만 쓴다)
+# group     화면의 분류. 새 이름을 쓰면 frontend의 categories.ts와 WatchlistCatalogTest에도 더한다.
+# role      MATERIAL | DEALER | SUPPORT (각인서는 DEALER나 SUPPORT, 나머지는 MATERIAL)
 # icon      https://cdn-lostark.game.onstove.com/efui_iconatlas/ 뒤의 경로
 # trades    같은 id가 거래 조건별로 따로 팔리는 품목에만 쓴다. 숫자마다 품목이 하나씩 생긴다.
 #           0 = 구매 후 거래 불가, n = 구매 후 n회 거래 가능
 
-# 성장재료. 1부의 '재련재료' 그룹 이름을 다시 쓰지 않는다: 1부 시세 보관함이 그룹 이름으로 1부와 2부를 가른다(V10).
+# 성장재료. 1부의 '재련재료' 그룹 이름을 다시 쓰지 않는다: 나중에 만들 1부 시세 보관 화면이 그룹 이름으로 1부와 2부를 가른다.
 - {id: 66420011, name: 생명의 파괴석, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_232.png}
 - {id: 66420012, name: 생명의 수호석, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_233.png}
 - {id: 66420015, name: 루멘테르 융화 재료, category: 50010, group: 성장재료, role: MATERIAL, icon: use/use_15_163.png}
