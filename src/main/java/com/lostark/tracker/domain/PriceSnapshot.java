@@ -16,7 +16,7 @@ import java.time.OffsetDateTime;
 /**
  * One collected price point for a tracked item at a tick-normalized instant.
  * {@code UNIQUE(tracked_item_id, collected_at)} makes collection idempotent (DATA-01).
- * {@code avg_price} / {@code trade_count} are deferred to Task 0 (D-06).
+ * 일별 평균가·거래량은 {@link ItemDailyStat}에 있다.
  */
 @Entity
 @Table(
@@ -42,6 +42,10 @@ public class PriceSnapshot {
     @Column(name = "min_price")
     private Long minPrice;
 
+    /** 최근 거래가(API RecentPrice, V12). 호가인 {@code minPrice}와 다른 지표이며 V12 이전 행은 null. */
+    @Column(name = "recent_price")
+    private Long recentPrice;
+
     @Column(name = "fetched_at", nullable = false)
     private OffsetDateTime fetchedAt;
 
@@ -49,9 +53,15 @@ public class PriceSnapshot {
     }
 
     public PriceSnapshot(TrackedItem trackedItem, OffsetDateTime collectedAt, Long minPrice, OffsetDateTime fetchedAt) {
+        this(trackedItem, collectedAt, minPrice, null, fetchedAt);
+    }
+
+    public PriceSnapshot(TrackedItem trackedItem, OffsetDateTime collectedAt, Long minPrice, Long recentPrice,
+                         OffsetDateTime fetchedAt) {
         this.trackedItem = trackedItem;
         this.collectedAt = collectedAt;
         this.minPrice = minPrice;
+        this.recentPrice = recentPrice;
         this.fetchedAt = fetchedAt;
     }
 
@@ -69,6 +79,10 @@ public class PriceSnapshot {
 
     public Long getMinPrice() {
         return minPrice;
+    }
+
+    public Long getRecentPrice() {
+        return recentPrice;
     }
 
     public OffsetDateTime getFetchedAt() {

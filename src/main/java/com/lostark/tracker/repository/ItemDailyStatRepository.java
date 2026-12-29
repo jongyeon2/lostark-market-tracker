@@ -29,19 +29,30 @@ public interface ItemDailyStatRepository extends JpaRepository<ItemDailyStat, Lo
      * whether the caller (backfill service / runner, or an IT calling directly) supplies an ambient
      * transaction or not. {@code clearAutomatically} flushes the persistence context so a subsequent
      * read sees the committed value.
+     *
+     * <p>{@code tradeCount}(일별 거래량, V12)는 모르면 null이다. 이미 저장된 거래량을 null이 지우지 않도록
+     * {@code COALESCE}로 갱신한다.
      */
     @Transactional
     @Modifying(clearAutomatically = true)
     @Query(nativeQuery = true, value = """
-            INSERT INTO item_daily_stats (tracked_item_id, stat_date, avg_price, source, created_at, updated_at)
-            VALUES (:trackedItemId, :statDate, :avgPrice, :source, now(), now())
+            INSERT INTO item_daily_stats (tracked_item_id, stat_date, avg_price, trade_count, source, created_at, updated_at)
+            VALUES (:trackedItemId, :statDate, :avgPrice, :tradeCount, :source, now(), now())
             ON CONFLICT (tracked_item_id, stat_date, source)
-            DO UPDATE SET avg_price = EXCLUDED.avg_price, updated_at = now()
+            DO UPDATE SET avg_price = EXCLUDED.avg_price,
+                          trade_count = COALESCE(EXCLUDED.trade_count, item_daily_stats.trade_count),
+                          updated_at = now()
             """)
     int upsertDailyStat(@Param("trackedItemId") long trackedItemId,
                         @Param("statDate") LocalDate statDate,
                         @Param("avgPrice") BigDecimal avgPrice,
+                        @Param("tradeCount") Long tradeCount,
                         @Param("source") String source);
+
+    /** 거래량을 모르는 출처(YDAY_AVG)용. */
+    default int upsertDailyStat(long trackedItemId, LocalDate statDate, BigDecimal avgPrice, String source) {
+        return upsertDailyStat(trackedItemId, statDate, avgPrice, null, source);
+    }
 
     /**
      * Read-only window finder for the timeline read merge (17.4-04): an item's daily averages within

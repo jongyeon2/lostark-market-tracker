@@ -171,18 +171,19 @@ class PriceCollectionIT extends PostgresRedisContainers {
         TrackedItem t2 = trackedItemRepository.save(scroll(2));
         when(apiClient.searchMarketItems(eq("250020"), eq("5등급 귀걸이 마력 주입 주문서")))
                 .thenReturn(new MarketItemsResponse(1, 10, 2, List.of(
-                        new MarketItem(66112744, "5등급 귀걸이 마력 주입 주문서", 136666L, 177791.9, 2),
-                        new MarketItem(66112744, "5등급 귀걸이 마력 주입 주문서", 130000L, 176297.0, 0))));
+                        new MarketItem(66112744, "5등급 귀걸이 마력 주입 주문서", 136666L, 177791.9, 140000L, 2),
+                        new MarketItem(66112744, "5등급 귀걸이 마력 주입 주문서", 130000L, 176297.0, 131000L, 0))));
 
         collector(2, 3).collectTick();
 
         // 검색은 한 번만(공유 레이트리밋 예산), 각 품목은 자기 거래 조건의 행으로 매칭.
         verify(apiClient).searchMarketItems("250020", "5등급 귀걸이 마력 주입 주문서");
         assertThat(priceSnapshotRepository.findAll())
-                .extracting(snap -> snap.getTrackedItem().getId(), PriceSnapshot::getMinPrice)
+                .extracting(snap -> snap.getTrackedItem().getId(), PriceSnapshot::getMinPrice,
+                        PriceSnapshot::getRecentPrice)
                 .containsExactlyInAnyOrder(
-                        tuple(t0.getId(), 130000L),
-                        tuple(t2.getId(), 136666L));
+                        tuple(t0.getId(), 130000L, 131000L),
+                        tuple(t2.getId(), 136666L, 140000L));
         assertThat(priceSnapshotRepository.existsByTrackedItem_IdAndCollectedAt(t1.getId(), EXPECTED_COLLECTED_AT))
                 .isFalse();
 

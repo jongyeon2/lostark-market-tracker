@@ -51,7 +51,7 @@ class LostarkApiClientTest {
                 .andRespond(withSuccess("""
                         {"PageNo":1,"PageSize":10,"TotalCount":1,
                          "Items":[{"Id":66102101,"Name":"수호석 조각","Grade":"일반",
-                                   "CurrentMinPrice":1,"YDayAvgPrice":0.0,"RecentPrice":1}]}
+                                   "CurrentMinPrice":1,"YDayAvgPrice":0.0,"RecentPrice":2}]}
                         """, MediaType.APPLICATION_JSON));
 
         MarketItemsResponse res = f.client().searchMarketItems("50010", "수호석 조각");
@@ -60,6 +60,7 @@ class LostarkApiClientTest {
         assertThat(res.items().get(0).id()).isEqualTo(66102101L);
         assertThat(res.items().get(0).name()).isEqualTo("수호석 조각");
         assertThat(res.items().get(0).currentMinPrice()).isEqualTo(1L);
+        assertThat(res.items().get(0).recentPrice()).isEqualTo(2L);
         f.server().verify();
     }
 

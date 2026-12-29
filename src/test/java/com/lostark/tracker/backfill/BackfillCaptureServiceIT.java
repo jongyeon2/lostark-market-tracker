@@ -64,7 +64,7 @@ class BackfillCaptureServiceIT extends PostgresRedisContainers {
 
     @Test
     void capturesYDayAvgForPreviousKstDayPreservingDecimal() {
-        service.captureYDayAvg(item, ItemFetchResult.success(item.getId(), 145500L, 147007.4, FETCHED_AT));
+        service.captureYDayAvg(item, ItemFetchResult.success(item.getId(), 145500L, null, 147007.4, FETCHED_AT));
 
         List<ItemDailyStat> rows = itemDailyStatRepository.findAll();
         assertThat(rows).hasSize(1);
@@ -77,7 +77,7 @@ class BackfillCaptureServiceIT extends PostgresRedisContainers {
 
     @Test
     void repeatedCaptureIsIdempotent() {
-        ItemFetchResult result = ItemFetchResult.success(item.getId(), 145500L, 147007.4, FETCHED_AT);
+        ItemFetchResult result = ItemFetchResult.success(item.getId(), 145500L, null, 147007.4, FETCHED_AT);
         service.captureYDayAvg(item, result);
         service.captureYDayAvg(item, result);
         assertThat(itemDailyStatRepository.findAll()).hasSize(1);
@@ -85,7 +85,7 @@ class BackfillCaptureServiceIT extends PostgresRedisContainers {
 
     @Test
     void nullYDayAvgPriceIsNoOp() {
-        service.captureYDayAvg(item, ItemFetchResult.success(item.getId(), 145500L, null, FETCHED_AT));
+        service.captureYDayAvg(item, ItemFetchResult.success(item.getId(), 145500L, null, null, FETCHED_AT));
         assertThat(itemDailyStatRepository.findAll()).isEmpty();
     }
 
@@ -95,7 +95,7 @@ class BackfillCaptureServiceIT extends PostgresRedisContainers {
         // the service; fail-open must swallow it so the collection tick is never broken. No row written.
         TrackedItem unsaved = new TrackedItem("BCS-IT-unsaved-" + System.nanoTime(), "x", "40000");
         assertThatNoException().isThrownBy(() ->
-                service.captureYDayAvg(unsaved, ItemFetchResult.success(999L, 1L, 500.0, FETCHED_AT)));
+                service.captureYDayAvg(unsaved, ItemFetchResult.success(999L, 1L, null, 500.0, FETCHED_AT)));
         assertThat(itemDailyStatRepository.findAll()).isEmpty();
     }
 }

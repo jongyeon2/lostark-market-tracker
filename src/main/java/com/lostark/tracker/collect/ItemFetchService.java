@@ -99,8 +99,8 @@ public class ItemFetchService {
                     ? ItemFetchResult.failed(target.trackedItemId(), "NOT_FOUND")
                     : ItemFetchResult.noListing(target.trackedItemId());
         }
-        return ItemFetchResult.success(target.trackedItemId(), match.currentMinPrice(), match.yDayAvgPrice(),
-                fetchedAt);
+        return ItemFetchResult.success(target.trackedItemId(), match.currentMinPrice(), match.recentPrice(),
+                match.yDayAvgPrice(), fetchedAt);
     }
 
     private static List<ItemFetchResult> failAll(List<FetchTarget> targets, String reason) {

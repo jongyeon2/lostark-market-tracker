@@ -175,7 +175,7 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
             }
             LocalDate day = LocalDate.parse(stat.date().substring(0, 10));
             dailyStatRepo.upsertDailyStat(item.getId(), day,
-                    BigDecimal.valueOf(stat.avgPrice()), DailyStatSource.DETAIL_STATS.name());
+                    BigDecimal.valueOf(stat.avgPrice()), stat.tradeCount(), DailyStatSource.DETAIL_STATS.name());
         }
     }
 }

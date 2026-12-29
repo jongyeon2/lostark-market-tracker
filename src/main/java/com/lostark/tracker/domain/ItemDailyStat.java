@@ -45,6 +45,10 @@ public class ItemDailyStat {
     @Column(name = "avg_price", nullable = false, precision = 18, scale = 4)
     private BigDecimal avgPrice;
 
+    /** 그날의 거래량(V12). DETAIL_STATS 행에만 있고, 모르면 null — 0(거래 없음)과 구분한다. */
+    @Column(name = "trade_count")
+    private Long tradeCount;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "source", nullable = false, length = 20)
     private DailyStatSource source;
@@ -93,6 +97,10 @@ public class ItemDailyStat {
 
     public BigDecimal getAvgPrice() {
         return avgPrice;
+    }
+
+    public Long getTradeCount() {
+        return tradeCount;
     }
 
     public DailyStatSource getSource() {
