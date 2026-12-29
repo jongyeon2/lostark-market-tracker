@@ -1,20 +1,12 @@
 package com.lostark.tracker.lostark.error;
 
 /**
- * 429. 호출 제한. 파싱한 {@code Retry-After} 값(초, 헤더가 없으면 null)을 담아, 재시도 계층(02-03)이 지수
- * 백오프보다 먼저 이 값을 따를 수 있게 한다(D-09).
+ * 호출 제한으로 답을 받지 못했다. 로스트아크가 429로 답했거나, 우리 쪽 {@code ApiCallGate}가 호출을 내보내지 않은
+ * 경우다. 재시도하지 않는다. 언제 다시 호출할 수 있는지는 게이트가 알고 있다.
  */
 public class RateLimitedApiException extends LostarkApiException {
 
-    private final Integer retryAfterSeconds;
-
-    public RateLimitedApiException(String message, Integer retryAfterSeconds) {
+    public RateLimitedApiException(String message) {
         super(message);
-        this.retryAfterSeconds = retryAfterSeconds;
-    }
-
-    /** Retry-After(초). 헤더가 없거나 해석할 수 없으면 {@code null}. */
-    public Integer getRetryAfterSeconds() {
-        return retryAfterSeconds;
     }
 }

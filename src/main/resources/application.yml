@@ -52,8 +52,8 @@ catalog:
   apply: true
 
 # 로스트아크 공식 소식(이벤트 + 공지). 대시보드 패널에 쓰는 독립 저빈도 폴러다(D-01/D-06). 일정과 Redis 키가
-# 별도이고(news:latest, TTL은 NewsService에서 12시간 고정) 6시간에 요청 약 2회라, 거래소 수집의
-# 호출 예산과 경쟁하지 않는다.
+# 별도이고(news:latest, TTL은 NewsService에서 12시간 고정), 6시간에 약 2회 호출한다. 호출 한도는 수집과 같은
+# ApiCallGate가 지킨다.
 news:
   poll-interval-ms: ${NEWS_POLL_INTERVAL_MS:21600000}   # 갱신 간격 6시간(fixedDelay)
   initial-delay-ms: ${NEWS_INITIAL_DELAY_MS:0}          # 부팅 시 갱신. 테스트는 이 값을 멀리 미룬다

@@ -5,7 +5,7 @@ import com.lostark.tracker.item.repository.TrackedItemRepository;
 import com.lostark.tracker.lostark.client.LostarkApiClient;
 import com.lostark.tracker.lostark.dto.ItemDetailResponse;
 import com.lostark.tracker.lostark.dto.MarketStat;
-import com.lostark.tracker.lostark.ratelimit.RedisTokenBucket;
+import com.lostark.tracker.lostark.error.RateLimitedApiException;
 import com.lostark.tracker.price.domain.DailyStatSource;
 import com.lostark.tracker.price.domain.ItemDailyStat;
 import com.lostark.tracker.price.repository.ItemDailyStatRepository;
@@ -24,6 +24,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -45,7 +46,6 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
     private static final LocalDate BASE = LocalDate.of(2026, 7, 7);
 
     private LostarkApiClient apiClient;
-    private RedisTokenBucket rateLimiter;
     private DetailStatsBackfillRunner runner;
 
     private TrackedItem material;
@@ -62,9 +62,7 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
                 "8" + System.nanoTime(), "유물 원한 각인서", "40000", null, "각인서", "DEALER"));
 
         apiClient = mock(LostarkApiClient.class);
-        rateLimiter = mock(RedisTokenBucket.class);
-        when(rateLimiter.tryAcquire()).thenReturn(true);
-        runner = new DetailStatsBackfillRunner(apiClient, trackedItemRepository, itemDailyStatRepository, rateLimiter);
+        runner = new DetailStatsBackfillRunner(apiClient, trackedItemRepository, itemDailyStatRepository);
 
         // 기본값: 공유 Testcontainers DB에 남아 있는 다른 활성 품목은 빈 Stats를 반환한다(행 없음, NPE 없음).
         // 아래에서 특정 품목만 재정의한다(Mockito: 마지막으로 일치한 stub이 이긴다).
@@ -163,5 +161,15 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
                 .findByTrackedItemIdAndStatDateBetweenOrderByStatDateAsc(engraving.getId(), BASE.minusDays(13), BASE);
         assertThat(rows).hasSize(14);
         assertThat(rows).allMatch(r -> r.getSource() == DailyStatSource.DETAIL_STATS);
+    }
+
+    /** 품목마다 다시 기다리면 같은 스레드에서 도는 수집 틱이 밀린다. */
+    @Test
+    void stopsAtTheFirstRateLimitInsteadOfWaitingForEveryItem() {
+        when(apiClient.getItemDetail(anyLong())).thenThrow(new RateLimitedApiException("429"));
+
+        runner.backfill();
+
+        verify(apiClient, times(1)).getItemDetail(anyLong());
     }
 }

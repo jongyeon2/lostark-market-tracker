@@ -8,6 +8,7 @@ import com.lostark.tracker.item.repository.TrackedItemRepository;
 import com.lostark.tracker.lostark.client.LostarkApiClient;
 import com.lostark.tracker.lostark.dto.MarketItem;
 import com.lostark.tracker.lostark.dto.MarketItemsResponse;
+import com.lostark.tracker.lostark.ratelimit.ApiCallGate;
 import com.lostark.tracker.price.domain.PriceSnapshot;
 import com.lostark.tracker.price.repository.ItemDailyStatRepository;
 import com.lostark.tracker.price.repository.PriceSnapshotRepository;
@@ -21,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -66,6 +68,7 @@ class PriceCollectionIT extends PostgresRedisContainers {
     // 기본값 0), @MockitoBean을 쓰면 그 엉뚱한 틱이 호출 횟수를 오염시킨다. 아래에서 직접 만든 collector()만 이
     // mock을 쓰므로 verify()가 정확하다.
     private final CollectionHeartbeat heartbeat = mock(CollectionHeartbeat.class);
+    private final ApiCallGate apiCallGate = mock(ApiCallGate.class);
 
     // 시계 고정 -> 이 테스트의 모든 틱에서 collected_at == 2026-06-22T09:15:00Z.
     private static final Instant FIXED = Instant.parse("2026-06-22T09:15:30Z");
@@ -74,7 +77,7 @@ class PriceCollectionIT extends PostgresRedisContainers {
     private PriceCollector collector(long perCallSeconds, long overallSeconds) {
         return new PriceCollector(itemFetchService, trackedItemRepository, priceSnapshotRepository,
                 collectionRunRepository, itemResultRepository, latestPriceCache, backfillCaptureService, heartbeat,
-                Clock.fixed(FIXED, ZoneOffset.UTC), perCallSeconds, overallSeconds);
+                apiCallGate, Clock.fixed(FIXED, ZoneOffset.UTC), perCallSeconds, overallSeconds, 600_000);
     }
 
     @BeforeEach
@@ -180,6 +183,8 @@ class PriceCollectionIT extends PostgresRedisContainers {
 
         // 검색은 한 번만(공유 레이트리밋 예산), 각 품목은 자기 거래 조건의 행으로 매칭.
         verify(apiClient).searchMarketItems(eq("250020"), eq("5등급 귀걸이 마력 주입 주문서"), any());
+        // 다음 수집 몫도 품목 수(3)가 아니라 호출 수(1)로 남긴다(D5).
+        verify(apiCallGate).reserveForNextCollection(1, Duration.ofMinutes(10));
         assertThat(priceSnapshotRepository.findAll())
                 .extracting(snap -> snap.getTrackedItem().getId(), PriceSnapshot::getMinPrice,
                         PriceSnapshot::getRecentPrice)

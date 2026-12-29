@@ -9,6 +9,7 @@ import com.lostark.tracker.common.role.AppRole;
 import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.item.domain.TrackedItem;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
+import com.lostark.tracker.lostark.ratelimit.ApiCallGate;
 import com.lostark.tracker.price.domain.PriceSnapshot;
 import com.lostark.tracker.price.repository.PriceSnapshotRepository;
 import com.lostark.tracker.price.service.LatestPriceCache;
@@ -67,9 +68,11 @@ public class PriceCollector {
     private final LatestPriceCache latestPriceCache;
     private final BackfillCaptureService backfillCaptureService;
     private final CollectionHeartbeat heartbeat;
+    private final ApiCallGate apiCallGate;
     private final Clock clock;
     private final long perCallTimeoutSeconds;
     private final long overallTimeoutSeconds;
+    private final Duration fixedDelay;
 
     public PriceCollector(ItemFetchService fetchService,
                           TrackedItemRepository trackedItemRepository,
@@ -79,9 +82,11 @@ public class PriceCollector {
                           LatestPriceCache latestPriceCache,
                           BackfillCaptureService backfillCaptureService,
                           CollectionHeartbeat heartbeat,
+                          ApiCallGate apiCallGate,
                           Clock clock,
                           @Value("${collection.per-call-timeout-seconds:5}") long perCallTimeoutSeconds,
-                          @Value("${collection.overall-timeout-seconds:90}") long overallTimeoutSeconds) {
+                          @Value("${collection.overall-timeout-seconds:90}") long overallTimeoutSeconds,
+                          @Value("${collection.fixed-delay-ms:600000}") long fixedDelayMs) {
         this.fetchService = fetchService;
         this.trackedItemRepository = trackedItemRepository;
         this.priceSnapshotRepository = priceSnapshotRepository;
@@ -90,9 +95,11 @@ public class PriceCollector {
         this.latestPriceCache = latestPriceCache;
         this.backfillCaptureService = backfillCaptureService;
         this.heartbeat = heartbeat;
+        this.apiCallGate = apiCallGate;
         this.clock = clock;
         this.perCallTimeoutSeconds = perCallTimeoutSeconds;
         this.overallTimeoutSeconds = overallTimeoutSeconds;
+        this.fixedDelay = Duration.ofMillis(fixedDelayMs);
     }
 
     /**
@@ -169,6 +176,9 @@ public class PriceCollector {
 
         // 모두 끝나기를 기다리되 전체 타임아웃(< 틱 간격, D-07)으로 제한한다.
         awaitAll(futures);
+
+        // 이번 호출이 끝났으니 검색·백필이 토큰을 마음껏 쓰게 하고, 다음 수집이 가까워지면 이만큼 남기게 한다(D5).
+        apiCallGate.reserveForNextCollection(searches.size(), fixedDelay);
 
         int succeeded = 0;
         int failed = 0;

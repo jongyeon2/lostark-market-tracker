@@ -58,7 +58,7 @@ public class CollectionConfig {
     }
 
     /**
-     * 일시적 API 실패에 대한 유한 재시도(D-09/D-10): 최대 3회 시도, 200ms 기준 지수 백오프, Retry-After 준수.
+     * 일시적 API 실패에 대한 유한 재시도(D-10): 최대 3회 시도, 200ms 기준 지수 백오프.
      * 여기서는 실제 sleeper를 쓰고, 테스트는 호출을 기록하는 sleeper를 주입한다.
      */
     @Bean

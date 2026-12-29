@@ -4,6 +4,7 @@ import com.lostark.tracker.collection.domain.CollectionRun;
 import com.lostark.tracker.collection.repository.CollectionItemResultRepository;
 import com.lostark.tracker.collection.repository.CollectionRunRepository;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
+import com.lostark.tracker.lostark.ratelimit.ApiCallGate;
 import com.lostark.tracker.price.repository.PriceSnapshotRepository;
 import com.lostark.tracker.price.service.LatestPriceCache;
 import org.junit.jupiter.api.Test;
@@ -36,8 +37,8 @@ class PriceCollectorScheduleTest {
     private final PriceCollector collector = new PriceCollector(mock(ItemFetchService.class), trackedItemRepository,
             mock(PriceSnapshotRepository.class), collectionRunRepository,
             mock(CollectionItemResultRepository.class), mock(LatestPriceCache.class),
-            mock(BackfillCaptureService.class), mock(CollectionHeartbeat.class),
-            Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), 2, 3);
+            mock(BackfillCaptureService.class), mock(CollectionHeartbeat.class), mock(ApiCallGate.class),
+            Clock.fixed(NOW.toInstant(), ZoneOffset.UTC), 2, 3, 600_000);
 
     @ParameterizedTest(name = "{0}, {1}초 전에 끝남 -> 수집 {2}")
     @CsvSource({

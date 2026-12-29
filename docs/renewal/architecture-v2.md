@@ -159,12 +159,17 @@
 - **나중에:** 읽기 전용 목록은 UI 개편 때 `collection_item_result`(D2)로 "어떤 품목이 언제, 왜 비었는지" 보여주는 수집 현황 화면으로 바꾼다.
 
 ### D5. API 호출 게이트 — 예산 규칙 한 곳에
-- **결정:** `ApiCallGate.acquire(Priority)`를 만들고, 로스트아크 호출은 모두 이 게이트를 거친다(뉴스 포함).
-  - `COLLECT`: 항상 시도한다. 실패하면 지금처럼 품목 실패로 기록한다.
-  - `USER_SEARCH`: 남은 토큰이 예약분보다 많을 때만 시도한다.
-  - `BACKFILL` / `NEWS`: 예약분 초과일 때만 시도하고, 아니면 최대 N초 기다린다.
-  - 예약분은 "다음 수집 틱이 필요한 토큰 수"(현재 57)를 기준으로 정한다.
-  - 기존 Redis Lua 토큰 버킷에 `minRemaining` 인자 하나를 추가하는 방식이라 원자성이 유지된다.
+- **결정:** 로스트아크 호출은 재시도와 소식까지 모두 `ApiCallGate`를 지난다. 공용 HTTP 클라이언트의 인터셉터(`ApiCallGateInterceptor`)가 실제 호출마다 부르므로 호출하는 쪽이 잊을 수 없고, 종류(`Priority`)를 표시하지 않은 호출은 바로 실패한다.
+
+  | 종류 | 쓸 수 있는 토큰 | 토큰이 없으면 |
+  |---|---|---|
+  | `COLLECT` 시세 수집 | 남은 것 전부 | 바로 `RATE_LIMITED`. 다음 틱이 다시 받는다 |
+  | `USER_SEARCH` 이용자 검색 | 수집 몫을 뺀 나머지 | 바로 429. 화면이 잠시 뒤 다시 시도한다 |
+  | `BACKFILL` / `NEWS` | 수집 몫을 뺀 나머지 | 최대 30초 기다린다. 백필은 그래도 없으면 그날 실행을 멈춘다 |
+
+  - **수집 몫 = 다음 수집의 호출 수 − 그때까지 저절로 채워질 토큰.** 57회면 수집 38초 전부터 늘어나 수집 시각에 57개가 된다. worker가 수집을 마칠 때마다 호출 수와 다음 시각을 Redis에 적으므로 명단이 바뀌면 따라간다. 그 시각이 지났으면(수집 중이거나 늦어짐) 전부 남긴다.
+  - **429를 받으면 모두 멈춘다.** `Retry-After`만큼(없으면 60초, 최대 5분) api와 worker가 함께 멈춘다. 그래서 429는 재시도하지 않는다. 전에는 수집 스레드가 기다리다 5초 제한에 걸려 `TIMEOUT`으로 잘못 기록됐다.
+  - 판단은 모두 기존 Lua 스크립트 안에서 하므로 원자성이 유지된다.
 - **이유:**
   - 품목이 늘어도 수집 몫을 보장한다.
   - 흩어진 예산 규칙(F)이 한 클래스로 모여 테스트하고 설명하기 쉬워진다.
@@ -172,6 +177,11 @@
 - **기각한 대안:**
   - (a) 소비자별로 버킷 분리: 실제 한도는 키당 하나라 합계를 보장하지 못한다.
   - (b) 큐와 단일 디스패처: 사용자 검색의 지연이 커지고 구현이 무겁다.
+  - (c) 수집 몫 57개를 항상 남기기(처음 설계): 수집 직후 남은 토큰이 33개라 검색이 16초, 모험의 서(약 14회)가 25초 막힌다. 화면의 자동 재시도(약 13초)보다 길어 오류 화면이 뜬다.
+- **남는 한계:**
+  - 토큰 버킷은 1분 평균을 지킬 뿐이다. 가득 찬 90개를 한꺼번에 쓰고 채워지는 대로 또 쓰면 1분에 100회를 넘을 수 있다. 그때는 429를 받고 멈춘다.
+  - 배포 직후 첫 수집은 이전 worker가 적어 둔 시각을 기준으로 하므로 몫을 보장하지 않는다.
+  - 수집 한 번의 호출이 90회를 넘으면 버킷 크기를 넘으므로 나눠 부르는 방식이 따로 필요하다(지금 57회).
 
 ### D6. 배포 안전장치
 - **결정:**
@@ -223,7 +233,7 @@ com.lostark.tracker
 │                  · dto(MarketOptionsResponse, MarketSearchItem, MarketSearchResponse)
 ├── lostark/       외부 API 연동 (도메인 아님)
 │   ├── client/       LostarkApiClient, ApiClientConfig, RetryPolicy,
-│   │                 RawResponseInterceptor · RawResponseSink · RecordedCall(D2)
+│   │                 RawResponseInterceptor · RawResponseSink · RecordedCall(D2), ApiCallGateInterceptor(D5)
 │   ├── dto/          MarketItem, MarketItemsResponse, ItemDetailResponse, MarketStat
 │   ├── error/        LostarkApiException, AuthApiException, RateLimitedApiException, TransientApiException,
 │   │                 NonRetryableApiException
@@ -251,7 +261,7 @@ com.lostark.tracker
 | P3 | 역할 분리 (D1) | `app.role` 조건, compose `api`/`worker`, 서비스별 `mem_limit`, Flyway는 worker | 없음 | 중간(배포 구조 변경) | 로컬 compose로 두 역할 기동, 수집 중 api 재시작 테스트 |
 | P4 | 원본 적재 + 품목별 결과 (D2) | 테이블 2개, 기록기, 30일 정리 작업 | V13 expand | 낮음 | IT + 용량 1주 관찰 |
 | P5 | 선언적 카탈로그 (D4) | YAML 명단, `CatalogReconciler`가 시더를 대체, 관리자 품목 등록·중단 제거. 배포 두 번: ① 비교만 ② 적용 | 없음 | 중간(운영 목록 정합) | ①의 운영 로그에서 바뀔 것이 0건인지 확인한 뒤 ② |
-| P6 | 호출 게이트 (D5) | `ApiCallGate`, Lua `minRemaining`, 뉴스도 게이트 경유 | 없음 | 낮음 | 단위 테스트(우선순위·예약) + 배포 후 RATE_LIMITED 0 확인 |
+| P6 | 호출 게이트 (D5) | `ApiCallGate`와 인터셉터, 수집이 가까울 때만 몫 남기기, 429를 받으면 모두 멈춤, 재시도·소식도 토큰 사용 | 없음 | 낮음 | 단위 테스트(종류·몫·429) + 배포 후 RATE_LIMITED 0 확인 |
 | P7 | 배포 안전장치 (D6) | 자동 롤백(새 worker가 못 뜨면 이전 worker 복구 포함), 화면만 바뀐 배포는 caddy만 교체, `caddy validate`, PR 템플릿 | 없음 | 낮음 | 일부러 스모크를 실패시켜 롤백 리허설(로컬 또는 수동 실행) |
 
 - **P1을 맨 앞에 둔 이유:** 거래량은 지나간 날짜를 약 2주까지만 소급할 수 있다. 다른 PR은 늦어져도 잃는 것이 없다.
@@ -277,4 +287,4 @@ com.lostark.tracker
 - **"수집은 서빙과 운명을 같이하지 않는다":** 같은 코드를 역할로 분리했다. 공유 상태는 전부 Redis와 DB에 있어서 가능했다. MSA를 택하지 않은 이유도 함께 설명한다.
 - **"외부 API는 언젠가 바뀐다":** 원본을 30일 보존해 재해석할 수 있게 했다. 실제로 2부 개편 때 겪은 문제다.
 - **"설정이 아니라 선언":** 수집 목록을 명단 파일로 두고 기동 시 DB를 맞춘다. 데이터 마이그레이션 3번(V7, V10, V11)을 겪은 뒤 내린 결정이다.
-- **"예산은 한 곳에서":** 키당 분당 100회를 우선순위와 예약분으로 나눴다. Redis Lua로 원자성을 지키고 두 프로세스가 공유한다.
+- **"예산은 한 곳에서":** 키당 분당 100회를 우선순위로 나누고, 수집 몫은 수집이 가까울 때만 남긴다. Redis Lua로 원자성을 지키고 두 프로세스가 공유한다.

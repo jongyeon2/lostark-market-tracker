@@ -3,7 +3,6 @@ package com.lostark.tracker.market.service;
 import com.lostark.tracker.common.web.error.InvalidRequestException;
 import com.lostark.tracker.lostark.client.LostarkApiClient;
 import com.lostark.tracker.lostark.error.RateLimitedApiException;
-import com.lostark.tracker.lostark.ratelimit.RedisTokenBucket;
 import com.lostark.tracker.market.dto.MarketSearchItem;
 import com.lostark.tracker.market.dto.MarketSearchResponse;
 import com.lostark.tracker.support.PostgresRedisContainers;
@@ -36,7 +35,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>핵심 테스트: (1) 정렬/방향 화이트리스트. 업스트림 API는 모르는 Sort를 무시하고 200을 주므로, 여기서 검증해야
  * "정렬했는데 안 바뀐다"가 생길 수 없다. (2) 캐시가 실제로 호출을 막는다. 검색은 수집기의 공용 버킷에서 토큰을
- * 쓰므로 Core Value에 관한 보장이다. (3) 제한되면 API를 호출하지 않고 양보한다.
+ * 쓰므로 Core Value에 관한 보장이다. (3) 호출이 거절되면 일부만 모은 결과를 내주지 않는다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -44,8 +43,6 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
 
     @MockitoBean
     LostarkApiClient client;
-    @MockitoBean
-    RedisTokenBucket rateLimiter;
 
     @Autowired
     MarketSearchService service;
@@ -62,7 +59,6 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
         try (RedisConnection connection = redisConnectionFactory.getConnection()) {
             connection.serverCommands().flushAll();
         }
-        when(rateLimiter.tryAcquire()).thenReturn(true);
     }
 
     @Test
@@ -135,16 +131,6 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
         service.search("100000", null, "숨결", 2, "min_price", "asc");
 
         verify(client, times(2)).searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString());
-    }
-
-    /** 공용 버킷 제한: API를 호출하지 않고 양보한다(수집기와 경쟁해 실제 429를 내지 않는다). */
-    @Test
-    void throttledSearchDoesNotCallTheApi() {
-        when(rateLimiter.tryAcquire()).thenReturn(false);
-
-        assertThatThrownBy(() -> service.search("100000", null, null, 1, "min_price", "asc"))
-                .isInstanceOf(RateLimitedApiException.class);
-        verify(client, never()).searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString());
     }
 
     // --- 모험의 서 전량 (getAdventureAll) ---------------------------------------------------------
@@ -224,17 +210,19 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
     }
 
     /**
-     * 반복 도중에 버킷이 바닥날 수 있다(한 번에 14토큰은 많다). 계속 쓰지 않고 요청을 실패시킨다. Core Value가 요청
-     * 시점 검색보다 우선이다. 일부만 모은 결과는 캐시하지 않는다.
+     * 반복 도중에 버킷이 바닥날 수 있다(한 번에 14토큰은 많다). 일부만 모은 결과를 보여 주거나 캐시하지 않고 요청을
+     * 실패시킨다.
      */
     @Test
     void adventureAllYieldsWhenTheBucketRunsDryMidWalk() {
-        when(rateLimiter.tryAcquire()).thenReturn(true, true, false);
         when(client.searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString()))
-                .thenReturn(page(0, 10, 9999));
+                .thenReturn(page(0, 10, 9999), page(10, 10, 9999))
+                .thenThrow(new RateLimitedApiException("full"));
 
-        assertThatThrownBy(() -> service.getAdventureAll())
-                .isInstanceOf(RateLimitedApiException.class);
-        verify(client, times(2)).searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString());
+        for (int i = 0; i < 2; i++) { // 두 번째 요청도 캐시된 일부가 아니라 실패여야 한다
+            assertThatThrownBy(() -> service.getAdventureAll())
+                    .isInstanceOf(RateLimitedApiException.class);
+        }
+        verify(client, times(4)).searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString());
     }
 }
