@@ -19,10 +19,9 @@ import java.time.OffsetDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves the 4A shared window query (D-06) on Testcontainers: inclusive UTC boundary semantics for
- * BOTH snapshots and events (on-{@code from} and on-{@code to} included, just-outside excluded),
- * ascending snapshot order, and per-item snapshot scoping. These are the exact semantics Phase 5
- * event-impact reuses, so they are pinned here.
+ * 4A 공용 기간 쿼리(D-06)를 Testcontainers에서 증명한다: 스냅샷과 이벤트 모두 양 끝을 포함하는 UTC
+ * 경계({@code from}과 {@code to}는 포함, 바로 바깥은 제외), 스냅샷 오름차순, 품목별 스냅샷 범위. Phase 5 이벤트
+ * 영향이 바로 이 의미를 재사용하므로 여기서 고정한다.
  */
 @SpringBootTest
 class WindowQueryServiceIT extends PostgresRedisContainers {
@@ -36,7 +35,7 @@ class WindowQueryServiceIT extends PostgresRedisContainers {
     @Autowired
     TrackedItemRepository trackedItemRepository;
 
-    // 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z (off-by-9h boundary); a 3-hour window.
+    // 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z (9시간 오차 경계). 3시간짜리 기간이다.
     private static final OffsetDateTime FROM = OffsetDateTime.parse("2026-06-21T15:00:00Z");
     private static final OffsetDateTime TO = OffsetDateTime.parse("2026-06-21T18:00:00Z");
 
@@ -52,15 +51,15 @@ class WindowQueryServiceIT extends PostgresRedisContainers {
         TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));
         TrackedItem other = trackedItemRepository.save(new TrackedItem("1002", "itemB", "50010"));
 
-        // Snapshots inserted OUT of order to prove the ORDER BY collected_at ASC, not insertion order.
-        snap(item, TO, 40);                                          // on `to` -> included
-        snap(item, FROM, 20);                                        // on `from` -> included
-        snap(item, OffsetDateTime.parse("2026-06-21T16:30:00Z"), 30);// mid -> included
-        snap(item, OffsetDateTime.parse("2026-06-21T14:59:00Z"), 10);// before `from` -> excluded
-        snap(item, OffsetDateTime.parse("2026-06-21T18:01:00Z"), 50);// after `to` -> excluded
-        snap(other, OffsetDateTime.parse("2026-06-21T16:00:00Z"), 99); // different item -> excluded
+        // 삽입 순서가 아니라 ORDER BY collected_at ASC임을 증명하려고 스냅샷을 순서를 섞어 삽입한다.
+        snap(item, TO, 40);                                          // `to` 경계 -> 포함
+        snap(item, FROM, 20);                                        // `from` 경계 -> 포함
+        snap(item, OffsetDateTime.parse("2026-06-21T16:30:00Z"), 30);// 중간 -> 포함
+        snap(item, OffsetDateTime.parse("2026-06-21T14:59:00Z"), 10);// `from` 이전 -> 제외
+        snap(item, OffsetDateTime.parse("2026-06-21T18:01:00Z"), 50);// `to` 이후 -> 제외
+        snap(other, OffsetDateTime.parse("2026-06-21T16:00:00Z"), 99); // 다른 품목 -> 제외
 
-        // Events: on-from / mid / on-to included; just-outside excluded (inclusive containment, D-05).
+        // 이벤트: from 경계 / 중간 / to 경계는 포함, 바로 바깥은 제외(양 끝 포함, D-05).
         evt(OffsetDateTime.parse("2026-06-21T14:59:00Z"), "before");
         evt(FROM, "onFrom");
         evt(OffsetDateTime.parse("2026-06-21T16:30:00Z"), "mid");
@@ -69,7 +68,7 @@ class WindowQueryServiceIT extends PostgresRedisContainers {
 
         WindowResult result = windowQueryService.fetchWindow(item.getId(), FROM, TO);
 
-        // Ascending min_price proves ascending collected_at order (seeded 20<30<40 by time).
+        // min_price가 오름차순이면 collected_at도 오름차순이라는 증명이다(시간순으로 20<30<40을 시드).
         assertThat(result.snapshots())
                 .extracting(PriceSnapshot::getMinPrice)
                 .containsExactly(20L, 30L, 40L);

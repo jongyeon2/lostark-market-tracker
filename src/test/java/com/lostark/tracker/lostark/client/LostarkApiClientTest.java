@@ -21,15 +21,15 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
- * Proves the productized client classifies every HTTP outcome into a distinct typed signal
- * (COLL-04 classification half — the retry orchestration is plan 02-03), and that the configured
- * key is normalized (bearer prefix + ALL whitespace stripped — the Task-0 401 gotcha) and sent as
- * {@code Authorization: bearer <normalized>}. No Docker — pure MockRestServiceServer.
+ * 운영용 클라이언트가 모든 HTTP 결과를 서로 다른 타입의 신호로 분류하고(COLL-04의 분류 부분. 재시도 조율은 plan
+ * 02-03), 설정된 키를 정규화해(bearer 접두사와 모든 공백 제거, Task 0의 401 함정)
+ * {@code Authorization: bearer <normalized>}로 보낸다는 것을 증명한다. Docker 없이 순수 MockRestServiceServer만
+ * 쓴다.
  */
 class LostarkApiClientTest {
 
     private static final String BASE = "https://lostark.test";
-    // Raw key with a leading "bearer " and mid-token spaces — must normalize to "abcd".
+    // 앞에 "bearer "가 붙고 토큰 중간에 공백이 있는 원본 키. "abcd"로 정규화되어야 한다.
     private static final String RAW_KEY = "  bearer  ab cd  ";
 
     private record Fixture(LostarkApiClient client, MockRestServiceServer server) {
@@ -47,7 +47,7 @@ class LostarkApiClientTest {
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items"))
                 .andExpect(method(org.springframework.http.HttpMethod.POST))
-                .andExpect(header("authorization", "bearer abcd")) // normalized key
+                .andExpect(header("authorization", "bearer abcd")) // 정규화된 키
                 .andRespond(withSuccess("""
                         {"PageNo":1,"PageSize":10,"TotalCount":1,
                          "Items":[{"Id":66102101,"Name":"수호석 조각","Grade":"일반",
@@ -66,8 +66,8 @@ class LostarkApiClientTest {
 
     @Test
     void parsesItemDetailTopLevelArray() {
-        // The real GET /markets/items/{id} returns a TOP-LEVEL ARRAY of item-detail objects
-        // (each with Stats[]), NOT a bare {Stats:[...]} object — verified against the live API.
+        // 실제 GET /markets/items/{id}는 단일 {Stats:[...]} 객체가 아니라 품목 상세 객체(각각 Stats[] 포함)의
+        // 최상위 배열을 반환한다(실제 API로 확인).
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items/66102007"))
                 .andExpect(method(org.springframework.http.HttpMethod.GET))
@@ -89,9 +89,9 @@ class LostarkApiClientTest {
 
     @Test
     void getItemDetailPicksMostTradedArrayElement() {
-        // Engraving detail returns TWO elements for one id: a bound "trade-once" variant (Stats all 0)
-        // AND the freely traded market variant (real 14-day series) — and element [0] is the bound one.
-        // getItemDetail must NOT take [0]; it keeps the element with real trade activity (verified live).
+        // 각인서 상세는 id 하나에 원소를 두 개 반환한다. 귀속·1회 거래 원소(Stats 모두 0)와 자유 거래 원소(실제
+        // 14일 시계열)이며, [0]은 귀속 쪽이다. getItemDetail은 [0]을 쓰면 안 되고 실제 거래가 있는 원소를 골라야
+        // 한다(실제 API로 확인).
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items/65200505"))
                 .andExpect(method(org.springframework.http.HttpMethod.GET))
@@ -106,7 +106,7 @@ class LostarkApiClientTest {
 
         ItemDetailResponse res = f.client().getItemDetail(65200505L);
 
-        // The traded element ([1]) is selected, not the bound-variant [0].
+        // 귀속 원소 [0]이 아니라 거래된 원소([1])가 선택된다.
         assertThat(res.stats()).hasSize(2);
         assertThat(res.stats().get(0).avgPrice()).isEqualTo(145743.1);
         assertThat(res.stats().get(0).tradeCount()).isEqualTo(912L);
@@ -116,7 +116,7 @@ class LostarkApiClientTest {
 
     @Test
     void itemDetailEmptyArrayYieldsEmptyStats() {
-        // A no-result detail (empty top-level array) must yield empty Stats, not blow up.
+        // 결과 없는 상세(빈 최상위 배열)는 오류를 내지 않고 빈 Stats를 반환해야 한다.
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items/999"))
                 .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));

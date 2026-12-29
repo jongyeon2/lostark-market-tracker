@@ -18,9 +18,9 @@ import java.time.OffsetDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves {@code GET /api/health/collection} (OPS-01, Success Criterion 5, D-12) on Testcontainers:
- * the snapshot reflects the MOST RECENT {@code collection_run} (timestamps, counts, status, marker),
- * and — the security-critical rule — the raw JSON body leaks no key/Authorization/secret.
+ * {@code GET /api/health/collection}(OPS-01, Success Criterion 5, D-12)을 Testcontainers에서 증명한다. 스냅샷은
+ * 가장 최근 {@code collection_run}(시각, 건수, 상태, 마커)을 반영하고, 보안상 가장 중요한 규칙으로 원본 JSON 본문에
+ * 키/Authorization/비밀값이 새지 않는다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -38,12 +38,12 @@ class CollectionHealthIT extends PostgresRedisContainers {
 
     @Test
     void healthReflectsLatestRunAndLeaksNoSecret() {
-        // Older run.
+        // 더 오래된 실행.
         CollectionRun older = new CollectionRun(
                 OffsetDateTime.parse("2026-06-21T15:00:00Z"), OffsetDateTime.parse("2026-06-21T15:01:00Z"),
                 3, 3, 0, "SUCCESS");
         collectionRunRepository.save(older);
-        // Newer run (latest by started_at) — partial success with a RATE_LIMITED marker.
+        // 더 최근 실행(started_at 기준 최신). RATE_LIMITED 마커가 있는 부분 성공이다.
         CollectionRun newer = new CollectionRun(
                 OffsetDateTime.parse("2026-06-21T15:10:00Z"), null, 3, 2, 1, "RUNNING");
         newer.finish(OffsetDateTime.parse("2026-06-21T15:11:30Z"), 2, 1, "PARTIAL_SUCCESS");
@@ -66,7 +66,7 @@ class CollectionHealthIT extends PostgresRedisContainers {
         assertThat(body.status()).isEqualTo("PARTIAL_SUCCESS");
         assertThat(body.summaryMessage()).isEqualTo("RATE_LIMITED");
 
-        // No-secret guard (D-12): the raw body carries no key/Authorization/bearer/token.
+        // 비밀값 금지 가드(D-12): 원본 본문에 key/Authorization/bearer/token이 없다.
         String raw = rest.getForObject("/api/health/collection", String.class).toLowerCase();
         assertThat(raw).doesNotContain("key");
         assertThat(raw).doesNotContain("authorization");

@@ -91,7 +91,7 @@ public class SyntheticDemoData {
             events = seedEvents(gridNow);
         }
 
-        // 합성 SUCCESS collection_run을 시드해, 상태 카드가 시드된 스냅샷과 맞게 12/12 SUCCESS로 보이게 한다.
+        // 합성 SUCCESS collection_run을 시드해, 상태 카드가 시드된 스냅샷과 맞게 전체 품목 성공(SUCCESS)으로 보이게 한다.
         // startedAt=gridNow가 가장 최근 실행이므로, 볼륨에 남아 있던 키 없는 AUTH_ERROR 실행을 덮는다. 실제 틱과
         // 같은 엔티티와 계약을 쓰고 마커는 명시적으로 null이다(D-12: 비밀값 금지). 10분 격자에서 멱등이다.
         int runs = 0;

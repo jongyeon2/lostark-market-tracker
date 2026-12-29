@@ -25,11 +25,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves server-side auto-downsampling on {@code /prices} (API-04, Success Criterion 4, D-07/08/09)
- * on Testcontainers: a window whose raw point count exceeds N (~500) comes back as bounded
- * {@code avg(min_price)} {@code date_trunc} buckets with {@code sampleCount} and {@code downsampled:true};
- * a small window comes back raw with {@code downsampled:false}; and the events array is returned in
- * full either way (events are never downsampled).
+ * {@code /prices}의 서버 측 자동 다운샘플링(API-04, Success Criterion 4, D-07/08/09)을 Testcontainers에서 증명한다.
+ * 원본 점 수가 N(약 500)을 넘는 기간은 {@code sampleCount}와 {@code downsampled:true}가 있는, 개수가 제한된
+ * {@code avg(min_price)} {@code date_trunc} 버킷으로 돌아온다. 작은 기간은 {@code downsampled:false}인 원본으로
+ * 돌아온다. 어느 쪽이든 events 배열은 전체를 반환한다(이벤트는 다운샘플링하지 않는다).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class DownsamplePricesIT extends PostgresRedisContainers {
@@ -55,8 +54,8 @@ class DownsamplePricesIT extends PostgresRedisContainers {
     @Test
     void largeRangeAutoDownsamplesToHourlyAverageBuckets() {
         TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));
-        // 600 raw points at 1-min steps over 10 hours (> N=500 -> downsample). Each hour's 60 points
-        // share one price = (hourIndex+1)*100, so a bucket's avg(min_price) equals that price exactly.
+        // 10시간 동안 1분 간격의 원본 점 600개(> N=500 -> 다운샘플). 시간마다 60개 점의 가격이
+        // (hourIndex+1)*100으로 같으므로, 버킷의 avg(min_price)는 정확히 그 가격이다.
         List<PriceSnapshot> seed = new ArrayList<>();
         for (int i = 0; i < 600; i++) {
             OffsetDateTime at = START.plusMinutes(i);
@@ -66,7 +65,7 @@ class DownsamplePricesIT extends PostgresRedisContainers {
         priceSnapshotRepository.saveAll(seed);
         gameEventRepository.save(new GameEvent(EventType.MAJOR_UPDATE, "patch", START.plusHours(2), null));
 
-        OffsetDateTime to = START.plusHours(10); // covers all 600 points
+        OffsetDateTime to = START.plusHours(10); // 600개 점을 모두 포함한다
         ResponseEntity<TimelineResponse> resp = getTimeline(item.getId(), START, to);
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -74,18 +73,18 @@ class DownsamplePricesIT extends PostgresRedisContainers {
         assertThat(body).isNotNull();
         assertThat(body.downsampled()).isTrue();
         assertThat(body.bucketWidth()).isEqualTo("hour");
-        // 10 distinct hour buckets, well under the N=500 cap.
+        // 서로 다른 시간 버킷 10개로, 상한 N=500보다 훨씬 적다.
         assertThat(body.snapshots()).hasSize(10);
         assertThat(body.snapshots().size()).isLessThanOrEqualTo(500);
-        // First bucket starts on the hour and averages hour-0's price (100) over its 60 samples.
+        // 첫 버킷은 정각에 시작하고, 0번째 시간의 표본 60개 가격(100)을 평균한다.
         PricePoint firstBucket = body.snapshots().get(0);
         assertThat(firstBucket.collectedAt().toInstant()).isEqualTo(START.toInstant());
         assertThat(firstBucket.minPrice()).isEqualTo(100L);
         assertThat(firstBucket.sampleCount()).isEqualTo(60);
-        // Every bucket carries a sample count; ascending bucket order.
+        // 모든 버킷에 표본 수가 있고, 버킷은 오름차순이다.
         assertThat(body.snapshots()).allSatisfy(p -> assertThat(p.sampleCount()).isPositive());
         assertThat(body.snapshots()).extracting(p -> p.collectedAt().toInstant()).isSorted();
-        // Events are returned in full, never downsampled.
+        // 이벤트는 전체를 반환하며 절대 다운샘플링하지 않는다.
         assertThat(body.events()).hasSize(1);
     }
 
@@ -105,9 +104,9 @@ class DownsamplePricesIT extends PostgresRedisContainers {
         assertThat(body.downsampled()).isFalse();
         assertThat(body.bucketWidth()).isNull();
         assertThat(body.snapshots()).extracting(p -> p.minPrice()).containsExactly(100L, 200L, 300L);
-        // Raw points carry no sampleCount.
+        // 원본 점에는 sampleCount가 없다.
         assertThat(body.snapshots()).allSatisfy(p -> assertThat(p.sampleCount()).isNull());
-        // Events array is present and unchanged in the raw case too.
+        // 원본인 경우에도 events 배열이 있고 그대로다.
         assertThat(body.events()).hasSize(1);
     }
 

@@ -26,10 +26,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 /**
- * Proves the {@code GET /api/market/**} read contract over HTTP. {@link LostarkApiClient} is mocked (no live
- * call/key). Pins the server-side guards a client cannot bypass: avatar {@code class} is required and only
- * whitelisted parts are accepted, and both are 400 with the shared error contract — never a 500 or a
- * silently-wrong category.
+ * {@code GET /api/market/**} 조회 계약을 HTTP로 증명한다. {@link LostarkApiClient}는 mock이다(실제 호출·키 없음).
+ * 클라이언트가 우회할 수 없는 서버 측 가드를 고정한다. 아바타 {@code class}는 필수이고 화이트리스트에 있는 부위만
+ * 받으며, 둘 다 어기면 공통 오류 계약의 400이다. 500이나 조용히 틀린 카테고리는 절대 나오지 않는다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -57,9 +56,9 @@ class MarketControllerIT extends PostgresRedisContainers {
     }
 
     /**
-     * 모험의 서 is the whole category in one response now (no q/sort/dir/page) — the 대륙별 view needs
-     * rows that span every page, and the client filters/sorts them locally. See
-     * {@link com.lostark.tracker.market.service.MarketSearchService#getAdventureAll()}.
+     * 모험의 서는 이제 카테고리 전체를 한 응답에 담는다(q/정렬/방향/페이지 없음). 대륙별 화면에는 모든 페이지에
+     * 걸친 행이 필요하고, 필터와 정렬은 클라이언트가 직접 한다.
+     * {@link com.lostark.tracker.market.service.MarketSearchService#getAdventureAll()} 참고.
      */
     @Test
     void adventureReturns200WithEveryItem() {
@@ -107,10 +106,9 @@ class MarketControllerIT extends PostgresRedisContainers {
     }
 
     /**
-     * The sort whitelist now only has a surface on /avatar — 모험의 서 dropped its sort param when it
-     * became a whole-category response (the client sorts locally). The guarantee it protects is
-     * unchanged: the upstream API 200-IGNORES an unknown Sort, so an unvalidated value would silently
-     * not sort while the UI claimed it did.
+     * 정렬 화이트리스트는 이제 /avatar에서만 드러난다. 모험의 서는 카테고리 전체 응답이 되면서 정렬 파라미터를
+     * 없앴다(클라이언트가 직접 정렬). 지키려는 보장은 그대로다. 업스트림 API는 모르는 Sort를 무시하고 200을 주므로,
+     * 검증하지 않은 값은 화면이 정렬했다고 하는데 실제로는 조용히 정렬되지 않는다.
      */
     @Test
     void badSortIs400() {
@@ -120,10 +118,10 @@ class MarketControllerIT extends PostgresRedisContainers {
     }
 
     /**
-     * The frontend zod contract is camelCase. The DTOs deserialize the PascalCase upstream via
-     * {@code @JsonAlias} but MUST serialize camelCase to the client — asserting the raw JSON keys here
-     * pins that, since a round-trip through the same DTO (as the typed tests above do) would hide a
-     * PascalCase leak. This is the bug live verification caught (zod rejected {@code PageNo}).
+     * 프론트 zod 계약은 camelCase다. DTO는 {@code @JsonAlias}로 업스트림의 PascalCase를 역직렬화하지만,
+     * 클라이언트에는 반드시 camelCase로 직렬화해야 한다. 여기서 원본 JSON 키를 확인해 이를 고정한다. (위의 타입
+     * 기반 테스트처럼) 같은 DTO로 왕복하면 PascalCase 유출이 가려지기 때문이다. 실서버 검증에서 잡은 버그다(zod가
+     * {@code PageNo}를 거부했다).
      */
     @Test
     void responseJsonUsesCamelCaseKeysNotUpstreamPascalCase() {

@@ -12,9 +12,8 @@ import javax.sql.DataSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Walking-skeleton smoke test: boots the full Spring context against real Postgres + Redis
- * (Testcontainers) and proves the infrastructure beans are wired. If this passes, the app
- * stands up and connects before any schema or domain code exists.
+ * Walking skeleton 스모크 테스트: 실제 Postgres + Redis(Testcontainers)로 Spring 컨텍스트 전체를 띄워 인프라 빈이
+ * 연결됐음을 증명한다. 이 테스트가 통과하면 스키마나 도메인 코드가 생기기 전에 앱이 기동하고 연결된다는 뜻이다.
  */
 @SpringBootTest
 @ActiveProfiles("test")

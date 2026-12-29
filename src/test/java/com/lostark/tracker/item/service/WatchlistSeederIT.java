@@ -24,16 +24,16 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves the {@link WatchlistSeeder} replaces the watchlist with the Phase 12 + 17.1 + 21 + quick-260714
- * spike-verified curation of 88 (2부 이후: 1부 재련 29품목 제거 + 2부 17 추가 + 에스더의 기운 2 + 주문서 45) (SEED-01, v1.5 MKT-02 + quick-260811 전율) and that {@link SyntheticDemoData} populates synthetic
- * history for the resulting new items WITHOUT a key or network (SEED-02) — all on Testcontainers.
+ * {@link WatchlistSeeder}가 워치리스트를 Phase 12 + 17.1 + 21 + quick-260714 스파이크로 확인해 선별한 88종(2부
+ * 이후: 1부 재련 29품목 제거 + 2부 17 추가 + 에스더의 기운 2 + 주문서 45)으로 교체하고(SEED-01, v1.5 MKT-02 +
+ * quick-260811 전율), {@link SyntheticDemoData}가 키나 네트워크 없이 그 새 품목들의 합성 이력을 채운다는
+ * 것(SEED-02)을 증명한다. 모두 Testcontainers에서 실행한다.
  *
- * <p>Runs under the {@code test} profile, where {@code WatchlistSeeder} is inactive
- * ({@code @Profile({dev,seed})}). The test therefore constructs the seeder directly against the
- * autowired repository and drives {@code run(null)} — fully controlled, no profile gymnastics, and
- * it never touches the external API (no key required). {@code SyntheticDemoData} is a plain
- * {@code @Component} (no profile), so it is autowired as-is; this IT is the evidence that its source
- * needs 0 changes to absorb the new items (it reads {@code findByActiveTrue()}).
+ * <p>{@code WatchlistSeeder}가 비활성인({@code @Profile({dev,seed,prod})}) {@code test} 프로필에서 실행된다. 그래서
+ * 주입받은 리포지토리로 시더를 직접 만들어 {@code run(null)}을 호출한다. 프로필을 조작하지 않고 완전히 통제되며,
+ * 외부 API를 건드리지 않아 키가 필요 없다. {@code SyntheticDemoData}는 프로필이 없는 일반 {@code @Component}라
+ * 그대로 주입받는다. 새 품목을 받아들이는 데 그 소스를 한 줄도(0 changes) 바꿀 필요가 없다는 근거가 이
+ * IT다({@code findByActiveTrue()}를 읽는다).
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -51,23 +51,23 @@ class WatchlistSeederIT extends PostgresRedisContainers {
     @Autowired
     CollectionRunRepository collectionRunRepository;
 
-    // Constructed per-test in clean() with a FIXED clock so seed()'s 10-minute-grid timestamps are
-    // deterministic. With a wall-clock now(), the first seed() (25k inserts, tens of seconds) and the
-    // second could straddle a 10-min grid boundary → different timestamps → broken idempotency (flaky).
-    // Prod calls seed() once at boot, so pinning the clock is a test-only seam, not a product change.
+    // clean()에서 테스트마다 고정된 시계로 생성해 seed()의 10분 격자 타임스탬프를 결정적으로 만든다. 실제 시계의
+    // now()를 쓰면 첫 seed()(88품목 × 1,152틱 ≈ 10만 건 삽입)와 두 번째 seed()가 10분 격자 경계를 걸칠 수 있다
+    // → 타임스탬프가 달라짐 → 멱등성이 깨짐(불안정한 테스트). 운영에서는 부팅 때 seed()를 한 번만 호출하므로, 시계 고정은
+    // 테스트만을 위한 장치이고 제품 동작은 바뀌지 않는다.
     private SyntheticDemoData syntheticDemoData;
 
     private WatchlistSeeder seeder;
 
     @BeforeEach
     void clean() {
-        // FK order: child snapshots first, then items, then events (mirrors the read ITs).
+        // FK 순서: 자식 스냅샷 먼저, 그다음 품목, 그다음 이벤트(조회 IT와 동일).
         priceSnapshotRepository.deleteAll();
         trackedItemRepository.deleteAll();
         gameEventRepository.deleteAll();
         seeder = new WatchlistSeeder(trackedItemRepository);
-        // Fixed instant (off the 10-min grid → floors to 12:00) shared by every seed() call in a test,
-        // so a second seed() is a true no-op regardless of wall-clock time.
+        // 한 테스트의 모든 seed() 호출이 공유하는 고정 시각(10분 격자에서 벗어나 있음 → 12:00으로 내림). 그래서 두
+        // 번째 seed()는 실제 시각과 관계없이 정말로 아무 일도 하지 않는다.
         syntheticDemoData = new SyntheticDemoData(trackedItemRepository, priceSnapshotRepository,
                 gameEventRepository, collectionRunRepository,
                 Clock.fixed(Instant.parse("2026-07-01T12:05:00Z"), ZoneOffset.UTC));
@@ -89,7 +89,7 @@ class WatchlistSeederIT extends PostgresRedisContainers {
                 .containsEntry("DEALER", 13L)
                 .containsEntry("SUPPORT", 7L);
 
-        // Every entry carries CDN-prefixed enrichment from one of the item groups.
+        // 모든 항목은 CDN 경로로 시작하는 아이콘과 정해진 품목 그룹 중 하나를 갖는다.
         assertThat(items).allSatisfy(item -> {
             assertThat(item.getIconUrl()).startsWith(ICON_ROOT); // 생명의 결정만 use/가 아닌 lifelevel/
             assertThat(item.getItemGroup()).isIn("성장재료", "생활재료", "보석", "주문서", "아크그리드젬", "각인서");
@@ -138,7 +138,7 @@ class WatchlistSeederIT extends PostgresRedisContainers {
         assertThat(byId.get("65204305").getRoleGroup()).isEqualTo("DEALER");
         assertThat(byId.get("65204005").getDisplayName()).isEqualTo("유물 속전속결 각인서");
 
-        // Sample supporter engraving: shared engraving glyph, SUPPORT/각인서, category 40000.
+        // 서포터 각인서 표본: 각인서 공용 그림, SUPPORT/각인서, 카테고리 40000.
         TrackedItem supporter = byId.get("65203405");
         assertThat(supporter).isNotNull();
         assertThat(supporter.getIconUrl()).isEqualTo(ICON_BASE + "use_9_25.png");
@@ -189,27 +189,27 @@ class WatchlistSeederIT extends PostgresRedisContainers {
         seeder.run(null);
         assertThat(trackedItemRepository.count()).isEqualTo(88);
 
-        // A second pass upserts by (external_item_id, trade_remain_count) — no duplicate inserts.
+        // 두 번째 실행은 (external_item_id, trade_remain_count)로 upsert하므로 중복 삽입이 없다.
         seeder.run(null);
         assertThat(trackedItemRepository.count()).isEqualTo(88);
     }
 
     @Test
     void syntheticDemoDataSnapshotsNewItemsKeylessAndIdempotent() {
-        // SEED-02: the new curated items flow into SyntheticDemoData via findByActiveTrue() with
-        // ZERO changes to its source — this test is that proof.
+        // SEED-02: 새로 선별한 품목은 SyntheticDemoData의 소스를 전혀 바꾸지 않아도 findByActiveTrue()를 통해
+        // 반영된다. 이 테스트가 그 증명이다.
         seeder.run(null);
 
         syntheticDemoData.seed();
         long afterFirst = priceSnapshotRepository.count();
         assertThat(afterFirst).isPositive();
 
-        // A curated item added after the original watchlist (v1.5 아크그리드젬) has synthetic snapshots.
+        // 최초 워치리스트 이후에 추가한 품목(v1.5 아크그리드젬)에도 합성 스냅샷이 있다.
         TrackedItem newItem = trackedItemRepository.findByExternalItemId("67400003").orElseThrow();
         assertThat(priceSnapshotRepository.findTopByTrackedItem_IdOrderByCollectedAtDesc(newItem.getId()))
                 .isPresent();
 
-        // Second seed() is idempotent: per-tick existsBy guard makes it a no-op.
+        // 두 번째 seed()는 멱등이다. 틱별 existsBy 가드 덕분에 아무 일도 하지 않는다.
         syntheticDemoData.seed();
         assertThat(priceSnapshotRepository.count()).isEqualTo(afterFirst);
     }

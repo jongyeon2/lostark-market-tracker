@@ -23,11 +23,10 @@ import org.springframework.test.context.ActiveProfiles;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves Phase 4 Success Criterion 1 / ADMIN-03 end-to-end on Testcontainers: {@code /api/admin/**}
- * is 401 (explicitly NOT 403) on the {@code {timestamp,status,error,message}} contract without or with
- * a wrong secret, and 201 with the correct secret — while the public read surface (GET
- * {@code /api/items}, {@code /api/health/collection}) stays 200 with no secret (no regression from
- * adding Spring Security). Reuses {@link AdminAuth} from 04-01.
+ * Phase 4 Success Criterion 1 / ADMIN-03을 Testcontainers에서 처음부터 끝까지 증명한다. {@code /api/admin/**}는
+ * 비밀값이 없거나 틀리면 {@code {timestamp,status,error,message}} 계약의 401(403이 아님을 명시적으로 확인),
+ * 올바르면 201이다. 공개 조회(GET {@code /api/items}, {@code /api/health/collection})는 비밀값 없이도 계속
+ * 200이다(Spring Security 추가로 인한 회귀 없음). 04-01의 {@link AdminAuth}를 재사용한다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -103,7 +102,7 @@ class AdminAuthGateIT extends PostgresRedisContainers {
     }
 
     private static void assertUnauthorizedContract(ResponseEntity<ApiErrorResponse> resp) {
-        // Explicitly 401, never 403 (D-02).
+        // 반드시 401이며 절대 403이 아니다(D-02).
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(resp.getStatusCode()).isNotEqualTo(HttpStatus.FORBIDDEN);
         assertThat(resp.getBody()).isNotNull();
@@ -111,7 +110,7 @@ class AdminAuthGateIT extends PostgresRedisContainers {
         assertThat(resp.getBody().error()).isEqualTo("Unauthorized");
         assertThat(resp.getBody().timestamp()).isNotNull();
         assertThat(resp.getBody().message()).isNotBlank();
-        // The secret value must never be echoed back in the error body.
+        // 오류 본문에 비밀값이 절대 되돌아오면 안 된다.
         assertThat(resp.getBody().message().toLowerCase()).doesNotContain("secret-");
     }
 }

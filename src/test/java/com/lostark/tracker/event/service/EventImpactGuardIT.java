@@ -24,23 +24,24 @@ import java.time.OffsetDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins the IMPACT-02 data-quality guards on top of the 05-01 event-impact metric (D-02/D-03/D-04/D-05).
- * The window is deliberately generous (24h) so the sparse/stale cases are about anchor DISTANCE from
- * the event, not window bounds:
+ * 05-01의 이벤트 영향 지표 위에 얹은 IMPACT-02 데이터 품질 가드를 고정한다(D-02/D-03/D-04/D-05). 기간은 일부러
+ * 넉넉하게(24시간) 잡아, 데이터가 적거나 오래된 사례가 기간 경계가 아니라 이벤트와 기준점 사이의 거리에 관한 것이
+ * 되게 한다:
  *
  * <ul>
- *   <li>Sufficiency (D-02): a side with zero in-window snapshots -> insufficient_data, that anchor null.</li>
- *   <li>Staleness (D-03/D-04): an anchor &gt;30min from the event -> insufficient_data, no change_rate.</li>
- *   <li>Two distinguishable reasons (D-05): a stale-but-present anchor still REPORTS its time
- *       (non-null), while a sparse side reports null — "stale data" vs. "no data".</li>
- *   <li>The 30-minute boundary is INCLUSIVE: exactly 30min is fresh, 30min+1s is stale (D-03).</li>
+ *   <li>충분성(D-02): 기간 내 스냅샷이 하나도 없는 쪽이 있으면 -> insufficient_data, 그 기준점은 null.</li>
+ *   <li>신선도(D-03/D-04): 기준점이 이벤트에서 30분을 넘으면(&gt;30min) -> insufficient_data, change_rate
+ *   없음.</li>
+ *   <li>구분되는 두 이유(D-05): 있지만 오래된 기준점은 시각을 그대로 알리고(non-null), 데이터가 없는 쪽은 null을
+ *   알린다. "오래된 데이터"와 "데이터 없음"의 차이다.</li>
+ *   <li>30분 경계는 포함이다: 정확히 30분은 신선, 30분+1초는 오래됨(D-03).</li>
  * </ul>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class EventImpactGuardIT extends PostgresRedisContainers {
 
-    // 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z (off-by-9h boundary guard).
+    // 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z (9시간 오차 경계 가드).
     private static final OffsetDateTime E = OffsetDateTime.parse("2026-06-21T15:00:00Z");
 
     @Autowired
@@ -63,14 +64,14 @@ class EventImpactGuardIT extends PostgresRedisContainers {
     void preOnlyWindowIsInsufficientWithNullPostAnchor() {
         TrackedItem item = saveItem();
         saveEvent(E);
-        saveSnap(item, E.minusMinutes(10), 1000L); // pre only; nothing at-or-after E
+        saveSnap(item, E.minusMinutes(10), 1000L); // pre만 있음. E 시점이나 이후에는 없음
 
         EventImpactItem event = single(item);
 
         assertThat(event.status()).isEqualTo("insufficient_data");
         assertThat(event.preAnchorAt()).isNotNull();
         assertThat(event.preAnchorAt().toInstant()).isEqualTo(E.minusMinutes(10).toInstant());
-        assertThat(event.postAnchorAt()).isNull(); // sparse side -> null (D-05 "no data")
+        assertThat(event.postAnchorAt()).isNull(); // 데이터 없는 쪽 -> null (D-05 "데이터 없음")
         assertThat(event.changeRate()).isNull();
     }
 
@@ -78,7 +79,7 @@ class EventImpactGuardIT extends PostgresRedisContainers {
     void postOnlyWindowIsInsufficientWithNullPreAnchor() {
         TrackedItem item = saveItem();
         saveEvent(E);
-        saveSnap(item, E.plusMinutes(10), 1200L); // post only; nothing at-or-before E
+        saveSnap(item, E.plusMinutes(10), 1200L); // post만 있음. E 시점이나 이전에는 없음
 
         EventImpactItem event = single(item);
 
@@ -93,13 +94,13 @@ class EventImpactGuardIT extends PostgresRedisContainers {
     void stalePreAnchorIsInsufficientButReportsTheAnchorTime() {
         TrackedItem item = saveItem();
         saveEvent(E);
-        saveSnap(item, E.minusMinutes(45), 1000L); // in-window but stale (>30min)
-        saveSnap(item, E.plusMinutes(10), 1200L);  // post fresh
+        saveSnap(item, E.minusMinutes(45), 1000L); // 기간 안이지만 오래됨(>30min)
+        saveSnap(item, E.plusMinutes(10), 1200L);  // post는 신선함
 
         EventImpactItem event = single(item);
 
         assertThat(event.status()).isEqualTo("insufficient_data");
-        // D-05: stale != sparse — the discovered anchor time IS reported (non-null).
+        // D-05: 오래됨 != 없음. 찾은 기준점 시각은 그대로 알린다(non-null).
         assertThat(event.preAnchorAt()).isNotNull();
         assertThat(event.preAnchorAt().toInstant()).isEqualTo(E.minusMinutes(45).toInstant());
         assertThat(event.changeRate()).isNull();
@@ -109,8 +110,8 @@ class EventImpactGuardIT extends PostgresRedisContainers {
     void stalePostAnchorIsInsufficientButReportsTheAnchorTime() {
         TrackedItem item = saveItem();
         saveEvent(E);
-        saveSnap(item, E.minusMinutes(10), 1000L); // pre fresh
-        saveSnap(item, E.plusMinutes(45), 1200L);  // in-window but stale
+        saveSnap(item, E.minusMinutes(10), 1000L); // pre는 신선함
+        saveSnap(item, E.plusMinutes(45), 1200L);  // 기간 안이지만 오래됨
 
         EventImpactItem event = single(item);
 
@@ -124,7 +125,7 @@ class EventImpactGuardIT extends PostgresRedisContainers {
     void anchorsExactlyThirtyMinutesAreFreshAndComputeChangeRate() {
         TrackedItem item = saveItem();
         saveEvent(E);
-        saveSnap(item, E.minusMinutes(30), 1000L); // exactly 30min -> inclusive, fresh
+        saveSnap(item, E.minusMinutes(30), 1000L); // 정확히 30분 -> 경계 포함, 신선함
         saveSnap(item, E.plusMinutes(30), 1200L);
 
         EventImpactItem event = single(item);
@@ -137,13 +138,13 @@ class EventImpactGuardIT extends PostgresRedisContainers {
     void anchorOneSecondPastThirtyMinutesIsStale() {
         TrackedItem item = saveItem();
         saveEvent(E);
-        saveSnap(item, E.minusMinutes(30).minusSeconds(1), 1000L); // 30min+1s -> stale
-        saveSnap(item, E.plusMinutes(10), 1200L);                  // post fresh
+        saveSnap(item, E.minusMinutes(30).minusSeconds(1), 1000L); // 30분+1초 -> 오래됨
+        saveSnap(item, E.plusMinutes(10), 1200L);                  // post는 신선함
 
         EventImpactItem event = single(item);
 
         assertThat(event.status()).isEqualTo("insufficient_data");
-        assertThat(event.preAnchorAt()).isNotNull(); // reported (stale, not sparse)
+        assertThat(event.preAnchorAt()).isNotNull(); // 시각을 알림(데이터 없음이 아니라 오래됨)
         assertThat(event.changeRate()).isNull();
     }
 

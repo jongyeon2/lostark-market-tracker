@@ -14,11 +14,11 @@ import java.util.function.LongSupplier;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves the self-built Redis token bucket (D-03): atomic consume via Lua, lazy refill from a
- * stored timestamp, and — the headline (Success Criterion 2) — that the token count is restored
- * from Redis when a fresh bucket instance is constructed (i.e. survives an app restart).
+ * 직접 구현한 Redis 토큰 버킷(D-03)을 증명한다: Lua를 통한 원자적 소비, 저장된 시각을 기준으로 한 지연 충전, 그리고
+ * 핵심(Success Criterion 2)으로 버킷 인스턴스를 새로 만들어도 토큰 수가 Redis에서 복원된다는 것(즉 앱 재시작에도
+ * 유지됨).
  *
- * <p>The clock is injected so refill is asserted deterministically without real waiting.
+ * <p>시계를 주입하므로 실제로 기다리지 않고 충전을 결정적으로 검증한다.
  */
 @SpringBootTest
 class RedisTokenBucketIT extends PostgresRedisContainers {
@@ -37,7 +37,7 @@ class RedisTokenBucketIT extends PostgresRedisContainers {
     void consumesUpToCapacityThenThrottles() {
         String key = "test:bucket:" + UUID.randomUUID();
         AtomicLong now = new AtomicLong(1_000_000L);
-        // refillPerSec = 0 -> no refill during the test, so capacity is the hard ceiling.
+        // refillPerSec = 0 -> 테스트 중 충전이 없으므로 capacity가 절대 상한이다.
         RedisTokenBucket b = bucket(key, 5, 0.0, now::get);
 
         for (int i = 0; i < 5; i++) {
@@ -50,7 +50,7 @@ class RedisTokenBucketIT extends PostgresRedisContainers {
     void lazilyRefillsProportionalToElapsedTime() {
         String key = "test:bucket:" + UUID.randomUUID();
         AtomicLong now = new AtomicLong(2_000_000L);
-        // 10 tokens/sec. Exhaust 10, then advance 500ms -> exactly 5 tokens refill.
+        // 초당 10토큰. 10개를 모두 쓰고 500ms를 진행 -> 정확히 5토큰이 충전된다.
         RedisTokenBucket b = bucket(key, 10, 10.0, now::get);
 
         for (int i = 0; i < 10; i++) {
@@ -58,7 +58,7 @@ class RedisTokenBucketIT extends PostgresRedisContainers {
         }
         assertThat(b.tryAcquire()).as("empty before refill").isFalse();
 
-        now.addAndGet(500); // +0.5s * 10/s = 5 tokens
+        now.addAndGet(500); // +0.5초 * 10/초 = 5토큰
         for (int i = 0; i < 5; i++) {
             assertThat(b.tryAcquire()).as("refilled token %d", i + 1).isTrue();
         }
@@ -70,15 +70,14 @@ class RedisTokenBucketIT extends PostgresRedisContainers {
         String key = "test:bucket:" + UUID.randomUUID();
         AtomicLong now = new AtomicLong(3_000_000L);
 
-        // Instance #1 consumes 3 of 5 tokens (2 remain), persisted in Redis.
+        // 인스턴스 #1이 5토큰 중 3개를 소비하고(2개 남음) Redis에 저장한다.
         RedisTokenBucket first = bucket(key, 5, 0.0, now::get);
         for (int i = 0; i < 3; i++) {
             assertThat(first.tryAcquire()).isTrue();
         }
 
-        // Instance #2 simulates an app restart: brand-new object, no in-memory count,
-        // same Redis key + same (frozen) clock. It must see the persisted 2 tokens,
-        // NOT reset back to full capacity.
+        // 인스턴스 #2는 앱 재시작을 흉내 낸다. 메모리에 토큰 수가 없는 완전히 새로운 객체이고, 같은 Redis 키와 같은
+        // (멈춘) 시계를 쓴다. 전체 용량으로 초기화되지 않고 저장된 2토큰을 봐야 한다.
         RedisTokenBucket afterRestart = bucket(key, 5, 0.0, now::get);
         assertThat(afterRestart.tryAcquire()).as("restored token 1").isTrue();
         assertThat(afterRestart.tryAcquire()).as("restored token 2").isTrue();

@@ -33,10 +33,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Proves the scheduled tick end-to-end (COLL-01/02, Success Criteria 1/4/5) on Testcontainers:
- * shared tick-normalized collected_at, idempotent re-run (UNIQUE), hanging-item timeout isolation,
- * and a recorded collection_run with counts. The clock is pinned so collected_at is deterministic;
- * LostarkApiClient is mocked so no real HTTP happens.
+ * 예약 틱을 Testcontainers에서 처음부터 끝까지 증명한다(COLL-01/02, Success Criteria 1/4/5): 틱으로 정규화해
+ * 공유하는 collected_at, 멱등 재실행(UNIQUE), 멈춘 품목의 타임아웃 격리, 건수가 기록된 collection_run.
+ * collected_at이 결정적이도록 시계를 고정하고, LostarkApiClient를 mock으로 바꿔 실제 HTTP는 일어나지 않는다.
  */
 @SpringBootTest
 class PriceCollectionIT extends PostgresRedisContainers {
@@ -58,13 +57,13 @@ class PriceCollectionIT extends PostgresRedisContainers {
     BackfillCaptureService backfillCaptureService;
     @Autowired
     ItemDailyStatRepository itemDailyStatRepository;
-    // A LOCAL mock (not a @MockitoBean) captures the tick's dead-man ping for verification — MONITORING §9.
-    // Deliberately not the context bean: this IT has no `test` profile, so the real @Scheduled collector
-    // fires a startup tick (initial-delay defaults to 0); a @MockitoBean would let that stray tick pollute
-    // the invocation count. Only the manually-built collector() below uses this mock, so verify() is exact.
+    // (@MockitoBean이 아닌) 지역 mock으로 틱의 dead-man ping을 잡아 검증한다(MONITORING §9). 의도적으로 컨텍스트
+    // 빈을 쓰지 않는다. 이 IT에는 `test` 프로필이 없어 실제 @Scheduled 수집기가 기동 틱을 실행하는데(initial-delay
+    // 기본값 0), @MockitoBean을 쓰면 그 엉뚱한 틱이 호출 횟수를 오염시킨다. 아래에서 직접 만든 collector()만 이
+    // mock을 쓰므로 verify()가 정확하다.
     private final CollectionHeartbeat heartbeat = mock(CollectionHeartbeat.class);
 
-    // Pinned clock -> collected_at == 2026-06-22T09:15:00Z for every tick in this test.
+    // 시계 고정 -> 이 테스트의 모든 틱에서 collected_at == 2026-06-22T09:15:00Z.
     private static final Instant FIXED = Instant.parse("2026-06-22T09:15:30Z");
     private static final OffsetDateTime EXPECTED_COLLECTED_AT = OffsetDateTime.parse("2026-06-22T09:15:00Z");
 
@@ -128,7 +127,7 @@ class PriceCollectionIT extends PostgresRedisContainers {
         when(apiClient.searchMarketItems(eq("50010"), eq("itemA"))).thenReturn(oneItem(1001, 100));
 
         collector(2, 3).collectTick();
-        collector(2, 3).collectTick(); // same pinned clock -> same collected_at -> UNIQUE blocks dup
+        collector(2, 3).collectTick(); // 같은 고정 시계 -> 같은 collected_at -> UNIQUE가 중복을 막는다
 
         assertThat(priceSnapshotRepository.findAll()).hasSize(1);
     }
@@ -136,16 +135,16 @@ class PriceCollectionIT extends PostgresRedisContainers {
     @Test
     void hangingItemDoesNotBlockOthersAndIsCountedFailed() {
         seed("1001", "itemA");
-        seed("1002", "itemB"); // this one hangs
+        seed("1002", "itemB"); // 이 품목은 멈춘다
         seed("1003", "itemC");
         when(apiClient.searchMarketItems(eq("50010"), eq("itemA"))).thenReturn(oneItem(1001, 100));
         when(apiClient.searchMarketItems(eq("50010"), eq("itemC"))).thenReturn(oneItem(1003, 300));
         when(apiClient.searchMarketItems(eq("50010"), eq("itemB"))).thenAnswer(inv -> {
-            Thread.sleep(10_000); // far beyond the per-call timeout
+            Thread.sleep(10_000); // 호출별 타임아웃보다 훨씬 길다
             return oneItem(1002, 200);
         });
 
-        collector(2, 4).collectTick(); // per-call 2s bounds the hang; overall 4s backstop
+        collector(2, 4).collectTick(); // 호출별 2초가 멈춤을 제한하고, 전체 4초가 안전장치다
 
         assertThat(priceSnapshotRepository.findAll()).hasSize(2);
         Long idA = trackedItemRepository.findByExternalItemId("1001").orElseThrow().getId();
@@ -208,21 +207,21 @@ class PriceCollectionIT extends PostgresRedisContainers {
 
         collector(2, 3).collectTick();
 
-        // The dead-man switch is fed the succeeded count for this tick (MONITORING §4).
+        // dead-man switch에는 이번 틱의 succeeded 건수를 넘긴다(MONITORING §4).
         verify(heartbeat).report(2);
     }
 
     @Test
     void emptyWatchlistReportsZeroToHeartbeatDespiteFalseSuccessStatus() {
-        // No active items -> succeeded == items.size() == 0 records a *false* SUCCESS run (the known
-        // application-prod.yml:6-8 edge). The heartbeat must still report 0 so it pings /fail, not the
-        // healthy URL — this is exactly why the ping rule keys off `succeeded`, not `status` (§4).
+        // 활성 품목 없음 -> succeeded == items.size() == 0이라 *거짓* SUCCESS 실행이 기록된다(알려진
+        // application-prod.yml:6-8 경계 사례). 그래도 heartbeat는 0을 보고해 정상 URL이 아니라 /fail로 ping을
+        // 보내야 한다. ping 규칙이 `status`가 아니라 `succeeded`를 기준으로 삼는 이유가 바로 이것이다(§4).
         collector(2, 3).collectTick();
 
         CollectionRun run = latestRun();
         assertThat(run.getItemsAttempted()).isEqualTo(0);
-        assertThat(run.getStatus()).isEqualTo("SUCCESS"); // the false-positive we refuse to trust
-        verify(heartbeat).report(0);                       // ...reported as a failure regardless
+        assertThat(run.getStatus()).isEqualTo("SUCCESS"); // 믿지 않기로 한 거짓 양성
+        verify(heartbeat).report(0);                       // ...그래도 실패로 보고된다
     }
 
     private CollectionRun latestRun() {

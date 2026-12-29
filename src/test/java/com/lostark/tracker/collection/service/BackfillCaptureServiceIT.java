@@ -25,10 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 
 /**
- * Pins the YDayAvgPrice backfill capture (Phase 17.4, plan 02) on Testcontainers: previous-KST-day
- * stamping with decimal preservation, idempotent re-capture, null no-op, and the fail-open contract
- * (a repo error never propagates back into the collection tick). The clock is fixed so stat_date is
- * deterministic; no real API is called (ItemFetchResult is built directly).
+ * YDayAvgPrice 백필 저장(Phase 17.4, plan 02)을 Testcontainers에서 고정한다: 소수를 보존한 KST 전날 날짜 기록, 멱등
+ * 재저장, null이면 무동작, fail-open 계약(리포지토리 오류가 수집 틱으로 절대 전파되지 않음). stat_date가
+ * 결정적이도록 시계를 고정하며, 실제 API는 호출하지 않는다(ItemFetchResult를 직접 만든다).
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -39,7 +38,7 @@ class BackfillCaptureServiceIT extends PostgresRedisContainers {
     @Autowired
     TrackedItemRepository trackedItemRepository;
 
-    // 2026-07-07 14:00 KST -> today KST 2026-07-07; YDayAvgPrice is the PREVIOUS day (2026-07-06).
+    // 2026-07-07 14:00 KST -> KST 오늘은 2026-07-07이고, YDayAvgPrice는 전날(2026-07-06) 값이다.
     private static final Instant FIXED = Instant.parse("2026-07-07T05:00:00Z");
     private static final LocalDate EXPECTED_STAT_DATE = LocalDate.of(2026, 7, 6);
     private static final OffsetDateTime FETCHED_AT = OffsetDateTime.parse("2026-07-07T05:00:00Z");
@@ -56,7 +55,7 @@ class BackfillCaptureServiceIT extends PostgresRedisContainers {
 
     @AfterEach
     void tidy() {
-        // Keep the shared Testcontainers DB clean so item_daily_stats never FK-blocks other ITs.
+        // 공유 Testcontainers DB를 깨끗이 유지해 item_daily_stats가 FK로 다른 IT를 막지 않게 한다.
         itemDailyStatRepository.deleteAll();
         trackedItemRepository.deleteById(item.getId());
     }
@@ -90,8 +89,8 @@ class BackfillCaptureServiceIT extends PostgresRedisContainers {
 
     @Test
     void captureIsFailOpen_repoErrorNeverPropagates() {
-        // An unsaved item (id == null) makes the upsert bind a null tracked_item_id and blow up inside
-        // the service; fail-open must swallow it so the collection tick is never broken. No row written.
+        // 저장되지 않은 품목(id == null)은 upsert에 null tracked_item_id를 바인딩해 서비스 안에서 오류를 낸다. 수집
+        // 틱이 깨지지 않도록 fail-open이 이를 삼켜야 한다. 행은 쓰이지 않는다.
         TrackedItem unsaved = new TrackedItem("BCS-IT-unsaved-" + System.nanoTime(), "x", "40000");
         assertThatNoException().isThrownBy(() ->
                 service.captureYDayAvg(unsaved, ItemFetchResult.success(999L, 1L, null, 500.0, FETCHED_AT)));

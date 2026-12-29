@@ -41,20 +41,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Proves the latest-price cache-aside end-to-end on Testcontainers (Postgres + Redis), API-02 /
- * Success Criterion 2 and D-01:
+ * 최신가 cache-aside를 Testcontainers(Postgres + Redis)에서 처음부터 끝까지 증명한다(API-02 / Success Criterion 2,
+ * D-01):
  *
  * <ul>
- *   <li><b>Cache hit = 0 DB reads</b> — two consecutive {@code GET /latest} call the newest-snapshot
- *       finder exactly ONCE (a {@link MockitoSpyBean} on the repository counts the reads). The
- *       office-hours showcase.</li>
- *   <li><b>Evict-on-write</b> — after a read caches a price, a collection tick that persists a newer
- *       snapshot evicts the key, so the next read reflects the new price, not the stale cache.</li>
- *   <li><b>404 contract</b> — a missing item and an existing item with no snapshot both 404.</li>
+ *   <li><b>캐시 히트 = DB 조회 0회</b> — {@code GET /latest}를 연속 두 번 호출해도 최신 스냅샷 조회는 정확히 한 번
+ *   실행된다(리포지토리에 건 {@link MockitoSpyBean}이 조회 횟수를 센다). 오피스 아워 시연 포인트다.</li>
+ *   <li><b>쓰기 시 제거(evict-on-write)</b> — 조회가 가격을 캐시한 뒤 수집 틱이 더 새로운 스냅샷을 저장하면 키가
+ *   제거되므로, 다음 조회는 오래된 캐시가 아니라 새 가격을 반영한다.</li>
+ *   <li><b>404 계약</b> — 없는 품목과, 품목은 있지만 스냅샷이 없는 경우 모두 404다.</li>
  * </ul>
  *
- * The snapshot instant is a KST-midnight UTC boundary (2026-06-22 00:00 KST == 2026-06-21T15:00:00Z)
- * so the round-trip through Redis and JSON is asserted as the SAME UTC instant (off-by-9h guard, D-11).
+ * 스냅샷 시각은 KST 자정 UTC 경계(2026-06-22 00:00 KST == 2026-06-21T15:00:00Z)로 두어, Redis와 JSON을 왕복해도
+ * 같은 UTC 시각인지 확인한다(9시간 오차 가드, D-11).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class LatestPriceCacheIT extends PostgresRedisContainers {
@@ -79,9 +78,9 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
     @Autowired
     RedisConnectionFactory redisConnectionFactory;
 
-    // KST-midnight as the snapshot instant guards off-by-9h: 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z.
+    // 스냅샷 시각을 KST 자정으로 두어 9시간 오차를 막는다: 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z.
     private static final OffsetDateTime COLLECTED_AT_1 = OffsetDateTime.parse("2026-06-21T15:00:00Z");
-    // A later tick (the collector truncates collected_at to the minute) -> 2026-06-21T15:10:00Z.
+    // 더 나중 틱(수집기는 collected_at을 분 단위로 절삭한다) -> 2026-06-21T15:10:00Z.
     private static final Instant T2 = Instant.parse("2026-06-21T15:10:30Z");
     private static final OffsetDateTime COLLECTED_AT_2 = OffsetDateTime.parse("2026-06-21T15:10:00Z");
 
@@ -91,7 +90,7 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
         collectionRunRepository.deleteAll();
         trackedItemRepository.deleteAll();
         try (RedisConnection conn = redisConnectionFactory.getConnection()) {
-            conn.serverCommands().flushDb(); // drop any latest-price keys + token-bucket state between tests
+            conn.serverCommands().flushDb(); // 테스트 사이에 최신가 키와 토큰 버킷 상태를 지운다
         }
         Mockito.clearInvocations(priceSnapshotRepository);
     }
@@ -100,7 +99,7 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
     void cacheHitServesSecondReadWithZeroDbReads() {
         TrackedItem item = seedItem("1001", "itemA");
         seedSnapshot(item, COLLECTED_AT_1, 100);
-        Mockito.clearInvocations(priceSnapshotRepository); // ignore the seed save — count only read-path calls
+        Mockito.clearInvocations(priceSnapshotRepository); // 시드 저장은 무시하고 조회 경로의 호출만 센다
 
         ResponseEntity<LatestPriceResponse> first = getLatest(item.getId());
         ResponseEntity<LatestPriceResponse> second = getLatest(item.getId());
@@ -110,9 +109,9 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
         assertThat(second.getBody()).isNotNull();
         assertThat(second.getBody().itemId()).isEqualTo(item.getId());
         assertThat(second.getBody().minPrice()).isEqualTo(100L);
-        // Same UTC instant survives the Redis round-trip (off-by-9h guard, D-11).
+        // 같은 UTC 시각이 Redis 왕복 후에도 유지된다(9시간 오차 가드, D-11).
         assertThat(second.getBody().collectedAt().toInstant()).isEqualTo(COLLECTED_AT_1.toInstant());
-        // Cache hit = 0 second DB read: the newest-snapshot finder runs exactly ONCE across two reads.
+        // 캐시 히트 = 두 번째 DB 조회 0회: 두 번 읽어도 최신 스냅샷 조회는 정확히 한 번 실행된다.
         verify(priceSnapshotRepository, times(1))
                 .findTopByTrackedItem_IdOrderByCollectedAtDesc(item.getId());
     }
@@ -122,14 +121,14 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
         TrackedItem item = seedItem("1001", "itemA");
         seedSnapshot(item, COLLECTED_AT_1, 100);
 
-        // First read caches price 100.
+        // 첫 조회가 가격 100을 캐시한다.
         assertThat(getLatest(item.getId()).getBody().minPrice()).isEqualTo(100L);
 
-        // A collection tick persists a NEWER snapshot (price 250) -> evict-on-write drops the cache key.
+        // 수집 틱이 더 새로운 스냅샷(가격 250)을 저장 -> evict-on-write가 캐시 키를 지운다.
         when(apiClient.searchMarketItems(eq("50010"), eq("itemA"))).thenReturn(oneItem(1001, 250));
         newCollectorAt(T2).collectTick();
 
-        // Next read is now a miss -> reflects the new price, not the stale cached 100.
+        // 다음 조회는 미스가 된다 -> 오래된 캐시 100이 아니라 새 가격을 반영한다.
         LatestPriceResponse after = getLatest(item.getId()).getBody();
         assertThat(after).isNotNull();
         assertThat(after.minPrice()).isEqualTo(250L);
@@ -167,7 +166,7 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(resp.getBody()).isNotNull();
-        // Only the active item is listed (API-01, Success Criterion 1) — the inactive item is excluded.
+        // 활성 품목만 나온다(API-01, Success Criterion 1). 비활성 품목은 제외된다.
         assertThat(resp.getBody()).extracting(TrackedItemResponse::externalItemId).containsExactly("1001");
         TrackedItemResponse only = resp.getBody()[0];
         assertThat(only.id()).isEqualTo(active.getId());

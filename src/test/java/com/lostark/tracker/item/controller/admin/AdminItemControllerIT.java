@@ -23,12 +23,11 @@ import org.springframework.test.context.ActiveProfiles;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Full item admin matrix on Testcontainers (Postgres + Redis), ADMIN-02 / Phase Success Criterion 3:
- * create 201 + appears in GET /api/items; soft-delete 204 + disappears while the row survives
- * (active=false, history-preserving D-03); idempotent re-delete 204; reactivate-on-repost 200 + the
- * item reappears with no duplicate row (D-05); active-duplicate 409; missing id 404; @Valid 400 —
- * 409/404/400 bodies asserted on the {timestamp,status,error,message} contract. Every admin call
- * sends X-Admin-Secret (inert this wave, the gate credential once 04-02 lands).
+ * Testcontainers(Postgres + Redis)에서 품목 관리자 API 전체 경우를 검증한다(ADMIN-02 / Phase Success Criterion 3):
+ * 생성 201과 GET /api/items 노출, 소프트 삭제 204와 목록에서 사라지지만 행은 남음(active=false, 이력 보존 D-03),
+ * 멱등 재삭제 204, 다시 POST하면 재활성화 200과 중복 행 없이 다시 노출(D-05), 활성 중복 409, 없는 id 404, @Valid
+ * 400. 409/404/400 본문은 {timestamp,status,error,message} 계약으로 확인한다. 모든 관리자 호출이 X-Admin-Secret을
+ * 보낸다(이번 wave에서는 아무 효과가 없고, 04-02가 들어오면 게이트의 인증 수단이 된다).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -74,7 +73,7 @@ class AdminItemControllerIT extends PostgresRedisContainers {
                 ApiErrorResponse.class);
 
         assertContract(dup, HttpStatus.CONFLICT);
-        // No duplicate row was inserted.
+        // 중복 행이 삽입되지 않았다.
         assertThat(trackedItemRepository.findByExternalItemId("66102102")).isPresent();
         assertThat(trackedItemRepository.findAll())
                 .filteredOn(it -> it.getExternalItemId().equals("66102102"))
@@ -88,13 +87,13 @@ class AdminItemControllerIT extends PostgresRedisContainers {
 
         assertThat(delete(id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 
-        // Disappears from the public read surface and the collector's findByActiveTrue...
+        // 공개 조회와 수집기의 findByActiveTrue에서 사라진다...
         assertThat(publicExternalIds()).doesNotContain("66102103");
-        // ...but the row survives with active=false (history-preserving soft delete, D-03).
+        // ...하지만 행은 active=false로 남는다(이력을 보존하는 소프트 삭제, D-03).
         TrackedItem row = trackedItemRepository.findById(id).orElseThrow();
         assertThat(row.isActive()).isFalse();
 
-        // Idempotent: deleting an already-inactive item is still a 204.
+        // 멱등: 이미 비활성인 품목을 삭제해도 여전히 204다.
         assertThat(delete(id).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         assertThat(trackedItemRepository.findById(id)).isPresent();
     }
@@ -104,13 +103,13 @@ class AdminItemControllerIT extends PostgresRedisContainers {
         TrackedItemResponse first = post(new TrackedItemRequest("66102104", "정제된 수호강석", "50010")).getBody();
         delete(first.id());
 
-        // Re-post the same external_item_id -> 200 reactivation (not 201), refreshing display fields (D-05).
+        // 같은 external_item_id로 다시 POST -> (201이 아니라) 200 재활성화이며 표시 필드를 갱신한다(D-05).
         ResponseEntity<TrackedItemResponse> reactivated = post(
                 new TrackedItemRequest("66102104", "정제된 수호강석 (갱신)", "50011"));
 
         assertThat(reactivated.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(reactivated.getBody()).isNotNull();
-        assertThat(reactivated.getBody().id()).isEqualTo(first.id()); // same row, no duplicate
+        assertThat(reactivated.getBody().id()).isEqualTo(first.id()); // 같은 행, 중복 없음
         assertThat(reactivated.getBody().active()).isTrue();
         assertThat(reactivated.getBody().displayName()).isEqualTo("정제된 수호강석 (갱신)");
         assertThat(reactivated.getBody().category()).isEqualTo("50011");
@@ -177,9 +176,9 @@ class AdminItemControllerIT extends PostgresRedisContainers {
 
     @Test
     void getItemsWithSecretReturnsActiveAndInactive() {
-        // Seed one active item...
+        // 활성 품목 하나를 시드하고...
         post(new TrackedItemRequest("66102201", "활성 품목", "50010"));
-        // ...and one soft-deleted (inactive) item — the public GET /api/items would hide this one (D-12).
+        // ...소프트 삭제된(비활성) 품목도 하나 시드한다. 공개 GET /api/items에서는 이 품목이 보이지 않는다(D-12).
         Long inactiveId = post(new TrackedItemRequest("66102202", "비활성 품목", "50010")).getBody().id();
         delete(inactiveId);
 
@@ -188,8 +187,8 @@ class AdminItemControllerIT extends PostgresRedisContainers {
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(resp.getBody()).isNotNull();
-        // The admin list is the reactivation source of truth: it carries BOTH the active and the
-        // soft-deleted row, each with its correct `active` flag (D-13, ADMINUI-04).
+        // 관리자 목록은 재활성화의 기준 데이터다. 활성 행과 소프트 삭제된 행을 모두 담고, 각각 올바른 `active`
+        // 플래그를 갖는다(D-13, ADMINUI-04).
         java.util.Map<String, Boolean> activeByExternalId = java.util.Arrays.stream(resp.getBody())
                 .collect(java.util.stream.Collectors.toMap(
                         TrackedItemResponse::externalItemId, TrackedItemResponse::active));
@@ -199,7 +198,7 @@ class AdminItemControllerIT extends PostgresRedisContainers {
 
     @Test
     void getItemsWithoutSecretReturns401Contract() {
-        // No X-Admin-Secret header — the /api/admin/** gate 401s before any item leaks.
+        // X-Admin-Secret 헤더 없음. 품목이 새어 나가기 전에 /api/admin/** 게이트가 401로 막는다.
         ResponseEntity<ApiErrorResponse> resp =
                 rest.getForEntity("/api/admin/items", ApiErrorResponse.class);
 

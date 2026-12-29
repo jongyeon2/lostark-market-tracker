@@ -31,13 +31,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Proves the market-search serving contract on Testcontainers Redis. {@link LostarkApiClient} is a
- * {@link MockitoBean} so no live 거래소 call or API key is needed.
+ * 거래소 검색 서빙 계약을 Testcontainers Redis에서 증명한다. {@link LostarkApiClient}는 {@link MockitoBean}이라
+ * 실제 거래소 호출이나 API 키가 필요 없다.
  *
- * <p>The load-bearing tests: (1) the sort/direction WHITELIST — the upstream API 200-ignores an unknown
- * Sort, so validation here is what makes "정렬했는데 안 바뀐다" impossible; (2) the cache actually prevents
- * calls, a Core Value guarantee since a search spends from the collector's shared bucket; (3) a throttle
- * yields WITHOUT calling the API.
+ * <p>핵심 테스트: (1) 정렬/방향 화이트리스트. 업스트림 API는 모르는 Sort를 무시하고 200을 주므로, 여기서 검증해야
+ * "정렬했는데 안 바뀐다"가 생길 수 없다. (2) 캐시가 실제로 호출을 막는다. 검색은 수집기의 공용 버킷에서 토큰을
+ * 쓰므로 Core Value에 관한 보장이다. (3) 제한되면 API를 호출하지 않고 양보한다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -90,7 +89,10 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
         verify(client).searchMarket(eq("20000"), eq("바드"), any(), eq(2), eq("RECENT_PRICE"), eq("DESC"));
     }
 
-    /** The upstream 200-ignores an unknown Sort — so an unvalidated value must be a 400 here, not a no-op. */
+    /**
+     * 업스트림은 모르는 Sort를 무시하고 200을 준다. 그러므로 검증되지 않은 값은 여기서 무동작이 아니라 400이어야
+     * 한다.
+     */
     @Test
     void unknownSortIsRejectedAndNeverReachesTheApi() {
         assertThatThrownBy(() -> service.search("100000", null, null, 1, "GRADE", "asc"))
@@ -111,7 +113,7 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
                 .isInstanceOf(InvalidRequestException.class);
     }
 
-    /** Core Value guard: the second identical search hits the cache and issues ZERO API calls. */
+    /** Core Value 가드: 같은 검색을 두 번 하면 두 번째는 캐시 히트이고 API를 한 번도 호출하지 않는다. */
     @Test
     void cacheHitIssuesZeroApiCalls() {
         when(client.searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString()))
@@ -123,7 +125,7 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
         verify(client, times(1)).searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString());
     }
 
-    /** A different page is a different cache key — it must reach the API, not serve page 1's rows. */
+    /** 페이지가 다르면 캐시 키도 다르다. 1페이지의 행을 내주지 않고 API까지 가야 한다. */
     @Test
     void differentPageIsADifferentCacheKey() {
         when(client.searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString()))
@@ -135,7 +137,7 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
         verify(client, times(2)).searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString());
     }
 
-    /** Shared-bucket throttle: yield WITHOUT calling the API (never race the collector into a real 429). */
+    /** 공용 버킷 제한: API를 호출하지 않고 양보한다(수집기와 경쟁해 실제 429를 내지 않는다). */
     @Test
     void throttledSearchDoesNotCallTheApi() {
         when(rateLimiter.tryAcquire()).thenReturn(false);
@@ -146,11 +148,11 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
     }
 
     // --- 모험의 서 전량 (getAdventureAll) ---------------------------------------------------------
-    // The 대륙별 view needs a 대륙's items, which are scattered across every page, so this walks the
-    // whole category and caches it. That makes the paging loop's termination load-bearing: it spends
-    // one shared-bucket token PER PAGE, so a loop that fails to stop would drain the collector.
+    // 대륙별 화면에는 한 대륙의 품목이 필요한데 모든 페이지에 흩어져 있으므로, 카테고리 전체를 돌아 캐시한다.
+    // 그래서 페이지 반복이 반드시 끝나는 것이 매우 중요하다. 페이지마다 공용 버킷 토큰을 하나씩 쓰므로, 멈추지 않는
+    // 반복은 수집기의 예산을 바닥낸다.
 
-    /** A page of {@code size} rows starting at {@code from}, in a category of {@code totalCount}. */
+    /** 전체가 {@code totalCount}개인 카테고리에서 {@code from}부터 시작하는 {@code size}행짜리 페이지. */
     private static MarketSearchResponse page(int from, int size, int totalCount) {
         List<MarketSearchItem> rows = java.util.stream.IntStream.range(from, from + size)
                 .mapToObj(i -> new MarketSearchItem((long) i, "수집품" + i, "일반", "https://cdn/x.png",
@@ -159,7 +161,7 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
         return new MarketSearchResponse(1, 10, totalCount, rows);
     }
 
-    /** Walks every page and concatenates — the whole category comes back, not just page 1. */
+    /** 모든 페이지를 돌며 이어 붙인다. 1페이지만이 아니라 카테고리 전체가 돌아온다. */
     @Test
     void adventureAllWalksEveryPageUntilTotalCountIsReached() {
         when(client.searchMarket(anyString(), any(), any(), eq(1), anyString(), anyString()))
@@ -177,8 +179,8 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
     }
 
     /**
-     * Core Value guard, and the whole point of the 10분 TTL: a miss costs ~14 calls, so the second
-     * request must cost ZERO. Browsing 대륙 must not scale API spend.
+     * Core Value 가드이자 10분 TTL을 두는 이유: 미스 한 번에 약 14회 호출이 들므로 두 번째 요청은 호출이 0회여야 한다.
+     * 대륙을 둘러보는 만큼 API 호출이 늘면 안 된다.
      */
     @Test
     void adventureAllSecondCallIsFullyCached() {
@@ -192,9 +194,8 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
     }
 
     /**
-     * Termination guard. If the upstream reports a totalCount we can never reach (here: always 10 rows
-     * but claims 9999), the loop must stop at ADVENTURE_MAX_PAGES instead of spinning forever and
-     * draining the collector's token budget one call at a time.
+     * 종료 가드. 업스트림이 도달할 수 없는 totalCount를 알려 주면(여기서는 항상 10행을 주면서 9999라고 주장),
+     * 반복은 ADVENTURE_MAX_PAGES에서 멈춰야 한다. 그러지 않으면 영원히 돌며 호출마다 수집기의 토큰 예산을 바닥낸다.
      */
     @Test
     void adventureAllStopsAtMaxPagesWhenTotalCountIsUnreachable() {
@@ -208,7 +209,7 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
                 .searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString());
     }
 
-    /** An empty page ends the walk too — otherwise a short category would burn all 50 page slots. */
+    /** 빈 페이지도 반복을 끝낸다. 그러지 않으면 짧은 카테고리가 50페이지 상한을 모두 써 버린다. */
     @Test
     void adventureAllStopsOnAnEmptyPage() {
         when(client.searchMarket(anyString(), any(), any(), eq(1), anyString(), anyString()))
@@ -223,8 +224,8 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
     }
 
     /**
-     * The bucket can run dry MID-walk (14 tokens is a lot to ask at once). We fail the request rather
-     * than keep spending — Core Value outranks an on-demand search — and nothing partial is cached.
+     * 반복 도중에 버킷이 바닥날 수 있다(한 번에 14토큰은 많다). 계속 쓰지 않고 요청을 실패시킨다. Core Value가 요청
+     * 시점 검색보다 우선이다. 일부만 모은 결과는 캐시하지 않는다.
      */
     @Test
     void adventureAllYieldsWhenTheBucketRunsDryMidWalk() {
