@@ -22,9 +22,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -59,6 +61,7 @@ import static org.mockito.Mockito.when;
  * 같은 UTC 시각인지 확인한다(9시간 오차 가드, D-11).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureTestRestTemplate
 class LatestPriceCacheIT extends PostgresRedisContainers {
 
     @MockitoSpyBean
@@ -82,6 +85,8 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
     ItemFetchService itemFetchService;
     @Autowired
     RedisConnectionFactory redisConnectionFactory;
+    @Autowired
+    StringRedisTemplate redis;
 
     // 스냅샷 시각을 KST 자정으로 두어 9시간 오차를 막는다: 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z.
     private static final OffsetDateTime COLLECTED_AT_1 = OffsetDateTime.parse("2026-06-21T15:00:00Z");
@@ -138,6 +143,29 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
         assertThat(after).isNotNull();
         assertThat(after.minPrice()).isEqualTo(250L);
         assertThat(after.collectedAt().toInstant()).isEqualTo(COLLECTED_AT_2.toInstant());
+    }
+
+    /**
+     * 배포나 롤백 직후에는 다른 버전이 저장한 캐시를 읽는다. 아래 글자는 Spring Boot 3.5(Jackson 2) 버전이 저장하던
+     * 형식이다. 이 형식을 바꾸면 되돌린 이전 버전이 캐시를 읽지 못한다.
+     */
+    @Test
+    void cacheKeepsTheStoredFormatOfThePreviousVersion() {
+        TrackedItem item = seedItem("1001", "itemA");
+        seedSnapshot(item, COLLECTED_AT_1, 100);
+        String key = "item:" + item.getId() + ":latest";
+        String storedByPreviousVersion = "{\"itemId\":" + item.getId() + ",\"minPrice\":100,"
+                + "\"collectedAt\":\"2026-06-21T15:00:00Z\",\"iconUrl\":null,\"itemGroup\":null,\"roleGroup\":null}";
+
+        getLatest(item.getId());
+        assertThat(redis.opsForValue().get(key)).isEqualTo(storedByPreviousVersion);
+
+        // DB의 가격(100)과 다른 값을 넣어, 응답이 DB가 아니라 캐시에서 왔음을 확인한다.
+        redis.opsForValue().set(key, storedByPreviousVersion.replace("\"minPrice\":100", "\"minPrice\":777"));
+        LatestPriceResponse cached = getLatest(item.getId()).getBody();
+        assertThat(cached).isNotNull();
+        assertThat(cached.minPrice()).isEqualTo(777L);
+        assertThat(cached.collectedAt().toInstant()).isEqualTo(COLLECTED_AT_1.toInstant());
     }
 
     @Test

@@ -80,3 +80,5 @@ management:
   endpoint:
     health:
       show-details: always
+      probes:
+        enabled: false   # Spring Boot 4부터 기본으로 켜져 /actuator/health/liveness, readiness가 새로 공개된다. 쓰지 않는다

@@ -12,8 +12,11 @@ import com.lostark.tracker.market.dto.MarketOptionsResponse;
 import com.lostark.tracker.market.dto.MarketSearchResponse;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +37,16 @@ import java.util.Map;
  */
 public class LostarkApiClient {
 
+    /**
+     * 로스트아크 응답을 읽는 규칙. Jackson 3은 숫자 하나만 비어 있어도 응답 전체를 거부하는 것이 기본값이라, 쓰지도 않는
+     * {@code PageNo}가 빠지면 수집이 통째로 실패한다. Jackson 2 때처럼 비어 있으면 0으로 읽는다. 품목 번호가 0인 행은
+     * 어떤 품목과도 맞지 않아 버려지고, 가격은 {@code Long}이라 0이 아니라 null로 남는다. 이 클라이언트에만 적용한다.
+     */
+    private static final JsonMapper RESPONSE_READER = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
+
     private final RestClient restClient;
 
     public LostarkApiClient(RestClient.Builder builder, String baseUrl, String apiKey) {
@@ -42,6 +55,8 @@ public class LostarkApiClient {
         String token = apiKey == null ? "" :
                 apiKey.strip().replaceFirst("(?i)^bearer\\s+", "").replaceAll("\\s", "");
         this.restClient = builder
+                .configureMessageConverters(converters -> converters.registerDefaults()
+                        .withJsonConverter(new JacksonJsonHttpMessageConverter(RESPONSE_READER)))
                 .baseUrl(baseUrl)
                 .defaultHeader("accept", "application/json")
                 .defaultHeader("authorization", "bearer " + token)

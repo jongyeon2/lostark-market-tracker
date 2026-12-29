@@ -1,16 +1,14 @@
 package com.lostark.tracker.common.config;
 
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.fasterxml.jackson.module.paramnames.ParameterNamesModule;
 import com.lostark.tracker.price.dto.LatestPriceResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 최신가 캐시용 값 직렬화 {@link RedisTemplate}을 구성한다(D-03).
@@ -26,21 +24,18 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 public class CacheConfig {
 
     /**
-     * {@link LatestPriceResponse}용 JSON 값 직렬화기. {@link ObjectMapper}에
-     * {@link JavaTimeModule}({@code collectedAt}을 epoch가 아닌 ISO-8601로 유지, D-11)과
-     * {@link ParameterNamesModule}(record의 정규 생성자로 역직렬화)을 등록하고, {@code WRITE_DATES_AS_TIMESTAMPS}를
-     * 꺼서 캐시된 시각이 {@code ...Z} 형태로 그대로 왕복하게 한다.
+     * {@link LatestPriceResponse}용 JSON 값 직렬화기. {@code WRITE_DATES_AS_TIMESTAMPS}를 꺼서 캐시된
+     * {@code collectedAt}이 epoch가 아닌 ISO-8601({@code ...Z}) 형태로 그대로 왕복하게 한다(D-11). 저장 형식은 Jackson
+     * 2를 쓰던 이전 버전과 같아야 한다. 배포나 롤백 직후에는 다른 버전이 쓴 값을 읽기 때문이다.
      */
     @Bean
     public RedisTemplate<String, LatestPriceResponse> latestPriceRedisTemplate(
             RedisConnectionFactory connectionFactory) {
         var objectMapper = JsonMapper.builder()
-                .addModule(new JavaTimeModule())
-                .addModule(new ParameterNamesModule())
-                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .build();
         var valueSerializer =
-                new Jackson2JsonRedisSerializer<>(objectMapper, LatestPriceResponse.class);
+                new JacksonJsonRedisSerializer<>(objectMapper, LatestPriceResponse.class);
 
         RedisTemplate<String, LatestPriceResponse> template = new RedisTemplate<>();
         template.setConnectionFactory(connectionFactory);

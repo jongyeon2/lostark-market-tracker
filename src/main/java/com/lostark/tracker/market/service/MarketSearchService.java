@@ -1,6 +1,5 @@
 package com.lostark.tracker.market.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lostark.tracker.common.web.error.InvalidRequestException;
 import com.lostark.tracker.lostark.client.LostarkApiClient;
 import com.lostark.tracker.market.dto.MarketSearchItem;
@@ -9,6 +8,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -193,7 +194,7 @@ public class MarketSearchService {
             if (json == null || json.isBlank()) {
                 return null;
             }
-            return objectMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {
             });
         } catch (Exception e) {
             log.debug("market classes cache read failed ({}) — rebuilding", e.getClass().getSimpleName());
