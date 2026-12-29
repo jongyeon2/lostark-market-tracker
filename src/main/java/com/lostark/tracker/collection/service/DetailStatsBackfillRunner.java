@@ -90,7 +90,7 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
                 Thread.currentThread().interrupt();
                 return;
             }
-            backfill();
+            backfillOrLog();
         });
     }
 
@@ -98,7 +98,16 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
     @Scheduled(cron = "${backfill.detail-cron:0 30 4 * * *}")
     public void scheduledBackfill() {
         // 스케줄러 스레드는 하나이고 수집 틱도 거기서 돈다. 여기서 토큰을 기다리면 수집이 늦어진다.
-        Thread.ofVirtual().name("detail-backfill-daily").start(this::backfill);
+        Thread.ofVirtual().name("detail-backfill-daily").start(this::backfillOrLog);
+    }
+
+    /** 별도 스레드에서는 스케줄러가 대신 기록해 주지 않으므로, 품목 조회처럼 시작부터 실패한 경우를 여기서 남긴다. */
+    private void backfillOrLog() {
+        try {
+            backfill();
+        } catch (RuntimeException e) {
+            log.error("detail backfill failed", e);
+        }
     }
 
     void backfill() {
