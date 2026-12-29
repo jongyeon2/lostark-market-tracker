@@ -7,6 +7,7 @@ import com.lostark.tracker.lostark.error.AuthApiException;
 import com.lostark.tracker.lostark.error.NonRetryableApiException;
 import com.lostark.tracker.lostark.error.RateLimitedApiException;
 import com.lostark.tracker.lostark.error.TransientApiException;
+import com.lostark.tracker.lostark.ratelimit.ApiCallGate.Priority;
 import com.lostark.tracker.market.dto.MarketOptionsResponse;
 import com.lostark.tracker.market.dto.MarketSearchResponse;
 import org.springframework.http.HttpStatusCode;
@@ -25,7 +26,7 @@ import java.util.Map;
  *   {@code Authorization: bearer <token>}을 보낸다.</li>
  *   <li>품목마다 {@code POST /markets/items}(CategoryCode + ItemName)를 호출한다(D-05).</li>
  *   <li>모든 HTTP 결과를 서로 다른 타입의 예외로 변환한다(COLL-04 분류): 401/403 -&gt; {@link AuthApiException},
- *   429 -&gt; {@link RateLimitedApiException}(Retry-After 포함), 5xx / I-O 타임아웃 -&gt;
+ *   429 -&gt; {@link RateLimitedApiException}, 5xx / I-O 타임아웃 -&gt;
  *   {@link TransientApiException}, 그 밖의 4xx -&gt; {@link NonRetryableApiException}.</li>
  * </ul>
  * 키는 절대 로그나 예외 메시지에 남기지 않는다(D-08). 호출별 연결/읽기 타임아웃은 {@link ApiClientConfig}가
@@ -53,7 +54,7 @@ public class LostarkApiClient {
      *
      * @param collectionRunId 응답 원본에 함께 남길 수집 실행 id(없으면 null). 요청 내용에는 영향이 없다
      * @throws AuthApiException 401/403 (치명적, 재시도 금지)
-     * @throws RateLimitedApiException 429 (Retry-After가 있으면 함께 전달)
+     * @throws RateLimitedApiException 429 또는 게이트가 호출을 내보내지 않음
      * @throws TransientApiException 5xx 또는 I/O / 읽기 타임아웃 (재시도 가능)
      * @throws NonRetryableApiException 그 밖의 4xx (가볍게 건너뜀)
      */
@@ -71,6 +72,7 @@ public class LostarkApiClient {
         try {
             return restClient.post()
                     .uri("/markets/items")
+                    .attribute(Priority.ATTRIBUTE, Priority.COLLECT)
                     .attribute(RecordedCall.ATTRIBUTE, new RecordedCall(
                             "POST /markets/items", categoryCode + ":" + itemName, collectionRunId))
                     .contentType(MediaType.APPLICATION_JSON)
@@ -82,8 +84,7 @@ public class LostarkApiClient {
                             })
                     .onStatus(s -> s.value() == 429,
                             (req, res) -> {
-                                Integer retryAfter = parseRetryAfter(res.getHeaders().getFirst("Retry-After"));
-                                throw new RateLimitedApiException("Lostark rate limited (HTTP 429)", retryAfter);
+                                throw new RateLimitedApiException("Lostark rate limited (HTTP 429)");
                             })
                     .onStatus(HttpStatusCode::is5xxServerError,
                             (req, res) -> {
@@ -103,7 +104,7 @@ public class LostarkApiClient {
     /**
      * Phase 17.4 백필용으로 품목 하나의 상세({@code Stats[]} = 최근 약 14일의 일별 체결 평균)를 조회한다(D-01 소스
      * ②). 읽기 전용 GET이며 {@link #searchMarketItems}와 똑같은 오류 분류를 쓴다: 401/403 치명적 인증 오류, 429
-     * 호출 제한(Retry-After 포함), 5xx / I-O 일시적 오류, 그 밖의 4xx 재시도 불가. 키는 절대 로그나 메시지에 남기지
+     * 호출 제한, 5xx / I-O 일시적 오류, 그 밖의 4xx 재시도 불가. 키는 절대 로그나 메시지에 남기지
      * 않는다.
      *
      * <p>이 엔드포인트는 단일 객체가 아니라 품목 상세 객체(각각 {@code Stats} 포함)의 최상위 JSON 배열을
@@ -113,7 +114,7 @@ public class LostarkApiClient {
      * 고른다(재료는 원소가 하나라 영향이 없다).
      *
      * @throws AuthApiException 401/403 (치명적, 재시도 금지)
-     * @throws RateLimitedApiException 429 (Retry-After가 있으면 함께 전달)
+     * @throws RateLimitedApiException 429 또는 게이트가 호출을 내보내지 않음
      * @throws TransientApiException 5xx 또는 I/O / 읽기 타임아웃 (재시도 가능)
      * @throws NonRetryableApiException 그 밖의 4xx (가볍게 건너뜀)
      */
@@ -130,6 +131,7 @@ public class LostarkApiClient {
         try {
             ItemDetailResponse[] details = restClient.get()
                     .uri("/markets/items/{id}", itemId)
+                    .attribute(Priority.ATTRIBUTE, Priority.BACKFILL)
                     .attribute(RecordedCall.ATTRIBUTE, new RecordedCall(
                             "GET /markets/items/{id}", String.valueOf(itemId), null))
                     .retrieve()
@@ -139,8 +141,7 @@ public class LostarkApiClient {
                             })
                     .onStatus(s -> s.value() == 429,
                             (req, res) -> {
-                                Integer retryAfter = parseRetryAfter(res.getHeaders().getFirst("Retry-After"));
-                                throw new RateLimitedApiException("Lostark rate limited (HTTP 429)", retryAfter);
+                                throw new RateLimitedApiException("Lostark rate limited (HTTP 429)");
                             })
                     .onStatus(HttpStatusCode::is5xxServerError,
                             (req, res) -> {
@@ -191,6 +192,7 @@ public class LostarkApiClient {
         try {
             return applyErrorTaxonomy(restClient.post()
                     .uri("/markets/items")
+                    .attribute(Priority.ATTRIBUTE, Priority.USER_SEARCH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve())
@@ -208,6 +210,7 @@ public class LostarkApiClient {
         try {
             return applyErrorTaxonomy(restClient.get()
                     .uri("/markets/options")
+                    .attribute(Priority.ATTRIBUTE, Priority.USER_SEARCH)
                     .retrieve())
                     .body(MarketOptionsResponse.class);
         } catch (ResourceAccessException e) {
@@ -218,7 +221,7 @@ public class LostarkApiClient {
     /**
      * 공용 HTTP 상태 → 타입별 예외 변환(COLL-04). {@link #searchMarketItems}/{@link #getItemDetail}에 인라인으로
      * 있는 분류와 같으며, 거래소 검색 경로는 여기를 거치므로 앞으로는 변환 규칙이 한곳에 모인다. 401/403 →
-     * {@link AuthApiException}, 429 → {@link RateLimitedApiException}(Retry-After 포함), 5xx / I-O →
+     * {@link AuthApiException}, 429 → {@link RateLimitedApiException}, 5xx / I-O →
      * {@link TransientApiException}, 그 밖의 4xx → {@link NonRetryableApiException}. 키나 비밀값은 절대 메시지에
      * 들어가지 않는다(D-08).
      */
@@ -230,8 +233,7 @@ public class LostarkApiClient {
                         })
                 .onStatus(s -> s.value() == 429,
                         (req, res) -> {
-                            Integer retryAfter = parseRetryAfter(res.getHeaders().getFirst("Retry-After"));
-                            throw new RateLimitedApiException("Lostark rate limited (HTTP 429)", retryAfter);
+                            throw new RateLimitedApiException("Lostark rate limited (HTTP 429)");
                         })
                 .onStatus(HttpStatusCode::is5xxServerError,
                         (req, res) -> {
@@ -274,17 +276,5 @@ public class LostarkApiClient {
             }
         }
         return sum;
-    }
-
-    private static Integer parseRetryAfter(String headerValue) {
-        if (headerValue == null || headerValue.isBlank()) {
-            return null;
-        }
-        try {
-            return Integer.parseInt(headerValue.trim());
-        } catch (NumberFormatException e) {
-            // HTTP-date 형식의 Retry-After는 v1에서 지원하지 않는다(D-09, 단순하게 유지).
-            return null;
-        }
     }
 }

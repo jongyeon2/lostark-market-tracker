@@ -1,7 +1,6 @@
 package com.lostark.tracker.market.controller;
 
 import com.lostark.tracker.lostark.client.LostarkApiClient;
-import com.lostark.tracker.lostark.ratelimit.RedisTokenBucket;
 import com.lostark.tracker.market.dto.MarketSearchItem;
 import com.lostark.tracker.market.dto.MarketSearchResponse;
 import com.lostark.tracker.support.PostgresRedisContainers;
@@ -36,8 +35,6 @@ class MarketControllerIT extends PostgresRedisContainers {
 
     @MockitoBean
     LostarkApiClient client;
-    @MockitoBean
-    RedisTokenBucket rateLimiter;
 
     @Autowired
     TestRestTemplate rest;
@@ -49,7 +46,6 @@ class MarketControllerIT extends PostgresRedisContainers {
         try (RedisConnection connection = redisConnectionFactory.getConnection()) {
             connection.serverCommands().flushAll();
         }
-        when(rateLimiter.tryAcquire()).thenReturn(true);
         when(client.searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString()))
                 .thenReturn(new MarketSearchResponse(1, 10, 1, List.of(
                         new MarketSearchItem(1L, "x", "영웅", "https://cdn/x.png", 100L, 101L, 1.0))));

@@ -10,7 +10,6 @@ import com.lostark.tracker.lostark.error.AuthApiException;
 import com.lostark.tracker.lostark.error.NonRetryableApiException;
 import com.lostark.tracker.lostark.error.RateLimitedApiException;
 import com.lostark.tracker.lostark.error.TransientApiException;
-import com.lostark.tracker.lostark.ratelimit.RedisTokenBucket;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
@@ -21,10 +20,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 거래소 검색 하나를 공유하는 워치리스트 품목들의 현재가를 전용 수집 executor에서 조회한다(D-06). 검색마다
- * 레이트리밋 토큰을 하나 얻고, 유한 재시도 {@link RetryPolicy}를 거쳐 거래소 목록 API를 호출한 뒤(429 Retry-After와
- * 5xx/타임아웃을 상한까지 재시도, D-09/D-10), {@code Id == externalItemId}(D-05)와, 거래 조건이 있으면 그
- * 조건(V11)까지 맞춰 품목을 찾는다. 저장하지 않고 DTO {@link ItemFetchResult}를 반환한다(성공 결과는 join 이후
+ * 거래소 검색 하나를 공유하는 워치리스트 품목들의 현재가를 전용 수집 executor에서 조회한다(D-06). 유한 재시도
+ * {@link RetryPolicy}를 거쳐 거래소 목록 API를 호출한 뒤(5xx/타임아웃만 상한까지 재시도, D-10),
+ * {@code Id == externalItemId}(D-05)와, 거래 조건이 있으면 그 조건(V11)까지 맞춰 품목을 찾는다. 저장하지 않고 DTO {@link ItemFetchResult}를 반환한다(성공 결과는 join 이후
  * 수집기가 저장한다).
  *
  * <p>치명적 인증 오류(401/403)는 재시도하지 않는다. 공유 플래그 {@code fatalAuth}를 세워 틱이 새 호출을 멈추고
@@ -33,12 +31,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 public class ItemFetchService {
 
-    private final RedisTokenBucket rateLimiter;
     private final LostarkApiClient apiClient;
     private final RetryPolicy retryPolicy;
 
-    public ItemFetchService(RedisTokenBucket rateLimiter, LostarkApiClient apiClient, RetryPolicy retryPolicy) {
-        this.rateLimiter = rateLimiter;
+    public ItemFetchService(LostarkApiClient apiClient, RetryPolicy retryPolicy) {
         this.apiClient = apiClient;
         this.retryPolicy = retryPolicy;
     }
@@ -66,9 +62,6 @@ public class ItemFetchService {
         if (fatalAuth.get()) {
             return CompletableFuture.completedFuture(failAll(targets, ItemOutcome.AUTH));
         }
-        if (!rateLimiter.tryAcquire()) {
-            return CompletableFuture.completedFuture(failAll(targets, ItemOutcome.RATE_LIMITED));
-        }
         try {
             MarketItemsResponse response = retryPolicy.execute(
                     () -> apiClient.searchMarketItems(categoryCode, itemName, collectionRunId));
@@ -80,7 +73,7 @@ public class ItemFetchService {
             fatalAuth.set(true);
             return CompletableFuture.completedFuture(failAll(targets, ItemOutcome.AUTH));
         } catch (RateLimitedApiException e) {
-            // 재시도 소진(D-09) -> 이번 틱에서는 이 그룹을 건너뛴다.
+            // 토큰이 없거나 429를 받았다 -> 이번 틱에서는 이 그룹을 건너뛰고 다음 틱이 다시 받는다.
             return CompletableFuture.completedFuture(failAll(targets, ItemOutcome.RATE_LIMITED));
         } catch (TransientApiException e) {
             // 재시도 소진(D-10) -> 이 그룹만 실패한다.

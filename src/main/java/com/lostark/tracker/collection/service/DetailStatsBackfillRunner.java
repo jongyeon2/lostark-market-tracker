@@ -8,7 +8,7 @@ import com.lostark.tracker.lostark.client.LostarkApiClient;
 import com.lostark.tracker.lostark.dto.ItemDetailResponse;
 import com.lostark.tracker.lostark.dto.MarketStat;
 import com.lostark.tracker.lostark.error.AuthApiException;
-import com.lostark.tracker.lostark.ratelimit.RedisTokenBucket;
+import com.lostark.tracker.lostark.error.RateLimitedApiException;
 import com.lostark.tracker.price.domain.DailyStatSource;
 import com.lostark.tracker.price.repository.ItemDailyStatRepository;
 import org.slf4j.Logger;
@@ -36,12 +36,13 @@ import java.util.stream.Collectors;
  * 0이고, 자유 거래 원소에 실제 시계열이 있다), 아래의 {@code AvgPrice > 0} 가드가 남은 빈 날을 걸러 낸다.
  * YDayAvgPrice(17.4-02)는 앞으로의 시계열을 계속 함께 공급한다.
  *
- * <p>공용 {@link RedisTokenBucket} 예산을 지킨다. 버킷이 잠시 비어 있으면 바로 건너뛰지 않고 토큰이 다시 찰 때까지
- * 기다리며(호출당 최대 {@link #MAX_TOKEN_WAIT_SECONDS}), 그래도 못 얻으면 건너뛴다. 기동 시에는 첫 수집 틱과
- * 경쟁하는데(2부: 검색 57회 + 상세 57회 &gt; 버킷 90토큰), 그냥 건너뛰면 해당 품목의 백필이 다음 일일 실행까지
- * 조용히 누락되기 때문이다. 품목별로 fail-open이며, 치명적 인증 오류에서는 전체를 즉시 중단한다. 품목 id만 기록하고
- * 키는 절대 기록하지 않는다. ({@code CatalogReconciler}처럼) {@code test} 프로필에서 제외해 통합 테스트 중 실제 API
- * 호출이 자동으로 나가지 않게 한다. {@code DetailStatsBackfillRunnerIT}는 {@link #backfill()}을 직접 호출한다.
+ * <p>호출마다 {@code ApiCallGate}가 토큰이 날 때까지 잠시 기다려 준다. 그동안 수집이 밀리지 않도록 수집 틱이 쓰는
+ * 스케줄러 스레드가 아니라 별도 스레드에서 돈다. 기다려도 못 얻거나 429를 받으면 남은 품목도 마찬가지이므로 전체를
+ * 멈춘다. 못 채운 날은 다음 실행이 최근 약 14일을 통째로 다시 채우며 메운다. 그 밖의 오류는 품목별로 fail-open이고,
+ * 치명적 인증 오류에서는 전체를 즉시 중단한다. 품목 id만 기록하고 키는 절대 기록하지 않는다.
+ *
+ * <p>({@code CatalogReconciler}처럼) {@code test} 프로필에서 제외해 통합 테스트 중 실제 API 호출이 자동으로 나가지 않게
+ * 한다. {@code DetailStatsBackfillRunnerIT}는 {@link #backfill()}을 직접 호출한다.
  */
 @Component
 @RunsOn(AppRole.WORKER)
@@ -53,18 +54,11 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
     private final LostarkApiClient apiClient;
     private final TrackedItemRepository trackedItemRepo;
     private final ItemDailyStatRepository dailyStatRepo;
-    private final RedisTokenBucket rateLimiter;
-
-    /**
-     * 토큰 한 개를 기다리는 최대 시간. 버킷은 분당 90개 리필(초당 1.5개)이라 보통 1초 안에 풀린다 — 상한은 버킷이 다른
-     * 소비자에게 계속 비워지는 비정상 상황에서 백필이 스케줄러 스레드(기본 1개, 수집 틱과 공유)를 붙잡지 않게 하려는 것.
-     */
-    static final int MAX_TOKEN_WAIT_SECONDS = 30;
 
     /**
      * 기동 백필을 미루는 시간. 첫 수집 틱(prod initial-delay 10s)이 검색 57회로 버킷을 쓰고 끝난 뒤, 버킷이 다시 차고
-     * 나서 상세 57회를 돌리려는 것 — 동시에 돌면 114회 &gt; 90 토큰이라 백필은 기다리는 동안 수집 틱이 RATE_LIMITED로
-     * 품목을 놓친다(배포 직후마다 PARTIAL_SUCCESS).
+     * 나서 상세 57회를 돌리려는 것이다. 첫 틱의 몫은 게이트가 보장하지 못하므로(이전 worker가 적은 시각을 쓴다) 동시에
+     * 돌면 114회 &gt; 90 토큰이라 수집 틱이 RATE_LIMITED로 품목을 놓친다(배포 직후마다 PARTIAL_SUCCESS).
      */
     private final long startupDelayMs;
 
@@ -72,19 +66,17 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
     public DetailStatsBackfillRunner(LostarkApiClient apiClient,
                                      TrackedItemRepository trackedItemRepo,
                                      ItemDailyStatRepository dailyStatRepo,
-                                     RedisTokenBucket rateLimiter,
                                      @Value("${backfill.startup-delay-ms:60000}") long startupDelayMs) {
         this.apiClient = apiClient;
         this.trackedItemRepo = trackedItemRepo;
         this.dailyStatRepo = dailyStatRepo;
-        this.rateLimiter = rateLimiter;
         this.startupDelayMs = startupDelayMs;
     }
 
     /** 테스트용: {@link #backfill()}을 직접 호출하므로 기동 지연은 쓰지 않는다. */
     DetailStatsBackfillRunner(LostarkApiClient apiClient, TrackedItemRepository trackedItemRepo,
-                              ItemDailyStatRepository dailyStatRepo, RedisTokenBucket rateLimiter) {
-        this(apiClient, trackedItemRepo, dailyStatRepo, rateLimiter, 0);
+                              ItemDailyStatRepository dailyStatRepo) {
+        this(apiClient, trackedItemRepo, dailyStatRepo, 0);
     }
 
     /** 기동 트리거(D-03): 부팅할 때마다 최근 약 14일을 다시 채운다. */
@@ -98,14 +90,24 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
                 Thread.currentThread().interrupt();
                 return;
             }
-            backfill();
+            backfillOrLog();
         });
     }
 
     /** 하루 한 번 트리거(D-03). 스케줄링은 CollectionConfig의 @EnableScheduling이 켠다. */
     @Scheduled(cron = "${backfill.detail-cron:0 30 4 * * *}")
     public void scheduledBackfill() {
-        backfill();
+        // 스케줄러 스레드는 하나이고 수집 틱도 거기서 돈다. 여기서 토큰을 기다리면 수집이 늦어진다.
+        Thread.ofVirtual().name("detail-backfill-daily").start(this::backfillOrLog);
+    }
+
+    /** 별도 스레드에서는 스케줄러가 대신 기록해 주지 않으므로, 품목 조회처럼 시작부터 실패한 경우를 여기서 남긴다. */
+    private void backfillOrLog() {
+        try {
+            backfill();
+        } catch (RuntimeException e) {
+            log.error("detail backfill failed", e);
+        }
     }
 
     void backfill() {
@@ -115,10 +117,6 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
                 .collect(Collectors.groupingBy(TrackedItem::getExternalItemId, LinkedHashMap::new, Collectors.toList()));
         for (List<TrackedItem> group : byExternalId.values()) {
             TrackedItem first = group.get(0);
-            if (!acquireToken()) {
-                log.info("detail backfill skipped item {} — rate-limit budget exhausted", first.getId());
-                continue;
-            }
             try {
                 long externalId = Long.parseLong(first.getExternalItemId());
                 boolean byTradeCondition = group.stream().anyMatch(i -> i.getTradeRemainCount() != null);
@@ -133,26 +131,12 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
                 // 치명적 인증 오류: 실행 전체를 중단한다(메시지에 키 없음).
                 log.warn("detail backfill stopped — fatal auth");
                 break;
+            } catch (RateLimitedApiException e) {
+                log.warn("detail backfill stopped at item {} — rate limited, the next run refills the rest", first.getId());
+                break;
             } catch (RuntimeException e) {
                 // 품목별 fail-open: 한 품목의 문제로 실행을 중단하지 않는다. 다음 트리거에서 다시 시도한다.
                 log.warn("detail backfill failed for item {}", first.getId(), e);
-            }
-        }
-    }
-
-    private boolean acquireToken() {
-        for (int waited = 0; ; waited++) {
-            if (rateLimiter.tryAcquire()) {
-                return true;
-            }
-            if (waited >= MAX_TOKEN_WAIT_SECONDS) {
-                return false;
-            }
-            try {
-                Thread.sleep(1000);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return false;
             }
         }
     }

@@ -144,13 +144,12 @@ class LostarkApiClientTest {
     }
 
     @Test
-    void classifies429AsRateLimitedCarryingRetryAfter() {
+    void classifies429AsRateLimited() {
         Fixture f = fixture();
         f.server().expect(requestTo(BASE + "/markets/items"))
-                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", "7"));
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         assertThatThrownBy(() -> f.client().searchMarketItems("50010", "x", null))
-                .isInstanceOfSatisfying(RateLimitedApiException.class,
-                        ex -> assertThat(ex.getRetryAfterSeconds()).isEqualTo(7));
+                .isInstanceOf(RateLimitedApiException.class);
     }
 
     @Test

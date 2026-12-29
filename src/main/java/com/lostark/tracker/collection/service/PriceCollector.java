@@ -9,6 +9,7 @@ import com.lostark.tracker.common.role.AppRole;
 import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.item.domain.TrackedItem;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
+import com.lostark.tracker.lostark.ratelimit.ApiCallGate;
 import com.lostark.tracker.price.domain.PriceSnapshot;
 import com.lostark.tracker.price.repository.PriceSnapshotRepository;
 import com.lostark.tracker.price.service.LatestPriceCache;
@@ -67,9 +68,11 @@ public class PriceCollector {
     private final LatestPriceCache latestPriceCache;
     private final BackfillCaptureService backfillCaptureService;
     private final CollectionHeartbeat heartbeat;
+    private final ApiCallGate apiCallGate;
     private final Clock clock;
     private final long perCallTimeoutSeconds;
     private final long overallTimeoutSeconds;
+    private final Duration fixedDelay;
 
     public PriceCollector(ItemFetchService fetchService,
                           TrackedItemRepository trackedItemRepository,
@@ -79,9 +82,11 @@ public class PriceCollector {
                           LatestPriceCache latestPriceCache,
                           BackfillCaptureService backfillCaptureService,
                           CollectionHeartbeat heartbeat,
+                          ApiCallGate apiCallGate,
                           Clock clock,
                           @Value("${collection.per-call-timeout-seconds:5}") long perCallTimeoutSeconds,
-                          @Value("${collection.overall-timeout-seconds:90}") long overallTimeoutSeconds) {
+                          @Value("${collection.overall-timeout-seconds:90}") long overallTimeoutSeconds,
+                          @Value("${collection.fixed-delay-ms:600000}") long fixedDelayMs) {
         this.fetchService = fetchService;
         this.trackedItemRepository = trackedItemRepository;
         this.priceSnapshotRepository = priceSnapshotRepository;
@@ -90,9 +95,11 @@ public class PriceCollector {
         this.latestPriceCache = latestPriceCache;
         this.backfillCaptureService = backfillCaptureService;
         this.heartbeat = heartbeat;
+        this.apiCallGate = apiCallGate;
         this.clock = clock;
         this.perCallTimeoutSeconds = perCallTimeoutSeconds;
         this.overallTimeoutSeconds = overallTimeoutSeconds;
+        this.fixedDelay = Duration.ofMillis(fixedDelayMs);
     }
 
     /**
@@ -170,11 +177,15 @@ public class PriceCollector {
         // 모두 끝나기를 기다리되 전체 타임아웃(< 틱 간격, D-07)으로 제한한다.
         awaitAll(futures);
 
+        // 이번 호출이 끝났으니 검색·백필이 토큰을 마음껏 쓰게 하고, 다음 수집이 가까워지면 이만큼 남기게 한다(D5).
+        apiCallGate.reserveForNextCollection(searches.size(), fixedDelay);
+
         int succeeded = 0;
         int failed = 0;
         List<Long> noListingIds = new ArrayList<>();
         List<CollectionItemResult> itemResults = new ArrayList<>();
         boolean anyRateLimited = false;
+        boolean anyTransient = false;
         for (ItemFuture itf : futures) {
             ItemFetchResult result = settledResult(itf);
             itemResults.add(new CollectionItemResult(run.getId(), itf.item().getId(), result.outcome(), result.minPrice()));
@@ -189,9 +200,8 @@ public class PriceCollector {
                 noListingIds.add(itf.item().getId());
             } else {
                 failed++;
-                if (result.outcome() == ItemOutcome.RATE_LIMITED) {
-                    anyRateLimited = true;
-                }
+                anyRateLimited |= result.outcome() == ItemOutcome.RATE_LIMITED;
+                anyTransient |= result.outcome() == ItemOutcome.TRANSIENT;
             }
         }
 
@@ -203,7 +213,10 @@ public class PriceCollector {
         String status = succeeded + noListingIds.size() == items.size() ? "SUCCESS"
                 : (succeeded == 0 ? "FAILED" : "PARTIAL_SUCCESS");
         // 실행 분류 마커(D-08/D-14): AUTH_ERROR가 RATE_LIMITED보다 우선한다. 비밀값은 절대 담지 않는다.
-        String summaryMessage = fatalAuth.get() ? "AUTH_ERROR" : (anyRateLimited ? "RATE_LIMITED" : null);
+        // 5xx가 이어지면 앞 품목의 재시도가 토큰을 다 써서 뒤 품목이 RATE_LIMITED로 끝난다. 원인은 서버 오류이므로
+        // 섞여 있으면 호출 제한으로 표시하지 않는다.
+        String summaryMessage = fatalAuth.get() ? "AUTH_ERROR"
+                : (anyRateLimited && !anyTransient ? "RATE_LIMITED" : null);
         run.finish(OffsetDateTime.now(clock), succeeded, failed, status);
         run.setSummaryMessage(summaryMessage);
         collectionRunRepository.save(run);

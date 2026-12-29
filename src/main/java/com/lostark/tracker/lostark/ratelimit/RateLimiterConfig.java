@@ -36,4 +36,16 @@ public class RateLimiterConfig {
         return new RedisTokenBucket(redis, tokenBucketScript, BUCKET_KEY, CAPACITY, REFILL_PER_SEC,
                 System::currentTimeMillis);
     }
+
+    @Bean
+    public ApiCallGate apiCallGate(RedisTokenBucket redisTokenBucket) {
+        return new ApiCallGate(redisTokenBucket, millis -> {
+            try {
+                Thread.sleep(millis);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted while waiting for a token", e);
+            }
+        });
+    }
 }

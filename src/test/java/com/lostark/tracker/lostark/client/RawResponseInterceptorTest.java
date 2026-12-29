@@ -1,6 +1,7 @@
 package com.lostark.tracker.lostark.client;
 
 import com.lostark.tracker.lostark.error.RateLimitedApiException;
+import com.lostark.tracker.lostark.ratelimit.ApiCallGate;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,9 +26,10 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.mock;
 
 /**
- * 응답 원본을 기록해도 호출자가 보는 결과가 바뀌지 않는다는 것을 증명한다. 타임아웃과 끊긴 본문은 가짜 서버로 재현되지
+ * 게이트를 지나고 응답 원본을 기록해도 호출자가 보는 결과가 바뀌지 않는다는 것을 증명한다. 타임아웃과 끊긴 본문은 가짜 서버로 재현되지
  * 않으므로, 운영과 같은 요청 팩토리로 실제 HTTP 서버를 호출한다.
  */
 class RawResponseInterceptorTest {
@@ -101,15 +103,15 @@ class RawResponseInterceptorTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"ok", "400", "401", "403", "429", "500", "503", "slow", "stalled-body", "broken-json"})
-    void recordingDoesNotChangeWhatTheCallerSees(String scenario) {
+    void theInterceptorsDoNotChangeWhatTheCallerSees(String scenario) {
         List<Function<LostarkApiClient, Object>> calls = List.of(
                 client -> client.searchMarketItems("50010", "수호석 조각", 1L),
                 client -> client.getItemDetails(1001L),
                 client -> client.searchMarket("50010", null, null, 1, "GRADE", "ASC"));
 
         for (Function<LostarkApiClient, Object> call : calls) {
-            assertThat(resultOf(call, client(scenario, recording(sink))))
-                    .isEqualTo(resultOf(call, client(scenario, null)));
+            assertThat(resultOf(call, client(scenario, new ApiCallGateInterceptor(mock(ApiCallGate.class)), recording(sink))))
+                    .isEqualTo(resultOf(call, client(scenario)));
         }
         // 검색과 상세만 남고, 이용자의 실시간 검색(searchMarket)은 남지 않는다.
         assertThat(stored).extracting(s -> s.call().endpoint())
@@ -143,18 +145,15 @@ class RawResponseInterceptorTest {
 
         assertThat(client("ok", recording(broken)).searchMarketItems("50010", "x", 1L).items()).hasSize(1);
         assertThat(catchThrowable(() -> client("429", recording(broken)).searchMarketItems("50010", "x", 1L)))
-                .isInstanceOfSatisfying(RateLimitedApiException.class,
-                        e -> assertThat(e.getRetryAfterSeconds()).isEqualTo(7));
+                .isInstanceOf(RateLimitedApiException.class);
     }
 
-    private LostarkApiClient client(String scenario, ClientHttpRequestInterceptor interceptor) {
+    private LostarkApiClient client(String scenario, ClientHttpRequestInterceptor... interceptors) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory(); // ApiClientConfig와 같은 팩토리
         factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofMillis(300));
         RestClient.Builder builder = RestClient.builder().requestFactory(factory);
-        if (interceptor != null) {
-            builder.requestInterceptor(interceptor);
-        }
+        List.of(interceptors).forEach(builder::requestInterceptor);
         return new LostarkApiClient(builder,
                 "http://localhost:" + server.getAddress().getPort() + "/" + scenario, KEY);
     }
@@ -163,13 +162,12 @@ class RawResponseInterceptorTest {
         return new RawResponseInterceptor(sink, Clock.systemUTC());
     }
 
-    /** 성공이면 결과 값, 실패면 예외의 종류·메시지·Retry-After. */
+    /** 성공이면 결과 값, 실패면 예외의 종류와 메시지. */
     private static Object resultOf(Function<LostarkApiClient, Object> call, LostarkApiClient client) {
         try {
             return call.apply(client);
         } catch (RuntimeException e) {
-            Object retryAfter = e instanceof RateLimitedApiException limited ? limited.getRetryAfterSeconds() : null;
-            return e.getClass().getName() + " | " + e.getMessage() + " | " + retryAfter;
+            return e.getClass().getName() + " | " + e.getMessage();
         }
     }
 

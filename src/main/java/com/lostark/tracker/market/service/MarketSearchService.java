@@ -3,8 +3,6 @@ package com.lostark.tracker.market.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lostark.tracker.common.web.error.InvalidRequestException;
 import com.lostark.tracker.lostark.client.LostarkApiClient;
-import com.lostark.tracker.lostark.error.RateLimitedApiException;
-import com.lostark.tracker.lostark.ratelimit.RedisTokenBucket;
 import com.lostark.tracker.market.dto.MarketSearchItem;
 import com.lostark.tracker.market.dto.MarketSearchResponse;
 import org.slf4j.Logger;
@@ -19,9 +17,9 @@ import java.util.Map;
 
 /**
  * 아바타·모험의 서 실시간 시세 검색의 요청 시점 서빙 계층. 아무것도 저장하지 않으며, 캐시와 레이트리밋을 적용해
- * {@code POST /markets/items}로 그대로 넘긴다. (지금은 제거된) 1부 GemService를 본떴다. 공용 토큰 버킷 + Redis
- * cache-aside(fail-open)를 써서, 검색이 계량되지 않은 호출 예산을 쓰거나 캐시 장애가 페이지 장애로 번지는 일이
- * 없다.
+ * {@code POST /markets/items}로 그대로 넘긴다. (지금은 제거된) 1부 GemService를 본떴다. Redis
+ * cache-aside(fail-open)라 캐시 장애가 페이지 장애로 번지지 않는다. 호출 한도는 클라이언트 앞의
+ * {@code ApiCallGate}가 지키며, 수집 몫을 남기고 쓸 토큰이 없으면 검색을 실패시킨다(429).
  *
  * <p><b>저장하지 않고 요청 시점에 조회하는 이유</b>: 추적하는 거래소 품목과 달리 아바타·모험의 서는 이벤트 상관의
  * 대상이 아니고(핵심은 각인서/재료/보석), 아바타는 직업마다 약 9천 개다. 저장해 봐야 분석 없이 부하만 생긴다. 검색
@@ -67,16 +65,13 @@ public class MarketSearchService {
             "desc", "DESC");
 
     private final LostarkApiClient client;
-    private final RedisTokenBucket rateLimiter;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
 
     public MarketSearchService(LostarkApiClient client,
-                               RedisTokenBucket rateLimiter,
                                StringRedisTemplate redis,
                                ObjectMapper objectMapper) {
         this.client = client;
-        this.rateLimiter = rateLimiter;
         this.redis = redis;
         this.objectMapper = objectMapper;
     }
@@ -106,13 +101,6 @@ public class MarketSearchService {
             return cached;
         }
 
-        // 수집기가 쓰는 것과 같은 공용 버킷이다. "API 키 하나, 버킷 하나"(D-03). 검색이 이를 건너뛰면 10분 수집
-        // 틱과 겹쳐 실제 429가 날 수 있다(Phase 26 보석 버그). Core Value가 요청 시점 검색보다 우선이므로, 수집기
-        // 예산을 몰래 빼앗는 대신 검색을 실패시킨다.
-        if (!rateLimiter.tryAcquire()) {
-            throw new RateLimitedApiException("검색 요청이 많습니다. 잠시 후 다시 시도해 주세요.", null);
-        }
-
         MarketSearchResponse fresh = client.searchMarket(
                 categoryCode, characterClass, itemName, page, apiSort, apiDir);
         writeCache(cacheKey, fresh, CACHE_TTL);
@@ -127,8 +115,7 @@ public class MarketSearchService {
      * "루테란 서부 7개"를 만들 수 없다. 이름으로 7번 검색하면 호출이 7회 들고 부분 일치 이름까지 딸려 온다.
      *
      * <p>대가는 캐시 미스 때 약 14회 호출이며, 수집기와 같은 공용 버킷에서 쓴다(D-03). 반복 중에 버킷이 바닥날 수
-     * 있는데, 그때는 수집기 예산을 빼앗지 않고 요청을 실패시킨다. Core Value가 요청 시점 검색보다
-     * 우선이다({@link #search}와 같은 규칙). 전체로 보면 10분 TTL 덕분에 저렴하다. 아무리 많이 둘러봐도 모험의 서
+     * 있는데, 그때는 일부만 보여 주지 않고 요청을 실패시킨다. 전체로 보면 10분 TTL 덕분에 저렴하다. 아무리 많이 둘러봐도 모험의 서
      * 호출이 10분당 14회로 묶인다. 이전의 페이지 단위 방식은 페이지를 넘길 때마다 호출을 썼다.
      *
      * <p>정렬과 필터는 여기서 하지 않는다. 호출자(프론트)가 대륙 매핑을 갖고 이 140행에서 검색·정렬을 직접 하므로,
@@ -143,9 +130,6 @@ public class MarketSearchService {
         List<MarketSearchItem> all = new ArrayList<>();
         int totalCount = 0;
         for (int page = 1; page <= ADVENTURE_MAX_PAGES; page++) {
-            if (!rateLimiter.tryAcquire()) {
-                throw new RateLimitedApiException("검색 요청이 많습니다. 잠시 후 다시 시도해 주세요.", null);
-            }
             MarketSearchResponse chunk = client.searchMarket(
                     ADVENTURE_CATEGORY, null, null, page, "CURRENT_MIN_PRICE", "ASC");
             totalCount = chunk.totalCount();
@@ -166,9 +150,6 @@ public class MarketSearchService {
         List<String> cached = readClassesCache();
         if (cached != null) {
             return cached;
-        }
-        if (!rateLimiter.tryAcquire()) {
-            throw new RateLimitedApiException("잠시 후 다시 시도해 주세요.", null);
         }
         List<String> classes = client.getMarketOptions().classes();
         writeClassesCache(classes);

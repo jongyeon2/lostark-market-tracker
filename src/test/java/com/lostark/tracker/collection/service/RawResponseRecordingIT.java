@@ -6,15 +6,19 @@ import com.lostark.tracker.collection.domain.CollectionRun;
 import com.lostark.tracker.collection.repository.ApiRawResponseRepository;
 import com.lostark.tracker.collection.repository.CollectionRunRepository;
 import com.lostark.tracker.lostark.client.LostarkApiClient;
+import com.lostark.tracker.lostark.error.RateLimitedApiException;
+import com.lostark.tracker.lostark.ratelimit.RateLimiterConfig;
 import com.lostark.tracker.news.client.LostarkNewsClient;
 import com.lostark.tracker.support.PostgresRedisContainers;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -49,6 +53,8 @@ class RawResponseRecordingIT extends PostgresRedisContainers {
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
+    StringRedisTemplate redis;
+    @Autowired
     @Qualifier(CollectionConfig.RAW_RESPONSE_EXECUTOR)
     ThreadPoolTaskExecutor rawResponseExecutor;
 
@@ -58,13 +64,14 @@ class RawResponseRecordingIT extends PostgresRedisContainers {
         registry.add("lostark.api.key", () -> KEY);
     }
 
-    /** 품목명이 "점검"이면 HTML 503, 그 밖에는 정상 응답. */
+    /** 품목명이 "점검"이면 HTML 503, "한도"면 429, 그 밖에는 정상 응답. */
     private static HttpServer startServer() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
             server.createContext("/", exchange -> {
                 String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 boolean maintenance = request.contains("점검");
+                int status = maintenance ? 503 : request.contains("한도") ? 429 : 200;
                 String body = maintenance ? "<html>점검 중</html>"
                         : exchange.getRequestURI().getPath().startsWith("/news") ? "[]"
                         : """
@@ -73,7 +80,7 @@ class RawResponseRecordingIT extends PostgresRedisContainers {
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type",
                         maintenance ? "text/html; charset=utf-8" : "application/json; charset=utf-8");
-                exchange.sendResponseHeaders(maintenance ? 503 : 200, bytes.length);
+                exchange.sendResponseHeaders(status, bytes.length);
                 exchange.getResponseBody().write(bytes);
                 exchange.close();
             });
@@ -93,6 +100,13 @@ class RawResponseRecordingIT extends PostgresRedisContainers {
     void clean() {
         rawResponseRepository.deleteAll();
         collectionRunRepository.deleteAll();
+        redis.delete(RateLimiterConfig.BUCKET_KEY);
+    }
+
+    /** Redis 컨테이너는 다른 IT와 함께 쓰므로 잠근 게이트를 남기지 않는다. */
+    @AfterEach
+    void openTheGate() {
+        redis.delete(RateLimiterConfig.BUCKET_KEY);
     }
 
     @Test
@@ -131,6 +145,19 @@ class RawResponseRecordingIT extends PostgresRedisContainers {
         assertThat(row.getEndpoint()).isEqualTo("GET /news/notices");
         assertThat(row.getRequestKey()).isNull();
         assertThat(row.getCollectionRunId()).isNull();
+    }
+
+    /** 429 하나가 모든 클라이언트를 멈추고, 나가지 않은 호출은 응답 원본에도 남지 않는다(D5). */
+    @Test
+    void after429NoCallLeavesSoNothingMoreIsSaved() throws Exception {
+        assertThat(catchThrowable(() -> apiClient.searchMarketItems("50010", "한도", null)))
+                .isInstanceOf(RateLimitedApiException.class);
+
+        assertThat(catchThrowable(() -> apiClient.searchMarketItems("50010", "수호석 조각", null)))
+                .isInstanceOf(RateLimitedApiException.class);
+        assertThat(catchThrowable(() -> apiClient.getMarketOptions())).isInstanceOf(RateLimitedApiException.class);
+
+        assertThat(savedRows(1).get(0).getHttpStatus()).isEqualTo(429);
     }
 
     /** 저장은 스레드 하나가 순서대로 하므로, 빈 작업 하나가 끝나면 앞의 저장도 모두 끝난 것이다. */

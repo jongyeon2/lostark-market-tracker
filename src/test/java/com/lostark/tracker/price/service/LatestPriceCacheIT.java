@@ -12,6 +12,7 @@ import com.lostark.tracker.item.repository.TrackedItemRepository;
 import com.lostark.tracker.lostark.client.LostarkApiClient;
 import com.lostark.tracker.lostark.dto.MarketItem;
 import com.lostark.tracker.lostark.dto.MarketItemsResponse;
+import com.lostark.tracker.lostark.ratelimit.ApiCallGate;
 import com.lostark.tracker.price.domain.PriceSnapshot;
 import com.lostark.tracker.price.dto.LatestPriceResponse;
 import com.lostark.tracker.price.repository.PriceSnapshotRepository;
@@ -192,7 +193,7 @@ class LatestPriceCacheIT extends PostgresRedisContainers {
     private PriceCollector newCollectorAt(Instant instant) {
         return new PriceCollector(itemFetchService, trackedItemRepository, priceSnapshotRepository,
                 collectionRunRepository, itemResultRepository, latestPriceCache, backfillCaptureService,
-                Mockito.mock(CollectionHeartbeat.class), Clock.fixed(instant, ZoneOffset.UTC), 2, 3);
+                Mockito.mock(CollectionHeartbeat.class), Mockito.mock(ApiCallGate.class), Clock.fixed(instant, ZoneOffset.UTC), 2, 3, 600_000);
     }
 
     private static MarketItemsResponse oneItem(long id, long price) {

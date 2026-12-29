@@ -14,6 +14,7 @@ import com.lostark.tracker.lostark.error.AuthApiException;
 import com.lostark.tracker.lostark.error.NonRetryableApiException;
 import com.lostark.tracker.lostark.error.RateLimitedApiException;
 import com.lostark.tracker.lostark.error.TransientApiException;
+import com.lostark.tracker.lostark.ratelimit.ApiCallGate;
 import com.lostark.tracker.price.repository.PriceSnapshotRepository;
 import com.lostark.tracker.price.service.LatestPriceCache;
 import com.lostark.tracker.support.PostgresRedisContainers;
@@ -40,8 +41,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 복원력 계층을 처음부터 끝까지 증명한다(COLL-04 재시도 부분 + COLL-05, Success Criteria 3/4): 429 재시도 후 성공,
- * 429 상한 초과 시 건너뛰기 + RATE_LIMITED 마커, 5xx 부분 실패 격리(PARTIAL_SUCCESS), 키를 담지 않은 AUTH_ERROR
+ * 복원력 계층을 처음부터 끝까지 증명한다(COLL-04 재시도 부분 + COLL-05, Success Criteria 3/4): 일시 오류 재시도 후
+ * 성공, 호출 제한 시 건너뛰기 + RATE_LIMITED 마커, 5xx 부분 실패 격리(PARTIAL_SUCCESS), 키를 담지 않은 AUTH_ERROR
  * 마커로 끝나는 401 치명적 인증 오류 수렴.
  */
 @SpringBootTest
@@ -77,7 +78,7 @@ class CollectionResilienceIT extends PostgresRedisContainers {
                                      long overallSeconds) {
         return new PriceCollector(itemFetchService, trackedItemRepository, priceSnapshotRepository,
                 collectionRunRepository, itemResults, latestPriceCache, backfillCaptureService,
-                mock(CollectionHeartbeat.class), Clock.fixed(FIXED, ZoneOffset.UTC), perCallSeconds, overallSeconds);
+                mock(CollectionHeartbeat.class), mock(ApiCallGate.class), Clock.fixed(FIXED, ZoneOffset.UTC), perCallSeconds, overallSeconds, 600_000);
     }
 
     @BeforeEach
@@ -101,10 +102,10 @@ class CollectionResilienceIT extends PostgresRedisContainers {
     }
 
     @Test
-    void rateLimitedThenSuccessWithinRetriesWritesSnapshot() {
+    void transientThenSuccessWithinRetriesWritesSnapshot() {
         seed("1001", "itemA");
         when(apiClient.searchMarketItems(eq("50010"), eq("itemA"), any()))
-                .thenThrow(new RateLimitedApiException("429", null))
+                .thenThrow(new TransientApiException("503"))
                 .thenReturn(oneItem(1001, 100));
 
         collector().collectTick();
@@ -114,10 +115,10 @@ class CollectionResilienceIT extends PostgresRedisContainers {
     }
 
     @Test
-    void rateLimitedBeyondMaxSkipsItemAndMarksRun() {
+    void rateLimitedSkipsItemAndMarksRun() {
         seed("1001", "itemA");
         when(apiClient.searchMarketItems(eq("50010"), eq("itemA"), any()))
-                .thenThrow(new RateLimitedApiException("429", null)); // 항상
+                .thenThrow(new RateLimitedApiException("429"));
 
         collector().collectTick();
 
@@ -191,7 +192,7 @@ class CollectionResilienceIT extends PostgresRedisContainers {
         trackedItemRepository.save(new TrackedItem("1008", "scroll", "50010", null, null, null, 2));
         when(apiClient.searchMarketItems(any(), eq("itemA"), any())).thenReturn(oneItem(1001, 100));
         when(apiClient.searchMarketItems(any(), eq("missing"), any())).thenReturn(oneItem(9999, 1));
-        when(apiClient.searchMarketItems(any(), eq("limited"), any())).thenThrow(new RateLimitedApiException("429", 0));
+        when(apiClient.searchMarketItems(any(), eq("limited"), any())).thenThrow(new RateLimitedApiException("429"));
         when(apiClient.searchMarketItems(any(), eq("down"), any())).thenThrow(new TransientApiException("503"));
         when(apiClient.searchMarketItems(any(), eq("rejected"), any())).thenThrow(new NonRetryableApiException("400"));
         when(apiClient.searchMarketItems(any(), eq("slow"), any())).thenAnswer(inv -> {
@@ -222,6 +223,8 @@ class CollectionResilienceIT extends PostgresRedisContainers {
         // 기록이 늘어도 실행 건수는 전과 같다: 매물 없음은 실패로 세지 않는다.
         assertThat(run.getItemsSucceeded()).isEqualTo(1);
         assertThat(run.getItemsFailed()).isEqualTo(6);
+        // 서버 오류(down)가 섞여 있으면 재시도가 토큰을 쓴 결과일 수 있으므로 호출 제한으로 표시하지 않는다.
+        assertThat(run.getSummaryMessage()).isNull();
     }
 
     @Test
