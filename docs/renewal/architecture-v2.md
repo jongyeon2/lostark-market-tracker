@@ -1,0 +1,269 @@
+# 수집 파이프라인 v2 설계
+
+> 작성 2026-12-29 · 상태: **승인 (2026-12-29, §7 결정 반영)**
+> 근거: 2026-12-29 기준 `main`(#53 반영) 코드, `docker-compose.prod.yml`, `.github/workflows/ci.yml`, `docs/deploy/oracle-vm-runbook.md`
+
+## 0. 한 줄 요약
+
+수집 파이프라인의 기본 성질은 그대로 둔다. 멱등 수집, 품목별 장애 격리, 레이트리밋, 캐시가 그것이다. 그 위에 **세 가지를 바꾼다.**
+1. **받은 데이터를 더 남긴다:** 거래량과 원본 응답을 저장한다.
+2. **수집 목록을 정답지 하나로 관리한다:** 목록이 바뀔 때마다 SQL을 따로 쓰지 않아도 되게 한다.
+3. **수집과 서빙을 다른 프로세스로 띄운다:** 같은 코드, 같은 이미지를 쓴다.
+
+② 패키지 개편도 이 구조에 맞춰 한 번에 나눈다. 그래서 코드는 한 번만 옮긴다.
+
+---
+
+## 1. 목표와 비목표
+
+**목표**
+- Core Value 강화: 수집이 빠짐없이 돌고, 배포나 장애가 서빙 쪽에서 나도 수집은 멈추지 않는다.
+- event-impact 분석의 근거 보강: 가격 변화에 **거래량**을 함께 남긴다.
+- 다음 대규모 업데이트(3부 등)의 비용 축소: 수집 대상을 바꿀 때 **한 파일만** 고친다.
+- 설명 가능성: 결정마다 "왜"와 "기각한 대안"을 남긴다.
+
+**비목표 (명시적 제외)**
+- MSA, Kafka, Spring Batch(프로젝트 제약), TimescaleDB 같은 새 저장소, 무중단(blue/green) 배포.
+- 시계열 테이블 파티셔닝과 롤업. 규모 계산은 §2 E에 있다. 필요한 시점이 오면 다시 판단한다.
+
+---
+
+## 2. 현재 구조와 문제
+
+```
+┌──────────────── app (스프링 앱 1개) ─────────────────┐
+│ PriceCollector      @Scheduled 10분 (fixedDelay)      │
+│ DetailStatsBackfill 기동 +60s · 매일 04:30            │──┐
+│ NewsPoller          @Scheduled 6시간                  │  │  로스트아크 API
+│ MarketSearch        사용자 요청 시 (on-demand)          │──┤  (키당 분당 100회)
+│ 조회 API · 관리자 API · 헬스                           │  │
+└───────────────┬──────────────────────────────────────┘  │
+                │      Redis: 토큰 버킷(90/분) · 최신가 캐시 · 뉴스 · 검색 캐시
+                ▼
+      PostgreSQL: tracked_item · price_snapshot · item_daily_stats · collection_run · game_event · coupon
+```
+
+| # | 현상 | 근거 | 결과 |
+|---|---|---|---|
+| A | 응답 중 **최저가만** 스냅샷에 남는다. 일별 통계에는 평균가만 있고 **거래량**(`TradeCount`)과 최근 거래가(`RecentPrice`)는 버린다 | `PriceSnapshot`(min_price), `item_daily_stats`(avg_price), `MarketStat.tradeCount`는 파싱하지만 저장하지 않음 | 가격 변동이 거래 10건짜리인지 1만 건짜리인지 구분할 수 없다. 상관 분석의 근거가 약하다 |
+| B | 원본 응답을 보관하지 않는다 | 수집기가 DTO로 변환한 뒤 원본을 버림 | API 형식이 바뀌면(2부 주문서 `TradeRemainCount`) 지난 응답을 다시 해석할 수 없다. 원인은 스파이크로만 찾을 수 있다 |
+| C | 품목별 수집 결과가 남지 않는다 | `collection_run`은 합계만 기록. 매물 없음은 로그에만 남음(#52) | "이 품목 그래프가 왜 비었나"에 데이터로 답할 수 없다 |
+| D | 수집 목록이 **insert-only 시더**와 **수동 SQL**로 관리된다 | `WatchlistSeeder`(없을 때만 insert), V7(그룹 이동), V10(비활성화), V11(식별자) | 목록이 바뀔 때마다 마이그레이션을 따로 써야 하고, 그 과정에서 실수가 나기 쉽다(메모리 `watchlist-seeder-insert-only`) |
+| E | 수집, 백필, 서빙이 **한 프로세스**에 있다 | compose `app` 서비스 1개. 스케줄러 스레드도 기본 1개 | UI만 고친 배포도 수집을 재시작한다. 기동 직후 수집과 백필이 예산을 두고 경쟁한다(#52에서 60초 지연으로 응급 처치) |
+| F | API 예산 규칙이 소비자마다 다르다 | 수집은 즉시 포기, 백필은 최대 30초 대기, 검색은 즉시 소비, **뉴스는 버킷을 거치지 않음** | 품목이 늘면 사용자 검색이나 백필이 수집 몫을 잠식할 수 있다. 규칙이 코드 여기저기에 흩어져 있다 |
+| G | 배포 실패 시 **수동 롤백** | `deploy` job은 pull, up, 스모크만 수행 | 스모크가 실패하면 운영이 깨진 상태로 남는다. #52처럼 데이터에 따라 롤백 절차가 따로 필요한 경우도 있다 |
+
+**바꾸지 않는 것 (근거 포함)**
+- **저장소:** 88품목 × 하루 144틱이면 하루 약 1.3만 행, 1년 약 460만 행이다. PostgreSQL과 `UNIQUE(tracked_item_id, collected_at)` 인덱스, 조회 시 `date_trunc` 다운샘플로 충분하다.
+- **멱등 수집, 장애 격리, 재시도 상한, 인증 오류 즉시 중단, 쓰기 시 캐시 삭제 + TTL 20분, fail-open 서빙:** 그대로 유지한다.
+- **단일 VM과 compose, 일일 `pg_dump` + 복원 검증 + 감시 핑:** RPO는 24시간이지만 시세는 Stats[]로 약 2주를 다시 채울 수 있어 실질 손실이 작다.
+
+---
+
+## 3. 목표 구조
+
+```
+                         ┌─────────────── worker (role=worker) ────────────────┐
+                         │ CatalogReconciler  기동 시 카탈로그 ↔ DB 맞춤 (D4)      │
+   로스트아크 API ◀──────┤ PriceCollector · DetailStatsBackfill · NewsPoller     │
+        ▲                │   └ 모든 호출 → ApiCallGate(우선순위·예약) (D5)          │
+        │                │   └ 원본 → api_raw_response (30일) (D2)                 │
+        │                │   └ 품목별 결과 → collection_item_result (D2)            │
+        │                └──────────────┬──────────────────────────────────────┘
+        │                               │ write
+        │                PostgreSQL ◀───┤ price_snapshot(+recent_price) · item_daily_stats(+trade_count) (D3)
+        │                Redis ◀────────┘ 토큰 버킷 · 최신가 캐시 삭제 · 뉴스 스냅샷
+        │                               │ read
+        │                ┌──────────────┴─────────── api (role=api) ─────────────┐
+        └────────────────┤ 조회 · 타임라인 · event-impact · 관리자 · 헬스           │
+         (사용자 검색만)   │ MarketSearch(on-demand) → ApiCallGate                  │
+                         └──────────────▲──────────────────────────────────────┘
+                                        │ /api/*
+                                  caddy (정적 파일 + 리버스 프록시)
+```
+
+- **같은 jar, 같은 이미지**를 쓴다. 프로세스마다 켜는 빈만 다르다(D1). 마이크로서비스가 아니다. DB, 스키마, 코드베이스가 모두 하나다.
+- 두 프로세스가 공유하는 상태는 이미 전부 외부에 있다. 토큰 버킷, 최신가 캐시, 뉴스, 검색 캐시는 Redis에, 나머지는 PostgreSQL에 있다. 그래서 분리해도 **프로세스 메모리에 있던 상태가 깨질 일이 없다**(2026-12-29 코드로 확인).
+
+---
+
+## 4. 설계 결정
+
+### D1. 실행 역할 분리 — `api` / `worker`
+- **결정:** `app.role` 속성(`api` | `worker` | `all`)을 둔다.
+  - 스케줄러와 기동 러너(수집, 백필, 뉴스 poller, 카탈로그 정합)는 `worker`와 `all`에서만 빈으로 등록한다.
+  - 조회와 관리자 컨트롤러는 `api`와 `all`에서만 등록한다.
+  - compose는 같은 이미지로 `api`와 `worker` 두 서비스를 띄운다.
+  - 로컬 개발과 테스트는 `all`을 기본값으로 둬서 지금과 같게 동작한다.
+- **이유:**
+  - 서빙 배포와 장애가 수집에 번지지 않는다(Core Value).
+  - 기동 직후 예산 경쟁도 "API 배포는 수집과 무관"이 되면서 구조적으로 사라진다.
+  - worker는 자주 배포하지 않아도 된다.
+- **기각한 대안:**
+  - (a) 별도 수집 서비스로 분리: MSA 제외 제약에 걸린다. 스키마를 공유해야 해서 이득도 없다.
+  - (b) 한 프로세스에서 스케줄러 스레드풀만 늘리기: 재시작 문제가 남는다.
+  - (c) ShedLock 등 분산 락: 인스턴스가 하나라 불필요하다. worker는 항상 1개만 띄운다.
+- **영향과 주의:**
+  - ⚠️ **메모리:** Dockerfile이 `-XX:MaxRAMPercentage=75`이고 compose에는 메모리 상한이 없다. JVM 두 개가 각자 **호스트 메모리의 75%**를 노려 메모리가 부족해진다. 서비스별로 `mem_limit`을 두고, 그 안에서 75%가 계산되게 해야 한다. VM은 RAM 4GB, OCPU 1개다(§7 Q1).
+  - **배포 job:** "api만 교체"와 "둘 다 교체"를 구분한다. 기본값은 둘 다다. 이미지가 같아서 버전 불일치를 피할 수 있다.
+  - Flyway는 **한쪽에서만** 실행한다(worker). 두 프로세스가 동시에 기동해도 Flyway 락이 막아 주지만, 책임 주체를 하나로 둔다.
+  - 헬스: worker는 HTTP를 외부에 노출하지 않는다. compose healthcheck만 내부 actuator로 한다. `/api/health/collection`은 DB 기반이라 api에서 그대로 응답한다.
+
+### D2. 원본 적재와 품목별 결과
+- **결정:**
+  - `api_raw_response`: 수집, 백필, 뉴스 호출 1건마다 1행. 컬럼은 `id, called_at, endpoint, request_key, http_status, payload JSONB, collection_run_id NULL`. **30일 보존**이며 매일 오래된 행을 지운다.
+  - `collection_item_result`: 틱 × 품목마다 1행. 컬럼은 `collection_run_id, tracked_item_id, outcome(SUCCESS|NO_LISTING|NOT_FOUND|RATE_LIMITED|TRANSIENT|AUTH|CLIENT_ERROR|TIMEOUT), min_price NULL`. 보존 기간은 같다.
+  - 용량 추정: 하루 원본은 틱당 57건 × 144틱 ≈ 8,200건(건당 수 KB), 품목 결과는 하루 약 1.3만 행이다. 30일이면 수백 MB 이하로 Always Free에 무리가 없다(§7 Q2).
+- **이유:**
+  - API 형식이 바뀌어도 **지난 응답을 다시 해석할 수 있다.** 장애 분석이 "로그를 뒤지는 일"에서 "SQL 한 줄"로 바뀐다.
+  - 매물 없음이 데이터로 남아 설정 오류(#52 리뷰 지적)를 잡을 수 있다.
+- **기각한 대안:**
+  - (a) 원본을 파일이나 오브젝트 스토리지에 저장: 조회와 조인이 어렵고 운영 요소가 하나 늘어난다.
+  - (b) 원본을 영구 보존: 재해석이 필요한 기간은 길어야 수주다. 원본을 오래 쌓을 이유가 없다.
+- **주의:**
+  - 원본 저장 실패가 수집을 깨뜨리면 안 된다(fail-open, 기존 백필 캡처와 같은 원칙).
+  - 응답에 키가 들어 있지 않음을 확인한다. 요청 헤더는 저장하지 않는다.
+
+### D3. 정규화 확장 — 거래량과 최근 거래가
+- **결정:** `item_daily_stats.trade_count BIGINT NULL`과 `price_snapshot.recent_price BIGINT NULL`을 추가한다(expand-only).
+  - 상세 백필이 Stats[]의 `TradeCount`를 채운다.
+  - 전일 평균가(`YDayAvgPrice`) 캡처에는 거래량이 없으므로 NULL로 둔다. 유니크 키가 `(품목, 날짜, source)`라 `YDAY_AVG` 행과 `DETAIL_STATS` 행은 따로 저장된다. **거래량은 `DETAIL_STATS` 행에서만 읽는다.**
+- **이유:** event-impact가 "가격 변화율 + 그 기간의 거래량"을 함께 보여줄 수 있다. 거래량이 적은 변동을 걸러내는 근거가 된다.
+- **⏰ 시간 민감:** Stats[]는 약 2주치만 준다. **먼저 배포할수록 과거 거래량을 더 많이 채울 수 있다.** 지금 배포하면 2부 출시일(12/23)부터의 거래량도 아직 받을 수 있다(2027-01-05 전후까지). 그래서 실행 순서상 **가장 먼저** 한다(§6 P1).
+- **기각한 대안:** 거래량을 원본(D2)에서만 꺼내 쓰기. 원본은 30일 보존이고, 분석 쿼리마다 JSON을 파싱해야 한다.
+
+### D4. 선언적 카탈로그 — 정답지 하나로 수집 목록 관리
+- **결정:**
+  - 수집 목록을 `src/main/resources/catalog/watchlist.yml`(가칭)에 선언한다. 키는 `(external_item_id, trade_remain_count)`이고, 메타는 이름, 카테고리, 아이콘, 그룹, 역할군이다.
+  - worker가 기동할 때 `CatalogReconciler`가 DB와 맞춘다.
+    - 목록에 있고 DB에 없으면 insert한다.
+    - 둘 다 있으면 메타를 갱신한다.
+    - **목록에서 빠지면 `active=false`로 둔다**(삭제 없음, 아카이브 보존).
+  - `tracked_item.managed BOOLEAN`을 추가한다. 카탈로그가 만든 행은 `true`, 관리자 화면에서 만든 행은 `false`다. 정합 작업은 `managed=true` 행만 만진다.
+- **이유:**
+  - 3부 같은 개편에서 **YAML diff 하나**로 리뷰와 반영이 끝난다.
+  - V7, V10, V11 같은 데이터 마이그레이션이 필요 없어진다. 스키마 변경은 계속 마이그레이션으로 한다.
+- **기각한 대안:**
+  - (a) 지금처럼 Java 리스트 + insert-only: 문제 D의 원인이다.
+  - (b) API 카테고리 전체 크롤링으로 자동 발견: 페이지당 10건이라 호출 비용이 크다. 추적 대상은 사람의 큐레이션(인터뷰 결정)이다.
+  - (c) 관리자 화면만 원본으로 삼기: 리뷰할 수 없고, 새 환경(dev, seed, 테스트)을 재현하기 어렵다.
+- **주의:** 관리자가 카탈로그 품목을 비활성화하면 다음 기동 때 다시 켜지면 안 된다. 정책은 "**카탈로그는 메타만 덮어쓰고, active는 목록에서 빠질 때만 끈다. 다시 켜지는 않는다**"로 정한다(§7 Q4).
+
+### D5. API 호출 게이트 — 예산 규칙 한 곳에
+- **결정:** `ApiCallGate.acquire(Priority)`를 만들고, 로스트아크 호출은 모두 이 게이트를 거친다(뉴스 포함).
+  - `COLLECT`: 항상 시도한다. 실패하면 지금처럼 품목 실패로 기록한다.
+  - `USER_SEARCH`: 남은 토큰이 예약분보다 많을 때만 시도한다.
+  - `BACKFILL` / `NEWS`: 예약분 초과일 때만 시도하고, 아니면 최대 N초 기다린다.
+  - 예약분은 "다음 수집 틱이 필요한 토큰 수"(현재 57)를 기준으로 정한다.
+  - 기존 Redis Lua 토큰 버킷에 `minRemaining` 인자 하나를 추가하는 방식이라 원자성이 유지된다.
+- **이유:**
+  - 품목이 늘어도 수집 몫을 보장한다.
+  - 흩어진 예산 규칙(F)이 한 클래스로 모여 테스트하고 설명하기 쉬워진다.
+  - 버킷이 Redis에 있으므로 api와 worker 두 프로세스가 같은 예산을 공정하게 나눈다(D1과 맞물림).
+- **기각한 대안:**
+  - (a) 소비자별로 버킷 분리: 실제 한도는 키당 하나라 합계를 보장하지 못한다.
+  - (b) 큐와 단일 디스패처: 사용자 검색의 지연이 커지고 구현이 무겁다.
+
+### D6. 배포 안전장치
+- **결정:**
+  - (a) 배포 job이 VM의 직전 태그를 `.last-good-tag`로 기록한다. 스모크가 실패하면 **직전 태그로 자동 롤백**하고 job을 실패로 끝낸다.
+  - (b) CI에 `caddy validate`를 추가해, 지금 CI가 검증하지 못하는 Caddyfile도 검사한다.
+  - (c) PR 템플릿에 마이그레이션 체크리스트를 추가한다. 항목은 expand-only 여부, "데이터가 들어간 뒤 이전 이미지가 안전한가"(#52 사례), 롤백 SQL이다.
+- **주의:** 자동 롤백은 **이미지만** 되돌린다. Flyway는 내려가지 않으므로, (c)의 expand-only 규칙이 자동 롤백의 전제다.
+
+---
+
+## 5. 패키지 구조 (② 개편 목표)
+
+원칙: **도메인 > 계층**. 각 도메인 안에 `controller/`, `service/`, `repository/`, `domain/`, `dto/`를 둔다. 외부 API 연동과 공통 관심사는 별도 최상위 패키지로 둔다. 역할 분리(D1)는 패키지가 아니라 **빈 등록 조건**으로 한다. 같은 도메인의 쓰기는 worker에서, 읽기는 api에서 쓴다.
+
+```
+com.lostark.tracker
+├── item/          수집 대상(카탈로그)
+│   ├── controller/   ItemController, admin/AdminItemController
+│   ├── service/      AdminItemService, CatalogReconciler(D4, 現 WatchlistSeeder)
+│   ├── repository/   TrackedItemRepository
+│   ├── domain/       TrackedItem
+│   └── dto/          TrackedItemRequest, TrackedItemResponse
+├── price/         시계열 저장·조회
+│   ├── controller/   PricesController
+│   ├── service/      LatestPriceService, LatestPriceCache, WindowQueryService, DownsampleService
+│   ├── repository/   PriceSnapshotRepository, PriceBucketView, ItemDailyStatRepository
+│   ├── domain/       PriceSnapshot, ItemDailyStat, DailyStatSource
+│   └── dto/          PricePoint, SnapshotPoint, DailyStatPoint, TimelineResponse, LatestPriceResponse
+├── collection/    수집 실행 (worker)
+│   ├── controller/   HealthController
+│   ├── service/      PriceCollector, ItemFetchService(+ItemFetchResult), BackfillCaptureService,
+│   │                 DetailStatsBackfillRunner, RawResponseRecorder(D2), CollectionHealthService, CollectionHeartbeat
+│   ├── repository/   CollectionRunRepository, (CollectionItemResultRepository, ApiRawResponseRepository — D2)
+│   ├── domain/       CollectionRun
+│   ├── dto/          CollectionHealthResponse
+│   └── config/       CollectionConfig, MonitoringConfig
+├── event/         게임 이벤트 · 이벤트 영향
+│   ├── controller/   EventImpactController, admin/AdminEventController
+│   ├── service/      EventImpactService, AdminEventService
+│   ├── repository/   GameEventRepository
+│   ├── domain/       GameEvent, EventType
+│   └── dto/          EventPoint, EventImpactItem, EventImpactResponse, EnrichedEventImpactResponse,
+│                     GameEventRequest, GameEventResponse, AnchorSource
+├── coupon/        controller(CouponController, admin/AdminCouponController) · service(AdminCouponService)
+│                  · repository(CouponRepository) · domain(Coupon) · dto(CouponRequest, CouponResponse)
+├── news/          controller(NewsController) · service(NewsService, NewsPoller) · client(LostarkNewsClient) · dto(NewsDtos)
+├── market/        거래소 실시간 검색 — controller(MarketController) · service(MarketSearchService)
+│                  · dto(MarketOptionsResponse, MarketSearchItem, MarketSearchResponse)
+├── lostark/       외부 API 연동 (도메인 아님)
+│   ├── client/       LostarkApiClient, ApiClientConfig, RetryPolicy
+│   ├── dto/          MarketItem, MarketItemsResponse, ItemDetailResponse, MarketStat
+│   ├── error/        LostarkApiException, AuthApiException, RateLimitedApiException, TransientApiException,
+│   │                 NonRetryableApiException
+│   └── ratelimit/    RedisTokenBucket, RateLimiterConfig, ApiCallGate(D5)
+├── common/        security(SecurityConfig, AdminSecretFilter, AdminAuthenticationEntryPoint)
+│                  · web/error(ApiExceptionHandler, ApiErrorResponse, DuplicateResourceException, InvalidRequestException,
+│                    ItemNotFoundException, ResourceNotFoundException) · config(CacheConfig, 역할 조건)
+├── seed/          로컬 데모용 합성 데이터 (seed 프로필) — SeedDataRunner, SyntheticDemoData
+├── spike/         API 검증용 (spike 프로필) — LostarkSpikeClient
+└── LostarkPriceTrackerApplication (루트 유지)
+```
+
+- 위 배치는 2026-12-29 기준 `src/main/java`의 클래스 96개를 빠짐없이 배치한 결과다(스크립트로 대조).
+- `news`만 `client/`를 따로 둔다. 뉴스 API는 거래소 API와 응답 형식이 달라서다. 공통 레이트리밋은 `lostark/ratelimit`을 쓴다.
+- 프론트 페이지별 디렉터리 개편은 ② 계획서에서 따로 다룬다. 서버 설계와는 독립적이다.
+
+---
+
+## 6. 실행 순서 (PR 단위)
+
+| 순서 | PR | 내용 | 마이그레이션 | 위험 | 검증 |
+|---|---|---|---|---|---|
+| **P1** ⏰ | 거래량·최근가 저장 (D3) | 컬럼 2개 추가, 백필과 수집기가 채움, 타임라인 API에 거래량 노출(화면은 UI 단계에서) | V12 expand | 낮음 | IT + 배포 후 12/23~ 거래량 채움 확인 |
+| P2 | 패키지 이동 (동작 보존) | §5 구조로 **이동만** 한다. 로직 변경 금지, import만 바뀜 | 없음 | 중간(범위가 넓음) | 전체 테스트 무수정 통과 + 운영 응답 비교 |
+| P3 | 역할 분리 (D1) | `app.role` 조건, compose `api`/`worker`, 서비스별 `mem_limit`, Flyway는 worker | 없음 | 중간(배포 구조 변경) | 로컬 compose로 두 역할 기동, 수집 중 api 재시작 테스트 |
+| P4 | 원본 적재 + 품목별 결과 (D2) | 테이블 2개, 기록기, 30일 정리 작업 | V13 expand | 낮음 | IT + 용량 1주 관찰 |
+| P5 | 선언적 카탈로그 (D4) | YAML 정답지, `CatalogReconciler`, `managed` 컬럼, 시더 대체 | V14 expand | 중간(운영 목록 정합) | 기존 88행과 YAML의 diff가 0인지 dry-run 로그로 확인 후 적용 |
+| P6 | 호출 게이트 (D5) | `ApiCallGate`, Lua `minRemaining`, 뉴스도 게이트 경유 | 없음 | 낮음 | 단위 테스트(우선순위·예약) + 배포 후 RATE_LIMITED 0 확인 |
+| P7 | 배포 안전장치 (D6) | 자동 롤백, `caddy validate`, PR 템플릿 | 없음 | 낮음 | 일부러 스모크를 실패시켜 롤백 리허설(로컬 또는 수동 실행) |
+
+- **P1을 맨 앞에 둔 이유:** 거래량은 지나간 날짜를 약 2주까지만 소급할 수 있다. 다른 PR은 늦어져도 잃는 것이 없다.
+- **P2를 P3보다 먼저 하는 이유:** 역할별 빈 조건을 새 패키지 기준으로 한 번에 붙이기 위해서다.
+- 각 PR은 기존 규칙(`renewal/*` 짧은 브랜치 → PR CI → main → 배포 승인)을 따른다.
+
+---
+
+## 7. 결정 사항 (2026-12-29 사용자 확정)
+
+| # | 질문 | 결정 |
+|---|---|---|
+| Q1 | VM 실제 RAM | **4GB, OCPU 1개**(VM.Standard.A1.Flex, OCI 콘솔에서 확인). P3을 진행한다. 메모리 상한은 api 768MB / worker 768MB로 시작하고, P3에서 실사용량을 재서 조정한다. OCPU가 1개라 두 JVM을 동시에 기동하면 느려질 수 있으므로 기동 시간도 함께 잰다 |
+| Q2 | 원본과 품목별 결과의 보존 기간 | 30일 |
+| Q3 | 카탈로그 파일 형식 | YAML |
+| Q4 | 관리자가 끈 카탈로그 품목을 정합 작업이 다시 켜는가 | 켜지 않는다. 메타만 갱신한다 |
+| Q5 | `recent_price` 저장 | 거래량과 함께 추가한다 |
+
+---
+
+## 8. 면접에서 설명할 포인트
+
+- **"수집은 서빙과 운명을 같이하지 않는다":** 같은 코드를 역할로 분리했다. 공유 상태는 전부 Redis와 DB에 있어서 가능했다. MSA를 택하지 않은 이유도 함께 설명한다.
+- **"외부 API는 언젠가 바뀐다":** 원본을 30일 보존해 재해석할 수 있게 했다. 실제로 2부 개편 때 겪은 문제다.
+- **"설정이 아니라 선언":** 수집 목록을 정답지로 두고 기동 시 정합한다. 데이터 마이그레이션 3번(V7, V10, V11)을 겪은 뒤 내린 결정이다.
+- **"예산은 한 곳에서":** 키당 분당 100회를 우선순위와 예약분으로 나눴다. Redis Lua로 원자성을 지키고 두 프로세스가 공유한다.
