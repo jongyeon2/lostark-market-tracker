@@ -1,5 +1,7 @@
 package com.lostark.tracker.item.controller;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.item.domain.TrackedItem;
 import com.lostark.tracker.item.dto.TrackedItemResponse;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
@@ -20,6 +22,7 @@ import java.util.List;
  * 여기는 읽기 전용이다.
  */
 @RestController
+@RunsOn(AppRole.API)
 @RequestMapping("/api/items")
 public class ItemController {
 

@@ -1,5 +1,7 @@
 package com.lostark.tracker.event.controller.admin;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.event.dto.GameEventRequest;
 import com.lostark.tracker.event.dto.GameEventResponse;
 import com.lostark.tracker.event.service.AdminEventService;
@@ -24,6 +26,7 @@ import java.util.List;
  * 절대 로그에 남기지 않는다.
  */
 @RestController
+@RunsOn(AppRole.API)
 @RequestMapping("/api/admin/events")
 public class AdminEventController {
 

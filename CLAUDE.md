@@ -26,7 +26,8 @@
 
 ## Architecture
 
-- 백엔드 패키지 `com.lostark.tracker`는 도메인 우선: `item`(수집 대상) · `price`(시세 저장·조회·캐시) · `collection`(수집·백필·수집 상태) · `event`(이벤트·전후 비교) · `coupon` · `news` · `market`(실시간 검색). 각 도메인 안은 `controller/`(관리자용은 `controller/admin/`) · `service/` · `repository/` · `domain/` · `dto/`. 도메인이 아닌 것은 `lostark`(외부 API 클라이언트·레이트리밋) · `common`(보안·예외·설정) · `seed` · `spike`. 설계 근거: `docs/renewal/architecture-v2.md`
+- 백엔드 패키지 `com.lostark.tracker`는 도메인 우선: `item`(수집 대상) · `price`(시세 저장·조회·캐시) · `collection`(수집·백필·수집 상태) · `event`(이벤트·전후 비교) · `coupon` · `news` · `market`(실시간 검색). 각 도메인 안은 `controller/`(관리자용은 `controller/admin/`) · `service/` · `repository/` · `domain/` · `dto/`. 도메인이 아닌 것은 `lostark`(외부 API 클라이언트·레이트리밋) · `common`(보안·예외·설정·실행 역할) · `seed` · `spike`. 설계 근거: `docs/renewal/architecture-v2.md`
+- 실행 역할(`app.role`): 운영은 같은 이미지를 `worker`(수집·백필·소식·시드·Flyway)와 `api`(조회·관리자) 두 컨테이너로 띄운다. 로컬·테스트는 `all`. 새 컨트롤러에는 `@RunsOn(AppRole.API)`, 새 예약 작업·기동 러너에는 `@RunsOn(AppRole.WORKER)`를 붙인다(빠뜨리면 `AppRoleTest`가 실패). worker는 항상 1개만.
 - 프론트: 공용(`src/lib`, `src/components`) + 화면별 `src/features/*`
 - `.planning/`은 과거 개발 과정·의사결정 기록(아카이브, README에서 참조). 새 작업 흐름의 필수 경로가 아니다.
 
@@ -35,7 +36,7 @@
 **`main`에 머지하면 테스트·이미지 빌드까지 자동, 운영 배포(`deploy` job)는 GitHub environment `production`의 필수 승인(jongyeon2) 후 실행된다** (`.github/workflows/ci.yml`, 저장소 변수 `DEPLOY_ENABLED=true`). 승인은 Actions 실행 화면의 Review deployments.
 
 - 문서·기록만 바뀐 push(`docs/`, `.planning/`, `frontend/docs/`, `*.md`, `.gitignore`, `.github/dependabot.yml`)는 `changes` job이 판정해 `images`·`deploy`를 skip한다. 이 목록 밖 파일이 하나라도 바뀌면 배포된다.
-- 흐름: `backend` + `frontend` 테스트 → `changes`(경로 판정) → `images`(arm64 이미지를 GHCR에 push, 태그 `sha-<7자리>`·`latest`) → `deploy`(Tailscale SSH → VM에서 `docker compose pull && up -d` → `https://loaket.kr` 스모크)
+- 흐름: `backend` + `frontend` 테스트 → `changes`(경로 판정) → `images`(arm64 이미지를 GHCR에 push, 태그 `sha-<7자리>`·`latest`) → `deploy`(Tailscale SSH → VM에서 `docker compose pull` → worker 교체·헬스 대기 → api·caddy 교체 → `https://loaket.kr` 스모크)
 - Flyway 마이그레이션은 앱 기동 시 운영 DB에 자동 적용된다 — 마이그레이션 포함 변경은 특히 신중히.
 - Caddyfile 변경은 CI가 검증하지 않는다(배포 스모크가 유일 게이트) — 머지 전 로컬 검증.
 - 작업은 브랜치 → PR(CI 그린) → main 머지 순서. main에 직접 push하지 않는다.

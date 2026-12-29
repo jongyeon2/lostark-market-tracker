@@ -2,6 +2,8 @@ package com.lostark.tracker.collection.service;
 
 import com.lostark.tracker.collection.domain.CollectionRun;
 import com.lostark.tracker.collection.repository.CollectionRunRepository;
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.item.domain.TrackedItem;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
 import com.lostark.tracker.price.domain.PriceSnapshot;
@@ -15,6 +17,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -38,9 +41,16 @@ import java.util.stream.Collectors;
  * 건수에만 반영한다. 마지막으로 건수와 건수 기반 상태로 실행을 마무리한다(02-03에서 더 세분화).
  */
 @Component
+@RunsOn(AppRole.WORKER)
 public class PriceCollector {
 
     private static final Logger log = LoggerFactory.getLogger(PriceCollector.class);
+
+    /**
+     * 직전 수집이 성공으로 끝난 뒤 이 시간 안에는 다시 수집하지 않는다. API 한도가 분당 100회이고 한 번의 수집이 50회를
+     * 넘게 호출하므로, 끝난 지 1분이 안 됐는데 또 수집하면 한도를 넘어 429가 난다.
+     */
+    static final Duration QUIET_PERIOD_AFTER_SUCCESS = Duration.ofMinutes(1);
 
     private record ItemFuture(TrackedItem item, CompletableFuture<ItemFetchResult> future) {
     }
@@ -88,6 +98,32 @@ public class PriceCollector {
 
     @Scheduled(fixedDelayString = "${collection.fixed-delay-ms:600000}",
             initialDelayString = "${collection.initial-delay-ms:0}")
+    public void scheduledTick() {
+        if (justCollected()) {
+            log.info("collection tick skipped — the previous run succeeded less than {}s ago",
+                    QUIET_PERIOD_AFTER_SUCCESS.toSeconds());
+            return;
+        }
+        collectTick();
+    }
+
+    /**
+     * 방금 수집했는지 DB의 실행 기록으로 판단한다. 평소 틱은 10분 간격이라 걸리지 않고, 배포로 프로세스가 바뀐 직후의
+     * 첫 틱만 걸린다(이전 프로세스가 막 수집을 끝낸 경우). 실패했거나 중간에 끊긴 수집은 데이터가 비어 있으므로 바로
+     * 다시 수집한다.
+     */
+    private boolean justCollected() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        return collectionRunRepository.findTopByOrderByStartedAtDesc()
+                .filter(run -> "SUCCESS".equals(run.getStatus()) && run.getFinishedAt() != null)
+                .map(CollectionRun::getFinishedAt)
+                // 미래 시각이면(시계가 뒤로 조정된 경우) 무시한다. 안 그러면 그 시각이 될 때까지 수집이 멈춘다.
+                .filter(finishedAt -> !finishedAt.isAfter(now))
+                .filter(finishedAt -> finishedAt.isAfter(now.minus(QUIET_PERIOD_AFTER_SUCCESS)))
+                .isPresent();
+    }
+
+    /** 수집 한 번. 방금 수집했는지는 따지지 않는다({@link #scheduledTick()}이 먼저 거른다). */
     public void collectTick() {
         OffsetDateTime startedAt = OffsetDateTime.now(clock);
         OffsetDateTime collectedAt = normalizeCollectedAt(startedAt);

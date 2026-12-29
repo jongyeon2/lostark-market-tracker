@@ -8,7 +8,7 @@ import java.util.Optional;
 
 public interface CollectionRunRepository extends JpaRepository<CollectionRun, Long> {
 
-    /** 가장 최근 수집 실행(started_at 기준). 수집 상태 엔드포인트가 읽는 값이다. */
+    /** 가장 최근 수집 실행(started_at 기준). 수집 상태 엔드포인트와, 방금 수집했는지 보는 수집기가 읽는다. */
     Optional<CollectionRun> findTopByOrderByStartedAtDesc();
 
     /**

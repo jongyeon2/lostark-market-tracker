@@ -1,5 +1,7 @@
 package com.lostark.tracker.coupon.controller;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.coupon.dto.CouponResponse;
 import com.lostark.tracker.coupon.repository.CouponRepository;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +21,7 @@ import java.util.List;
  * 전체를 정렬해 반환한다.
  */
 @RestController
+@RunsOn(AppRole.API)
 @RequestMapping("/api/coupons")
 public class CouponController {
 

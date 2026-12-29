@@ -193,6 +193,8 @@ jobs:
             "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/docker-compose.prod.yml"
 
       # 이번 커밋 SHA 이미지를 pull하고 재기동(VM 빌드 0). VM의 docker login으로 private pull.
+      # worker를 먼저 교체해 정상 기동(마이그레이션 포함)을 확인한 뒤 나머지를 교체한다. 새 버전이 뜨지 못하면
+      # 여기서 실패하고, 이전 api는 그대로 응답한다.
       - name: Pull image & restart on VM
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
@@ -202,6 +204,7 @@ jobs:
           ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new "$VM_USER@$VM_HOST" \
             "cd /opt/lostark-price-tracker && \
              IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod pull && \
+             IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait --wait-timeout 300 worker && \
              IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans"
 
       # 공개 HTTPS로 실제 서비스 헬스 확인(앱 재기동 대비 retry). 실패 시 job 실패(loud).
