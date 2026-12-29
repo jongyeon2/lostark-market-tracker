@@ -1,9 +1,12 @@
 # Lostark Price Tracker — 부팅 시 docker-compose prod 스택 기동(Phase 18).
 #
+# 선택 사항이다. 운영 VM에는 설치하지 않았고, 재부팅 뒤에는 `restart: unless-stopped`로 돌던 컨테이너가 다시
+# 뜬다(런북 §7).
+#
 # 이미지는 CI/CD(GitHub Actions)가 GHCR에 push한 것을 쓴다(Phase 19) — systemd는 소스 빌드하지
 # 않고 로컬에 있는 이미지로 기동한다(`up -d`, `--build` 없음). 없으면 compose가 GHCR에서 pull
 # (VM은 1회 `docker login ghcr.io` 완료). 배포가 끝날 때마다 CI가 VM의 `:latest`를 방금 배포한 이미지로
-# 옮기므로, 재부팅하면 마지막으로 배포한 버전이 뜬다.
+# 옮기므로, 이 유닛으로 띄우면 마지막으로 배포한 버전이 뜬다.
 #
 # 설치:
 #   sudo cp deploy/lostark.service /etc/systemd/system/lostark.service

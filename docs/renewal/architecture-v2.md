@@ -107,7 +107,7 @@
   - ⚠️ **메모리:** 메모리 상한이 없으면 JVM 두 개가 각자 **호스트 메모리**를 기준으로 힙을 잡아 메모리가 부족해진다. 그래서 서비스별로 `mem_limit` 768MB를 두고, 힙은 그 60%로 제한한다(P3 이전에는 상한 없이 75%였다). VM은 RAM 4GB, OCPU 1개다(§7 Q1).
   - **배포 job:** 지금은 항상 둘 다 교체한다. api만 교체하는 것은 런북의 수동 명령으로 할 수 있다. 화면만 바뀐 배포에서 worker와 api를 건드리지 않게 하는 것(§2 E)은 P7에서 한다.
   - **새 worker가 못 뜨면** 이전 api는 계속 응답하지만, 이전 worker는 이미 내려가 있어 **수집은 멈춘다.** 첫 신호는 실패한 배포 job과 15분 뒤의 하트비트 알림이다. 이전 worker로 자동 복구하는 것은 P7에서 한다.
-  - **재부팅:** `IMAGE_TAG` 없이 뜨므로 VM의 `latest`를 쓴다. 배포가 끝날 때마다 `latest`를 방금 배포한 이미지로 옮긴다. 옮기지 않으면 역할을 모르는 옛 이미지가 두 컨테이너에서 모두 수집할 수 있다.
+  - **재부팅과 `latest`:** 재부팅하면 돌던 컨테이너가 같은 이미지로 다시 뜬다(운영 VM에는 systemd 유닛이 없다). `IMAGE_TAG` 없는 수동 명령은 VM의 `latest`를 쓰므로, 배포가 끝날 때마다 `latest`를 방금 배포한 이미지로 옮긴다. 옮기지 않으면 역할을 모르는 옛 이미지가 두 컨테이너에서 모두 수집할 수 있다.
   - Flyway는 **한쪽에서만** 실행한다(worker). 두 프로세스가 동시에 기동해도 Flyway 락이 막아 주지만, 책임 주체를 하나로 둔다.
   - **배포 순서(P3 실측으로 확정):** `up --wait worker`로 worker만 교체해 정상 기동을 확인한 뒤 api를 교체한다. 처음에는 compose의 `depends_on: worker(healthy)`로 순서를 맡겼지만, compose는 바뀐 컨테이너를 모두 내린 뒤 순서대로 띄운다. 그래서 worker가 뜨는 동안 이전 api까지 꺼졌고(로컬 실측 32초), worker가 못 뜨면 api도 뜨지 못했다. 단계를 나누니 끊김이 13초로 줄었고, 새 worker가 못 떠도 이전 api가 계속 응답한다.
   - **배포 직후 수집 겹침:** 이전 worker가 1분 안에 수집을 성공으로 끝냈으면 새 worker의 첫 수집을 건너뛴다. 일부 실패했거나 중간에 끊긴 수집이면 바로 다시 수집하므로 그때는 여전히 겹칠 수 있다(다음 틱에 회복). 2026-12-29 배포 직후 첫 수집이 26품목을 놓쳤고(PARTIAL_SUCCESS), 직전 수집과 약 1분 안에 겹친 것이 원인으로 보인다(실행 시각으로 추정, 서버 로그는 확인하지 않음). 토큰 버킷은 용량 90에 분당 90개를 채우므로 1분에 최대 180회까지 내보낼 수 있어 이 경우를 막지 못한다(버킷 자체는 P6에서 다룬다). 기다렸다가 수집하는 방법은 기동 60초 뒤에 도는 백필과 다시 겹쳐서 택하지 않았다.
@@ -115,9 +115,10 @@
 
 ### D2. 원본 적재와 품목별 결과
 - **결정:**
-  - `api_raw_response`: 수집, 백필, 뉴스 호출 1건마다 1행. 컬럼은 `id, called_at, endpoint, request_key, http_status, payload JSONB, collection_run_id NULL`. **30일 보존**이며 매일 오래된 행을 지운다.
-  - `collection_item_result`: 틱 × 품목마다 1행. 컬럼은 `collection_run_id, tracked_item_id, outcome(SUCCESS|NO_LISTING|NOT_FOUND|RATE_LIMITED|TRANSIENT|AUTH|CLIENT_ERROR|TIMEOUT), min_price NULL`. 보존 기간은 같다.
-  - 용량 추정: 하루 원본은 틱당 57건 × 144틱 ≈ 8,200건(건당 수 KB), 품목 결과는 하루 약 1.3만 행이다. 30일이면 수백 MB 이하로 Always Free에 무리가 없다(§7 Q2).
+  - `api_raw_response`: 수집, 백필, 뉴스 호출 1건마다 1행(재시도도 각각 1행, 응답을 받지 못한 호출은 `http_status`가 NULL). 이용자의 실시간 검색은 남기지 않는다. 컬럼은 `id, called_at, endpoint, request_key, http_status, payload JSONB, collection_run_id NULL`. **30일 보존**이며 매일 오래된 행을 지운다.
+  - `collection_item_result`: 틱 × 품목마다 1행. 컬럼은 `collection_run_id, tracked_item_id, outcome(SUCCESS|NO_LISTING|NOT_FOUND|RATE_LIMITED|TRANSIENT|AUTH|CLIENT_ERROR|TIMEOUT|ERROR), min_price NULL`. 보존 기간은 같다. `ERROR`는 응답 해석 실패처럼 나머지에 속하지 않는 예외다(P4 구현 때 추가).
+  - 용량 추정: 하루 원본은 틱당 57건 × 144틱 ≈ 8,200건(건당 수 KB), 품목 결과는 하루 약 1.3만 행이다. 30일이면 수백 MB로 Always Free에 무리가 없다(§7 Q2). 비슷한 크기로 만든 30일치(원본 24.6만 행, 결과 38만 행)는 원본 202MB, 결과 47MB였다. 실제 크기는 배포 1주 뒤에 잰다.
+  - **백업:** 원본의 내용은 백업에서 뺀다. 같은 30일치 덤프가 51.6MB에서 2.1MB로 준다. 품목별 결과는 작아서 그대로 둔다.
 - **이유:**
   - API 형식이 바뀌어도 **지난 응답을 다시 해석할 수 있다.** 장애 분석이 "로그를 뒤지는 일"에서 "SQL 한 줄"로 바뀐다.
   - 매물 없음이 데이터로 남아 설정 오류(#52 리뷰 지적)를 잡을 수 있다.
@@ -125,7 +126,7 @@
   - (a) 원본을 파일이나 오브젝트 스토리지에 저장: 조회와 조인이 어렵고 운영 요소가 하나 늘어난다.
   - (b) 원본을 영구 보존: 재해석이 필요한 기간은 길어야 수주다. 원본을 오래 쌓을 이유가 없다.
 - **주의:**
-  - 원본 저장 실패가 수집을 깨뜨리면 안 된다(fail-open, 기존 백필 캡처와 같은 원칙).
+  - 원본 저장 실패가 수집을 깨뜨리면 안 된다(fail-open, 기존 백필 캡처와 같은 원칙). 그래서 원본은 전용 스레드 하나가 뒤에서 저장하고, 200건 넘게 밀리면 새 원본을 버린다. 품목별 결과는 수집 실행을 마무리한 뒤에 저장한다.
   - 응답에 키가 들어 있지 않음을 확인한다. 요청 헤더는 저장하지 않는다.
 
 ### D3. 정규화 확장 — 거래량과 최근 거래가
@@ -198,9 +199,10 @@ com.lostark.tracker
 ├── collection/    수집 실행 (worker)
 │   ├── controller/   HealthController
 │   ├── service/      PriceCollector, ItemFetchService(+ItemFetchResult), BackfillCaptureService,
-│   │                 DetailStatsBackfillRunner, RawResponseRecorder(D2), CollectionHealthService, CollectionHeartbeat
-│   ├── repository/   CollectionRunRepository, (CollectionItemResultRepository, ApiRawResponseRepository — D2)
-│   ├── domain/       CollectionRun
+│   │                 DetailStatsBackfillRunner, RawResponseRecorder · CollectionRecordCleaner(D2),
+│   │                 CollectionHealthService, CollectionHeartbeat
+│   ├── repository/   CollectionRunRepository, CollectionItemResultRepository · ApiRawResponseRepository(D2)
+│   ├── domain/       CollectionRun, CollectionItemResult · ItemOutcome · ApiRawResponse(D2)
 │   ├── dto/          CollectionHealthResponse
 │   └── config/       CollectionConfig, MonitoringConfig
 ├── event/         게임 이벤트 · 이벤트 영향
@@ -216,7 +218,8 @@ com.lostark.tracker
 ├── market/        거래소 실시간 검색 — controller(MarketController) · service(MarketSearchService)
 │                  · dto(MarketOptionsResponse, MarketSearchItem, MarketSearchResponse)
 ├── lostark/       외부 API 연동 (도메인 아님)
-│   ├── client/       LostarkApiClient, ApiClientConfig, RetryPolicy
+│   ├── client/       LostarkApiClient, ApiClientConfig, RetryPolicy,
+│   │                 RawResponseInterceptor · RawResponseSink · RecordedCall(D2)
 │   ├── dto/          MarketItem, MarketItemsResponse, ItemDetailResponse, MarketStat
 │   ├── error/        LostarkApiException, AuthApiException, RateLimitedApiException, TransientApiException,
 │   │                 NonRetryableApiException

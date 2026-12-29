@@ -65,9 +65,12 @@ compose() {
 }
 
 # -Fc(커스텀 포맷): 압축이 내장이고 pg_restore로 선택 복원이 되며 PG 버전이 달라도 복원된다.
+# api_raw_response(응답 원본, 30일 보관)는 표만 담고 내용은 뺀다. 하루 수십 MB라 백업이 수십 배로 커지는데,
+# 진단용이라 잃어도 서비스에는 영향이 없다.
 # PG는 MVCC라 수집이 도는 중에 떠도 일관된 스냅샷이 나온다 — 서비스를 멈출 필요가 없다.
 log "덤프 시작 (db=${PG_DB})"
-compose exec -T postgres pg_dump -U "$PG_USER" -d "$PG_DB" -Fc >"$TMP"
+compose exec -T postgres pg_dump -U "$PG_USER" -d "$PG_DB" -Fc \
+	--exclude-table-data=api_raw_response >"$TMP"
 
 # 🔑 업로드하기 전에 "이게 정말 읽히는 덤프인가"를 확인한다. pg_dump가 중간에 죽거나 디스크가
 # 차면 0바이트나 잘린 파일이 남는데, 그대로 올리면 백업이 있다는 착각만 쌓이고 정작 복원하는 날

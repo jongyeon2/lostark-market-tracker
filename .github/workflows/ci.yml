@@ -182,8 +182,8 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
 
-      # 최신 compose를 VM에 복사(VM은 git 불요 — pull 기반 배포).
-      - name: Copy compose to VM
+      # 최신 compose와 백업 스크립트를 VM에 복사(VM은 git 불요 — pull 기반 배포). 백업은 VM의 cron이 이 파일을 실행한다.
+      - name: Copy compose and backup script to VM
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
           VM_USER: ${{ secrets.VM_USER }}
@@ -191,11 +191,14 @@ jobs:
           scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
             docker-compose.prod.yml \
             "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/docker-compose.prod.yml"
+          scp -p -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
+            scripts/backup-db.sh \
+            "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/scripts/backup-db.sh"
 
       # 이번 커밋 SHA 이미지를 pull하고 재기동(VM 빌드 0). VM의 docker login으로 private pull.
       # worker를 먼저 교체해 정상 기동(마이그레이션 포함)을 확인한 뒤 나머지를 교체한다. 새 버전이 뜨지 못하면
       # 여기서 실패하고, 이전 api는 그대로 응답한다.
-      # 마지막에 VM의 :latest를 방금 배포한 이미지로 옮긴다. 재부팅(systemd)과 IMAGE_TAG 없는 수동 명령은 :latest를
+      # 마지막에 VM의 :latest를 방금 배포한 이미지로 옮긴다. IMAGE_TAG 없는 수동 명령과 systemd 유닛(설치했다면)은 :latest를
       # 쓰는데, compose up은 로컬에 있는 :latest를 새로 받지 않아서 그대로 두면 오래된 버전이 뜬다.
       - name: Pull image & restart on VM
         env:
