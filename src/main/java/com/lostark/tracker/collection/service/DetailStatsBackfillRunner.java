@@ -1,5 +1,7 @@
 package com.lostark.tracker.collection.service;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.item.domain.TrackedItem;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
 import com.lostark.tracker.lostark.client.LostarkApiClient;
@@ -42,6 +44,7 @@ import java.util.stream.Collectors;
  * 호출이 자동으로 나가지 않게 한다. {@code DetailStatsBackfillRunnerIT}는 {@link #backfill()}을 직접 호출한다.
  */
 @Component
+@RunsOn(AppRole.WORKER)
 @Profile("!test")
 public class DetailStatsBackfillRunner implements ApplicationRunner {
 
@@ -99,7 +102,7 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
         });
     }
 
-    /** 하루 한 번 트리거(D-03): @EnableScheduling은 앱 전체에 적용된다(CollectionConfig). */
+    /** 하루 한 번 트리거(D-03). 스케줄링은 CollectionConfig의 @EnableScheduling이 켠다. */
     @Scheduled(cron = "${backfill.detail-cron:0 30 4 * * *}")
     public void scheduledBackfill() {
         backfill();

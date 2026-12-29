@@ -193,6 +193,10 @@ jobs:
             "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/docker-compose.prod.yml"
 
       # 이번 커밋 SHA 이미지를 pull하고 재기동(VM 빌드 0). VM의 docker login으로 private pull.
+      # worker를 먼저 교체해 정상 기동(마이그레이션 포함)을 확인한 뒤 나머지를 교체한다. 새 버전이 뜨지 못하면
+      # 여기서 실패하고, 이전 api는 그대로 응답한다.
+      # 마지막에 VM의 :latest를 방금 배포한 이미지로 옮긴다. 재부팅(systemd)과 IMAGE_TAG 없는 수동 명령은 :latest를
+      # 쓰는데, compose up은 로컬에 있는 :latest를 새로 받지 않아서 그대로 두면 오래된 버전이 뜬다.
       - name: Pull image & restart on VM
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
@@ -202,12 +206,15 @@ jobs:
           ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new "$VM_USER@$VM_HOST" \
             "cd /opt/lostark-price-tracker && \
              IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod pull && \
-             IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans"
+             IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait --wait-timeout 300 worker && \
+             IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans && \
+             docker tag ghcr.io/jongyeon2/lostark-app:$TAG ghcr.io/jongyeon2/lostark-app:latest && \
+             docker tag ghcr.io/jongyeon2/lostark-web:$TAG ghcr.io/jongyeon2/lostark-web:latest"
 
       # 공개 HTTPS로 실제 서비스 헬스 확인(앱 재기동 대비 retry). 실패 시 job 실패(loud).
       - name: Smoke test (public HTTPS)
         run: |
-          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --retry-connrefused \
+          curl -fsS --retry 24 --retry-delay 5 --retry-all-errors --retry-connrefused \
             https://loaket.kr/actuator/health | grep -q '"status":"UP"'
           curl -fsS --retry 6 --retry-delay 5 --retry-all-errors \
             https://loaket.kr/api/health/collection > /dev/null

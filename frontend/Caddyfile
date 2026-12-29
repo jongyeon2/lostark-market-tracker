@@ -15,12 +15,12 @@
 (site) {
 	encode gzip zstd
 
-	# API + actuator → Spring Boot 앱(내부 docker 네트워크 서비스명 app:8080)
+	# API + actuator → Spring Boot 앱(내부 docker 네트워크 서비스명 api:8080)
 	handle /api/* {
-		reverse_proxy app:8080
+		reverse_proxy api:8080
 	}
 	handle /actuator/* {
-		reverse_proxy app:8080
+		reverse_proxy api:8080
 	}
 
 	# 콘텐츠 해시가 붙은 정적 자산(Vite dist/assets/*-[hash].js|css). 전용 handle이라 SPA fallback을

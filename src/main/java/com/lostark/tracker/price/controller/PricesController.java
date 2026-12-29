@@ -1,5 +1,7 @@
 package com.lostark.tracker.price.controller;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.common.web.error.InvalidRequestException;
 import com.lostark.tracker.common.web.error.ItemNotFoundException;
 import com.lostark.tracker.event.dto.EventPoint;
@@ -34,6 +36,7 @@ import java.util.List;
  * 이벤트는 절대 다운샘플링하지 않는다. 범위 조회 결과는 캐시하지 않는다(최신가만 캐시).
  */
 @RestController
+@RunsOn(AppRole.API)
 @RequestMapping("/api/items")
 public class PricesController {
 

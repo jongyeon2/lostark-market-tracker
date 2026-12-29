@@ -1,5 +1,7 @@
 package com.lostark.tracker.news.controller;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.news.dto.NewsDtos.NewsResponse;
 import com.lostark.tracker.news.service.NewsService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 없다(D-06). 캐시에서만 서빙한다. 여기서 외부 API를 직접 호출하지 않으며 갱신은 폴러가 맡는다(D-01).
  */
 @RestController
+@RunsOn(AppRole.API)
 public class NewsController {
 
     private final NewsService newsService;

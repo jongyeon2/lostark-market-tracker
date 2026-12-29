@@ -1,5 +1,7 @@
 package com.lostark.tracker.market.controller;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.common.web.error.InvalidRequestException;
 import com.lostark.tracker.market.dto.MarketSearchResponse;
 import com.lostark.tracker.market.service.MarketSearchService;
@@ -17,6 +19,7 @@ import java.util.Set;
  * 검색할 수 없다.
  */
 @RestController
+@RunsOn(AppRole.API)
 @RequestMapping("/api/market")
 public class MarketController {
 

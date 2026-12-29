@@ -1,5 +1,7 @@
 package com.lostark.tracker.item.service;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.item.domain.TrackedItem;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
 import org.springframework.boot.ApplicationArguments;
@@ -42,6 +44,7 @@ import java.util.stream.Stream;
  * 합성 스냅샷 없이 실제 가격만 쌓인다.
  */
 @Component
+@RunsOn(AppRole.WORKER)
 @Profile({"dev", "seed", "prod"})
 @Order(1) // SeedDataRunner(@Order(2))보다 먼저 실행해, 합성 시더가 읽을 때 활성 품목이 이미 있게 한다.
 public class WatchlistSeeder implements ApplicationRunner {

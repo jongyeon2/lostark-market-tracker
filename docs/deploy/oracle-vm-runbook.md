@@ -1,6 +1,6 @@
 # Oracle Cloud VM 배포 런북 (무료 상시 배포)
 
-로스트아크 거래소 시세 트래커를 **Oracle Cloud Always Free VM 한 대**에 `docker-compose`로 배포한다. Caddy가 자동 HTTPS + 정적 프론트 서빙 + `/api` 프록시를 담당하고(동일 출처 → CORS 없음), 앱·PostgreSQL·Redis는 내부 네트워크에 격리한다.
+로스트아크 거래소 시세 트래커를 **Oracle Cloud Always Free VM 한 대**에 `docker-compose`로 배포한다. Caddy가 자동 HTTPS + 정적 프론트 서빙 + `/api` 프록시를 담당하고(동일 출처 → CORS 없음), 앱(수집 `worker` · 서빙 `api`)·PostgreSQL·Redis는 내부 네트워크에 격리한다.
 
 > **선행 조건**: 이 저장소의 Phase 18-01~03 산출물이 필요하다 — `Dockerfile`, `frontend/Dockerfile`+`frontend/Caddyfile`, `docker-compose.prod.yml`, `.env.prod.example`.
 >
@@ -11,10 +11,14 @@
 ```
 [인터넷] ──HTTPS(443)──▶ Caddy (자동 TLS · 유일한 공개 진입점)
                            ├── /              → file_server(frontend dist, SPA fallback)
-                           └── /api,/actuator → reverse_proxy app:8080
+                           └── /api,/actuator → reverse_proxy api:8080 (조회·관리자)
                                                   ├── postgres:16 (내부망·포트 미공개)
                                                   └── redis:7 (requirepass·포트 미공개)
+                                                        ▲
+                        worker (10분마다 수집 · 백필 · 소식 · Flyway) ─┘  HTTP로 도달할 길 없음
 ```
+
+`api`와 `worker`는 **같은 이미지**이고 `APP_ROLE`만 다르다(설계: `docs/renewal/architecture-v2.md` D1). 그래서 `api`를 재시작해도 수집은 멈추지 않는다. **`worker`는 항상 1개만** 띄운다. 둘이 되면 API 한도(분당 100회)를 넘긴다.
 
 ---
 
@@ -232,7 +236,7 @@ systemctl status lostark
 - [ ] 수집 축적 확인:
 
 ```bash
-docker compose -f docker-compose.prod.yml logs app | grep -i collection
+docker compose -f docker-compose.prod.yml logs worker | grep -i collection
 # collection_run SUCCESS / 스냅샷 축적 확인 (첫 tick은 initial-delay 후)
 ```
 
@@ -274,11 +278,17 @@ cd /opt/lostark-price-tracker
 
 # 상태 / 로그
 docker compose -f docker-compose.prod.yml ps
-docker compose -f docker-compose.prod.yml logs -f app
+docker compose -f docker-compose.prod.yml logs -f api worker
 
 # 수동 재배포(자동을 안 쓰거나 특정 태그로 띄울 때) — VM 빌드 없음, GHCR pull
 IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull
+IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait --wait-timeout 300 worker
 IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
+docker tag ghcr.io/jongyeon2/lostark-app:sha-<커밋> ghcr.io/jongyeon2/lostark-app:latest   # 재부팅 때도 이 버전으로
+docker tag ghcr.io/jongyeon2/lostark-web:sha-<커밋> ghcr.io/jongyeon2/lostark-web:latest
+
+# 수집을 건드리지 않고 api만 교체(마이그레이션이 없는 변경일 때)
+IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --no-deps api
 
 # DB 백업은 자동이다 — §11 참조. 수동으로 한 번 뜨려면:
 scripts/backup-db.sh
@@ -297,12 +307,20 @@ main push
  → images   (arm64 app·web 빌드 → GHCR push: sha-<커밋> + latest)
  → deploy   (DEPLOY_ENABLED=true 일 때):
       Tailscale 접속(tag:ci) → VM SSH → compose scp
-      → IMAGE_TAG=sha-<커밋> docker compose pull && up -d --remove-orphans
+      → IMAGE_TAG=sha-<커밋> docker compose pull
+         && up -d --wait worker        (worker만 교체하고 헬스 통과까지 대기, 마이그레이션 포함)
+         && up -d --remove-orphans     (api · caddy 교체)
+         && docker tag sha-<커밋> → latest (VM 로컬. 재부팅 때 쓸 버전)
       → 공개 HTTPS 스모크(/actuator/health=UP · /api/health/collection=200)
 ```
 
+- **교체 순서**: 새 `worker`가 정상 기동해야 `api`를 바꾼다. 새 버전이 뜨지 못하면(마이그레이션 실패 등) 첫 번째 `up`이 실패하고 **이전 `api`가 계속 응답한다**. 대신 그동안 수집은 멈춰 있으므로 바로 고치거나 §10.4로 되돌린다.
+- ⚠️ **두 단계를 `up -d` 한 번으로 합치지 않는다.** compose는 바뀐 컨테이너를 모두 내린 뒤 순서대로 띄운다. 한 번에 실행하면 `worker`가 뜨는 동안 `api`도 꺼져 있다(로컬 실측: 끊김 32초 → 두 단계로 나누면 13초).
+- **배포 직후 수집**: 이전 `worker`가 1분 안에 수집을 성공으로 끝냈으면 새 `worker`는 첫 수집을 건너뛴다. 두 번의 수집이 1분 안에 겹치면 API 한도를 넘기 때문이다. 로그에 `collection tick skipped`가 남고, 다음 수집은 10분 뒤다.
+
 - **접근**: runner는 공개 SSH(22)가 아니라 **Tailscale tailnet 경유**로 VM에 SSH한다. 앱/레지스트리 시크릿은 CI에 넣지 않는다 — VM이 1회 `docker login ghcr.io`로 private 이미지를 pull한다.
-- **불변 이미지**: `sha-<커밋>` 태그로 배포·롤백. `latest`도 함께 갱신(부팅 시 systemd가 사용).
+- **불변 이미지**: `sha-<커밋>` 태그로 배포·롤백. 재부팅(systemd)과 `IMAGE_TAG` 없는 수동 명령은 VM의 `latest`를 쓴다. `compose up`은 로컬에 이미 있는 `latest`를 새로 받지 않으므로, 배포가 끝날 때마다 CI가 VM의 `latest`를 방금 배포한 이미지로 옮긴다.
+- **마이그레이션은 추가만 한다(expand-only)**: 새 `worker`가 마이그레이션을 적용한 뒤 `api`가 교체될 때까지 **이전 `api`가 새 스키마 위에서 돈다**(첫 단계가 실패하면 고칠 때까지 계속). 이전 코드가 쓰는 컬럼을 지우거나 이름을 바꾸면 그동안 조회가 깨진다. 삭제는 그 컬럼을 쓰지 않는 버전이 배포된 뒤 따로 한다.
 
 ### 10.1 정상 배포
 
@@ -316,7 +334,7 @@ main push
 # (VM) 무엇이 떠 있나 — 컨테이너 + 실제 이미지 태그
 docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml images        # app/web 이미지 태그(sha-<커밋>) 확인
-docker inspect --format '{{.Config.Image}}' $(docker compose -f docker-compose.prod.yml ps -q app)
+docker inspect --format '{{.Config.Image}}' $(docker compose -f docker-compose.prod.yml ps -q api worker)
 
 # (외부) 공개 HTTPS 헬스
 curl -fsS https://loaket.kr/actuator/health          # {"status":"UP"}
@@ -326,9 +344,11 @@ curl -fsS https://loaket.kr/api/health/collection    # 200 + 수집 상태
 ### 10.3 컨테이너 로그
 
 ```bash
-docker compose -f docker-compose.prod.yml logs -f app        # 앱(수집·Flyway·에러)
+docker compose -f docker-compose.prod.yml logs -f worker     # 수집·백필·소식·Flyway
+docker compose -f docker-compose.prod.yml logs -f api        # 조회·관리자 요청 에러
 docker compose -f docker-compose.prod.yml logs -f caddy      # TLS·프록시
-docker compose -f docker-compose.prod.yml logs app | grep -i collection   # 수집 축적
+docker compose -f docker-compose.prod.yml logs worker | grep -i collection   # 수집 축적
+docker stats --no-stream                                     # 컨테이너별 메모리(앱 상한 768MB)
 ```
 
 ### 10.4 롤백 (특정 sha 이미지로)
@@ -339,11 +359,16 @@ docker compose -f docker-compose.prod.yml logs app | grep -i collection   # 수�
 # 이전 정상 커밋 짧은 SHA(7자) — git log 또는 GHCR 패키지 태그 목록에서 확인
 cd /opt/lostark-price-tracker
 IMAGE_TAG=sha-<이전정상커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull
+IMAGE_TAG=sha-<이전정상커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait --wait-timeout 300 worker
 IMAGE_TAG=sha-<이전정상커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
+docker tag ghcr.io/jongyeon2/lostark-app:sha-<이전정상커밋> ghcr.io/jongyeon2/lostark-app:latest   # 재부팅 때도 이 버전으로
+docker tag ghcr.io/jongyeon2/lostark-web:sha-<이전정상커밋> ghcr.io/jongyeon2/lostark-web:latest
 curl -fsS https://loaket.kr/actuator/health   # {"status":"UP"} 확인
 ```
 
-- 위 수동 롤백은 **일시적**이다 — 다음 `main` 배포나 재부팅(systemd `:latest`)이 다시 최신을 띄운다.
+- ⚠️ **역할 분리(2026-12-29, P3) 이전 이미지로는 이 방법을 쓰지 않는다.** 옛 앱 이미지는 `APP_ROLE`을 몰라 두 컨테이너가 모두 수집하고, 옛 web 이미지는 없어진 `app` 서비스를 찾는다. 그 이전으로 되돌리려면 아래 (a)처럼 `git revert`로 compose까지 함께 되돌린다.
+- 역할 분리 자체를 `git revert`로 되돌렸다면, 배포가 끝난 뒤 VM에서 위의 `docker tag` 두 줄을 되돌린 커밋의 태그로 실행한다. 되돌린 CI에는 `latest`를 옮기는 단계가 없어서, 그대로 두면 재부팅 때 `api`를 찾는 web 이미지가 `app`뿐인 구성에서 떠 API가 모두 502가 된다.
+- 위 수동 롤백은 **다음 `main` 배포 전까지만** 유지된다. 재부팅은 VM의 `latest`를 쓰므로 `docker tag`까지 실행했다면 롤백한 버전이 뜬다.
 - **지속 롤백**은 둘 중 하나: (a) 문제 커밋을 `git revert`해서 `main`에 push → CI가 깨끗한 forward 배포로 되돌림(권장), 또는 (b) `.env.prod`에 `IMAGE_TAG=sha-<이전정상커밋>`을 고정.
 
 ### 10.5 배포 실패 진단 순서
@@ -356,7 +381,8 @@ GitHub → Actions → 실패한 run에서 **어느 job/step**이 붉은지부�
    - `Connect to Tailscale` → **§10.7 Tailscale 대응**.
    - `Copy compose to VM` / `Pull image & restart` 의 SSH 실패(`Permission denied`/`timeout`) → 키(`SSH_PRIVATE_KEY`)·`VM_HOST`(tailnet IP)·VM `authorized_keys`·iptables 확인(**§10.8 SSH**).
    - `Pull image & restart` 의 pull 실패(`unauthorized`/`denied`/`manifest unknown`) → **§10.6 GHCR 인증**.
-   - `Smoke test` 실패 → 이미지는 떴으나 앱이 안 뜬 것. VM에서 `docker compose logs app`(Flyway·DB 연결·포트) 확인. 회복 안 되면 **§10.4 롤백**.
+   - `Pull image & restart` 가 `container ...-worker-1 is unhealthy`로 실패 → 새 `worker`가 기동하지 못한 것. 이전 `api`는 계속 응답하지만 수집은 멈춰 있다. VM에서 `docker compose logs worker`(Flyway·DB 연결) 확인 후 **§10.4 롤백**. ⚠️ **역할 분리(P3)의 첫 배포**가 실패했다면 고치거나 revert할 때까지 VM을 재부팅하지 않는다. compose는 새것인데 `latest`는 아직 옛 이미지라, 두 컨테이너가 모두 수집하게 된다.
+   - `Smoke test` 실패 → `worker`는 떴으나 `api`가 안 뜬 것. VM에서 `docker compose logs api`(DB 연결·포트) 확인. 회복 안 되면 **§10.4 롤백**.
 
 ### 10.6 GHCR 인증 만료/실패 대응
 
@@ -366,10 +392,10 @@ GitHub → Actions → 실패한 run에서 **어느 job/step**이 붉은지부�
 
 ```bash
 echo <새_PAT> | docker login ghcr.io -u jongyeon2 --password-stdin   # read:packages 스코프
-docker compose -f docker-compose.prod.yml pull                       # 재확인
+IMAGE_TAG=sha-<배포된커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull   # 재확인
 ```
 
-  classic PAT 만료 시 GitHub에서 재발급(read:packages). PAT는 **VM에만** 두고 CI/코드/문서에 넣지 않는다.
+  `IMAGE_TAG` 없이 `pull`하지 않는다. `latest`가 아직 승인하지 않은 최신 이미지로 바뀌어 다음 재부팅 때 뜬다. classic PAT 만료 시 GitHub에서 재발급(read:packages). PAT는 **VM에만** 두고 CI/코드/문서에 넣지 않는다.
 
 ### 10.7 Tailscale 연결 실패 대응
 
@@ -561,12 +587,12 @@ rm -f ~/db_2026-07-16.dump
 
 ```bash
 cd /opt/lostark-price-tracker
-docker compose -f docker-compose.prod.yml --env-file .env.prod stop app   # 쓰기 멈춤
+docker compose -f docker-compose.prod.yml --env-file .env.prod stop worker api   # 쓰기 멈춤
 docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T postgres \
   sh -c 'cat > /tmp/r.dump' < ~/db_2026-07-16.dump
 docker compose -f docker-compose.prod.yml --env-file .env.prod exec postgres \
   pg_restore -U lostark -d lostark --clean --if-exists --no-owner --exit-on-error /tmp/r.dump
-docker compose -f docker-compose.prod.yml --env-file .env.prod start app
+docker compose -f docker-compose.prod.yml --env-file .env.prod start worker api
 ```
 
 > 덤프에는 `flyway_schema_history`도 들어 있으므로 스키마와 데이터가 한 시점으로 일관되게 돌아온다.
@@ -632,26 +658,26 @@ cd /opt/lostark-price-tracker && ./scripts/backup-db.sh   # 직접 돌려 에러
 COLLECTION_PING_URL=https://hc-ping.com/<uuid>
 ```
 
-**compose 배선** — `docker-compose.prod.yml`의 `app.environment`에 이미 있다:
+**compose 배선** — `docker-compose.prod.yml`의 `worker.environment`에 이미 있다:
 
 ```yaml
 COLLECTION_PING_URL: ${COLLECTION_PING_URL:-}
 ```
 
-> `COLLECTION_PING_URL`은 compose를 통해 **app 컨테이너**로 주입된다. 반면 `BACKUP_PING_URL`은 **호스트의 백업 스크립트**가 `.env.prod`를 직접 읽으므로 app 컨테이너엔 전달하지 않는다(§11) — 정상 구조다.
+> `COLLECTION_PING_URL`은 compose를 통해 **worker 컨테이너**로 주입된다. 반면 `BACKUP_PING_URL`은 **호스트의 백업 스크립트**가 `.env.prod`를 직접 읽으므로 앱 컨테이너엔 전달하지 않는다(§11) — 정상 구조다.
 
-**app만 안전하게 재생성** (핑 URL 추가·변경 후 반영. postgres·redis는 안 건드림):
+**worker만 안전하게 재생성** (핑 URL 추가·변경 후 반영. postgres·redis는 안 건드림):
 
 ```bash
 cd /opt/lostark-price-tracker
-docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --no-deps --force-recreate app
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --no-deps --force-recreate worker
 ```
 
-> 운영 compose 명령은 **항상 `--env-file .env.prod`와 `-f docker-compose.prod.yml`을 함께** 쓴다. `--no-deps`가 의존 서비스 동반 재생성을 막고, `--force-recreate`가 새 env를 확실히 반영한다. 재생성 후 컨테이너 안에 값이 들어갔는지 확인: `docker compose ... exec app printenv COLLECTION_PING_URL`(값 자체를 남에게 보이는 화면에 띄우지 말 것).
+> 운영 compose 명령은 **항상 `--env-file .env.prod`와 `-f docker-compose.prod.yml`을 함께** 쓴다. `--no-deps`가 의존 서비스 동반 재생성을 막고, `--force-recreate`가 새 env를 확실히 반영한다. 재생성 후 컨테이너 안에 값이 들어갔는지 확인: `docker compose ... exec worker printenv COLLECTION_PING_URL`(값 자체를 남에게 보이는 화면에 띄우지 말 것).
 
 ### 12.3 사이트 · TLS (UptimeRobot)
 
-Spring은 DB·Redis 컴포넌트가 죽으면 `/actuator/health`에서 **HTTP 503**을 내므로, 상태코드 감시만으로 Caddy·TLS·앱·DB·Redis를 한 번에 덮는다(`show-details: never`라 본문은 `{"status":"UP"}`만).
+Spring은 DB·Redis 컴포넌트가 죽으면 `/actuator/health`에서 **HTTP 503**을 내므로, 상태코드 감시만으로 Caddy·TLS·`api`·DB·Redis를 한 번에 덮는다. `worker`가 죽은 것은 여기서 보이지 않고 수집 하트비트(§12.2)가 잡는다(`show-details: never`라 본문은 `{"status":"UP"}`만).
 
 - Monitor type: **HTTP(s)** / URL `https://loaket.kr/actuator/health` / Interval **5분**
 - Tags: `loaket`, `production`, `health`
@@ -673,8 +699,8 @@ Spring은 DB·Redis 컴포넌트가 죽으면 `/actuator/health`에서 **HTTP 50
 **반드시 `-c`(개수만)로** — 기본 `grep`은 매칭 라인을 출력해 URL이 화면에 찍힐 수 있다:
 
 ```bash
-docker logs lostark-price-tracker-app-1 2>&1 | grep -c -E 'hc-ping\.com|hchk\.io'   # 기대값 0
-docker logs lostark-price-tracker-app-1 2>&1 | grep -c -i 'heartbeat'               # 있어도 예외 클래스명 경고뿐(URL 없음)
+docker logs lostark-price-tracker-worker-1 2>&1 | grep -c -E 'hc-ping\.com|hchk\.io'   # 기대값 0
+docker logs lostark-price-tracker-worker-1 2>&1 | grep -c -i 'heartbeat'               # 있어도 예외 클래스명 경고뿐(URL 없음)
 ```
 
 저장소 문서에 실 URL이 없는지도 확인(플레이스홀더 `<uuid>` 외 0건이어야):

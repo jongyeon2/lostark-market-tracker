@@ -1,5 +1,7 @@
 package com.lostark.tracker.coupon.controller.admin;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.coupon.dto.CouponRequest;
 import com.lostark.tracker.coupon.dto.CouponResponse;
 import com.lostark.tracker.coupon.service.AdminCouponService;
@@ -25,6 +27,7 @@ import java.util.List;
  * 않는다.
  */
 @RestController
+@RunsOn(AppRole.API)
 @RequestMapping("/api/admin/coupons")
 public class AdminCouponController {
 

@@ -1,5 +1,7 @@
 package com.lostark.tracker.item.controller.admin;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.item.dto.TrackedItemRequest;
 import com.lostark.tracker.item.dto.TrackedItemResponse;
 import com.lostark.tracker.item.service.AdminItemService.UpsertResult;
@@ -24,6 +26,7 @@ import java.util.List;
  * API는 읽기 전용 GET이다.
  */
 @RestController
+@RunsOn(AppRole.API)
 @RequestMapping("/api/admin/items")
 public class AdminItemController {
 

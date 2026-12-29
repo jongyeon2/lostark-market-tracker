@@ -1,5 +1,7 @@
 package com.lostark.tracker.seed;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.seed.SyntheticDemoData.SeedSummary;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Component;
  * {@code collection.initial-delay-ms}) 데모에 {@code LOSTARK_API_KEY}가 필요 없다.
  */
 @Component
+@RunsOn(AppRole.WORKER)
 @Profile("seed")
 @Order(2)
 public class SeedDataRunner implements ApplicationRunner {

@@ -1,5 +1,7 @@
 package com.lostark.tracker.event.controller;
 
+import com.lostark.tracker.common.role.AppRole;
+import com.lostark.tracker.common.role.RunsOn;
 import com.lostark.tracker.common.web.error.InvalidRequestException;
 import com.lostark.tracker.common.web.error.ItemNotFoundException;
 import com.lostark.tracker.event.domain.EventType;
@@ -32,6 +34,7 @@ import java.util.Map;
  * {@code MethodArgumentTypeMismatchException}(400)은 이미 처리되므로 500이 나지 않는다.
  */
 @RestController
+@RunsOn(AppRole.API)
 @RequestMapping("/api/items")
 public class EventImpactController {
 

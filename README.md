@@ -104,22 +104,25 @@ Loaket은 거래소 데이터를 **10분마다 자동으로 수집·저장**하�
 ```mermaid
 flowchart LR
     A[Lostark Open API]
-    B[Spring Boot]
+    W[Spring Boot<br/>worker · 수집]
+    B[Spring Boot<br/>api · 조회]
     C[(PostgreSQL)]
     D[(Redis)]
     E[React]
     F[사용자]
 
-    A -->|시세 · 소식 조회| B
-    B -->|과거 데이터 저장| C
-    B -->|캐시 · API 호출 관리| D
+    A -->|시세 · 소식| W
+    A -->|사용자 검색| B
+    W -->|과거 데이터 저장| C
+    W -->|소식 저장 · API 호출 관리| D
     C --> B
-    D --> B
+    D <-->|캐시 · API 호출 관리| B
     B -->|REST API| E
     E --> F
 ```
 
 * 거래소 시세는 **10분마다 자동으로 수집**합니다.
+* 같은 코드를 **수집(worker)과 조회(api) 두 프로세스로 나눠** 실행합니다. 조회 서버를 재시작하거나 조회 서버에 장애가 나도 수집은 멈추지 않습니다.
 * 과거 시세는 PostgreSQL에 저장합니다.
 * 자주 조회하는 데이터와 API 호출 횟수는 Redis로 관리합니다.
 * React 기반 화면에서 기간별 가격 변화와 이벤트 전후의 변화를 확인할 수 있습니다.
