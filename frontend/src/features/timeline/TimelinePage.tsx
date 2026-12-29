@@ -150,8 +150,7 @@ function ChartArea({
 
   URL searchParams가 단일 출처(useTimelineParams, D-04). D-06 default selection: ?item= wins when present;
   otherwise the FIRST item(역할군 정렬)이 자동 선택돼 진입 시 빈 '품목을 선택하세요'가 없다. 트리의 펼침은
-  선택 품목의 카테고리를 자동으로 따르므로(TimelineItemTree 참조) 진입·자동선택 후에도 열려 있다. 보석은
-  제외(gemCount=0) — 시계열이 없어 그릴 수 없는 차트로 간다.
+  선택 품목의 카테고리를 자동으로 따르므로(TimelineItemTree 참조) 진입·자동선택 후에도 열려 있다.
 */
 export function TimelinePage() {
   const { itemId, from, to, setItem, setRange } = useTimelineParams()
@@ -159,9 +158,9 @@ export function TimelinePage() {
 
   const sorted = useMemo(() => (data ? sortByRole(data) : []), [data])
 
-  // 카테고리 목록 = 대시보드와 동일한 leaf들 + (있다면) 기타. 보석 제외(gemCount=0).
+  // 카테고리 목록 = 대시보드와 동일한 leaf들 + (있다면) 기타.
   const categories = useMemo<Category[]>(() => {
-    const leaves = deriveCategories(sorted, 0)
+    const leaves = deriveCategories(sorted)
     const matched = new Set(leaves.flatMap((c) => filterByCategory(sorted, c.id).map((i) => i.id)))
     const others = sorted.filter((i) => !matched.has(i.id))
     return others.length > 0
@@ -171,7 +170,7 @@ export function TimelinePage() {
 
   const itemsOf = useMemo(() => {
     const matched = new Set(
-      deriveCategories(sorted, 0).flatMap((c) => filterByCategory(sorted, c.id).map((i) => i.id)),
+      deriveCategories(sorted).flatMap((c) => filterByCategory(sorted, c.id).map((i) => i.id)),
     )
     return (categoryId: string): TrackedItem[] =>
       categoryId === OTHER_CATEGORY_ID

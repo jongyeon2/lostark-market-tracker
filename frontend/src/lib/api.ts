@@ -10,7 +10,6 @@ import {
   newsResponseSchema,
   couponSchema,
   couponsSchema,
-  gemsResponseSchema,
   marketSearchResponseSchema,
   marketClassesSchema,
   type MarketSearchResponse,
@@ -30,7 +29,6 @@ import {
   type Coupon,
   type Coupons,
   type AdminCouponRequest,
-  type GemsResponse,
 } from '@/lib/schemas'
 import { getAdminSecret } from '@/features/admin/auth/adminSecret'
 
@@ -226,16 +224,8 @@ export async function getCoupons(): Promise<Coupons> {
   return couponsSchema.parse(await request('/api/coupons'))
 }
 
-// ---- 보석 현재가 read (Phase 26, GEM-02) ----
-// GET /api/gems — 백엔드가 경매장을 조회·캐시해 서빙한다. 프론트는 경매장을 직접 호출하지 않는다(D-06):
-// 실 키는 서버 env에만 있고, 경매장은 10분 수집과 레이트리밋 버킷을 공유하므로(Phase 24 §H2) 호출
-// 예산 관리는 백엔드 캐시의 책임이다.
-export async function getGems(): Promise<GemsResponse> {
-  return gemsResponseSchema.parse(await request('/api/gems'))
-}
-
 // ---- 거래소 검색 read (아바타·모험의 서 실시간 조회) ----
-// GET /api/market/{adventure,avatar,classes} — 백엔드가 거래소를 조회·캐시해 서빙한다. 보석과 동일하게
+// GET /api/market/{adventure,avatar,classes} — 백엔드가 거래소를 조회·캐시해 서빙한다.
 // 프론트는 로스트아크를 직접 호출하지 않는다(D-06): 실 키는 서버 env에만 있고 호출 예산은 백엔드가 관리.
 // 정렬·직업·부위는 백엔드가 화이트리스트 검증하므로 잘못된 값은 400 → ApiError로 화면 ErrorState.
 

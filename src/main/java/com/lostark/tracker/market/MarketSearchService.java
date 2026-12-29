@@ -19,7 +19,7 @@ import java.util.Map;
 
 /**
  * On-demand SERVING layer for 아바타·모험의 서 실시간 시세 검색. Nothing is persisted — this is a cached,
- * rate-limited passthrough to {@code POST /markets/items}. Modeled on {@link com.lostark.tracker.gem.GemService}:
+ * rate-limited passthrough to {@code POST /markets/items}. Modeled on the (since removed) 1부 GemService:
  * shared token bucket + Redis cache-aside (fail-open) so a search never spends unmetered budget nor turns a
  * cache outage into a page outage.
  *
