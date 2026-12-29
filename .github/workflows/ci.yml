@@ -54,14 +54,32 @@ jobs:
       - name: Type-check and build
         run: npm run build
 
+  # 운영에서만 쓰여서 위 두 job이 확인하지 못하는 파일. 문법이 틀리면 배포한 뒤에야 드러나므로 여기서 막는다.
+  deploy-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Validate Caddyfile
+        run: |
+          docker run --rm -e SITE_ADDRESS=example.com -e ACME_EMAIL=ci@example.com \
+            -v "$PWD/frontend/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
+      - name: Check shell scripts
+        run: shellcheck scripts/*.sh
+
   # main push가 런타임에 영향을 주는 파일을 바꿨는지 판정한다. 문서·기록만 바뀐 머지는
   # images·deploy를 skip해서 같은 코드의 불필요한 재기동(수집 공백)을 막는다. 테스트 job은 그대로 돈다.
   # 판정이 불확실하면(첫 push·force push로 before 커밋 없음 등) 안전하게 runtime=true로 배포한다.
+  # 앱과 화면의 이미지 태그도 여기서 정한다.
   changes:
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     outputs:
       runtime: ${{ steps.filter.outputs.runtime }}
+      app_tag: ${{ steps.versions.outputs.app_tag }}
+      web_tag: ${{ steps.versions.outputs.web_tag }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -72,7 +90,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           # 이미지·배포 결과에 영향 없는 경로(.dockerignore가 빼거나 dist에 안 들어가는 것들).
-          SKIP_RE: '^(docs/|\.planning/|frontend/docs/)|\.md$|^\.gitignore$|^\.github/dependabot\.yml$'
+          SKIP_RE: '^(docs/|\.planning/|frontend/docs/|src/test/)|\.md$|^\.gitignore$|^\.github/dependabot\.yml$'
         run: |
           if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
              || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
@@ -87,26 +105,39 @@ jobs:
             echo "런타임 영향 파일 있음 → 배포 진행:"; printf '  %s\n' $runtime_files
             echo "runtime=true" >> "$GITHUB_OUTPUT"
           else
-            echo "문서·기록만 변경 → images·deploy skip"
+            echo "문서·기록·테스트만 변경 → images·deploy skip"
             echo "runtime=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # main push가 백엔드+프론트 게이트를 통과하고 런타임 변경이 있으면 app·web 이미지를 GHCR에 push.
+      # 이미지 버전 = 그 이미지에 들어가는 파일을 마지막으로 바꾼 main 커밋. 화면만 바뀌면 앱 태그가 그대로라서
+      # 배포가 앱을 건드리지 않는다. 직전 push와 비교하지 않으므로, 앞선 배포를 승인하지 않고 넘어갔어도 그때 바뀐
+      # 앱이 다음 배포에서 빠지지 않는다. 경로는 두 Dockerfile이 복사하는 것과 맞춘다.
+      - name: Compute image versions
+        id: versions
+        run: |
+          version_of() {
+            local commit
+            commit=$(git log -1 --first-parent --format=%H -- "$@")
+            echo "sha-${commit:0:7}"
+          }
+          app=$(version_of src ':!src/test' gradle gradlew build.gradle settings.gradle Dockerfile .dockerignore)
+          web=$(version_of frontend ':!frontend/docs')
+          echo "앱 $app / 화면 $web"
+          echo "app_tag=$app" >> "$GITHUB_OUTPUT"
+          echo "web_tag=$web" >> "$GITHUB_OUTPUT"
+
+  # main push가 게이트를 통과하고 런타임 변경이 있으면 app·web 중 아직 없는 이미지만 만들어 GHCR에 push.
   # runs-on 네이티브 arm64(GitHub-hosted, VM Ampere와 동일 arch라 QEMU 없이 빠름). 미가용 시
   # ubuntu-latest + docker/setup-qemu-action@v3 + platforms 유지로 폴백(빌드는 느려짐).
   images:
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.changes.outputs.runtime == 'true' }}
-    needs: [backend, frontend, changes]
+    needs: [backend, frontend, deploy-files, changes]
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v5
-
-      - name: Compute short SHA
-        id: vars
-        run: echo "sha_short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -117,8 +148,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 조회에 실패해도 "없음"으로 보고 다시 만든다. 같은 소스라 결과는 같다.
+      - name: Find missing images
+        id: missing
+        env:
+          APP: ghcr.io/jongyeon2/lostark-app:${{ needs.changes.outputs.app_tag }}
+          WEB: ghcr.io/jongyeon2/lostark-web:${{ needs.changes.outputs.web_tag }}
+        run: |
+          missing() { if docker buildx imagetools inspect "$1" > /dev/null 2>&1; then echo false; else echo true; fi; }
+          echo "app=$(missing "$APP")" | tee -a "$GITHUB_OUTPUT"
+          echo "web=$(missing "$WEB")" | tee -a "$GITHUB_OUTPUT"
+
       # 백엔드 런타임 이미지(Dockerfile, context .) → linux/arm64.
       - name: Build & push app image (backend)
+        if: ${{ steps.missing.outputs.app == 'true' }}
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -126,13 +169,14 @@ jobs:
           platforms: linux/arm64
           push: true
           tags: |
-            ghcr.io/jongyeon2/lostark-app:sha-${{ steps.vars.outputs.sha_short }}
+            ghcr.io/jongyeon2/lostark-app:${{ needs.changes.outputs.app_tag }}
             ghcr.io/jongyeon2/lostark-app:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       # web 이미지(프론트 빌드 + Caddy, context frontend) → linux/arm64.
       - name: Build & push web image (frontend + Caddy)
+        if: ${{ steps.missing.outputs.web == 'true' }}
         uses: docker/build-push-action@v6
         with:
           context: frontend
@@ -140,19 +184,19 @@ jobs:
           platforms: linux/arm64
           push: true
           tags: |
-            ghcr.io/jongyeon2/lostark-web:sha-${{ steps.vars.outputs.sha_short }}
+            ghcr.io/jongyeon2/lostark-web:${{ needs.changes.outputs.web_tag }}
             ghcr.io/jongyeon2/lostark-web:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # main push가 이미지까지 통과하면 VM에 배포(pull → 재기동 → 스모크). Tailscale로 프라이빗
+  # main push가 이미지까지 통과하면 VM에 배포(교체 → 확인 → 실패하면 직전 버전으로 복구). Tailscale로 프라이빗
   # tailnet에 접속해 SSH하므로 공개 SSH(22) 개방이 필요 없다. 패키지는 private 유지 —
   # VM이 1회 `docker login ghcr.io`(read:packages PAT)로 pull하므로 CI엔 GHCR 자격증명을 넣지 않는다.
   # 사전조치(Tailscale·secrets·VM docker login)가 준비되면 저장소 변수 DEPLOY_ENABLED=true 로 활성화한다
   # — 그전에는 이 job이 skip 되어 CI 그린을 유지한다(미완 커밋이 파이프라인을 붉히지 않음).
   deploy:
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true' }}
-    needs: [images]
+    needs: [images, changes]
     runs-on: ubuntu-latest
     environment: production
     concurrency:
@@ -160,10 +204,6 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
-
-      - name: Compute image tag
-        id: meta
-        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       # 러너를 프라이빗 tailnet에 임시 노드로 연결(OAuth). 이후 VM의 tailnet 주소로 SSH 가능.
       - name: Connect to Tailscale
@@ -182,45 +222,42 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
 
-      # 최신 compose와 백업 스크립트를 VM에 복사(VM은 git 불요 — pull 기반 배포). 백업은 VM의 cron이 이 파일을 실행한다.
-      # 스크립트는 옆에 올린 뒤 이름을 바꾼다. 제자리에 덮어쓰면 마침 실행 중인 백업이 바뀐 내용을 이어서 읽는다.
-      - name: Copy compose and backup script to VM
+      # 배포에 쓰는 파일을 VM에 복사(VM은 git 불요 — pull 기반 배포). 백업은 VM의 cron이 실행한다.
+      # 구성 파일은 .new로만 올린다. 새 버전 확인이 끝나야 deploy.sh가 제 이름으로 바꾼다.
+      # 스크립트는 옆에 올린 뒤 이름을 바꾼다. 제자리에 덮어쓰면 마침 실행 중인 스크립트가 바뀐 내용을 이어서 읽는다.
+      - name: Copy deploy files to VM
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
           VM_USER: ${{ secrets.VM_USER }}
         run: |
           scp -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
             docker-compose.prod.yml \
-            "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/docker-compose.prod.yml"
-          scp -p -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
-            scripts/backup-db.sh \
-            "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/scripts/backup-db.sh.new"
+            "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/docker-compose.prod.yml.new"
+          for script in deploy backup-db; do
+            scp -p -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new \
+              "scripts/$script.sh" \
+              "$VM_USER@$VM_HOST:/opt/lostark-price-tracker/scripts/$script.sh.new"
+          done
           ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new "$VM_USER@$VM_HOST" \
-            "cd /opt/lostark-price-tracker/scripts && mv -f backup-db.sh.new backup-db.sh"
+            "cd /opt/lostark-price-tracker/scripts && mv -f deploy.sh.new deploy.sh && mv -f backup-db.sh.new backup-db.sh"
 
-      # 이번 커밋 SHA 이미지를 pull하고 재기동(VM 빌드 0). VM의 docker login으로 private pull.
-      # worker를 먼저 교체해 정상 기동(마이그레이션 포함)을 확인한 뒤 나머지를 교체한다. 새 버전이 뜨지 못하면
-      # 여기서 실패하고, 이전 api는 그대로 응답한다.
-      # 마지막에 VM의 :latest를 방금 배포한 이미지로 옮긴다. IMAGE_TAG 없는 수동 명령과 systemd 유닛(설치했다면)은 :latest를
-      # 쓰는데, compose up은 로컬에 있는 :latest를 새로 받지 않아서 그대로 두면 오래된 버전이 뜬다.
-      - name: Pull image & restart on VM
+      # 교체, 확인, 자동 롤백은 모두 VM에서 도는 deploy.sh가 한다. 연결이 끊겨도 VM에서 끝까지 간다.
+      # 실패하면 되돌렸는지까지 이 단계의 마지막 줄에 나온다.
+      - name: Deploy (roll back on failure)
         env:
           VM_HOST: ${{ secrets.VM_HOST }}
           VM_USER: ${{ secrets.VM_USER }}
-          TAG: ${{ steps.meta.outputs.tag }}
+          APP_TAG: ${{ needs.changes.outputs.app_tag }}
+          WEB_TAG: ${{ needs.changes.outputs.web_tag }}
         run: |
-          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new "$VM_USER@$VM_HOST" \
-            "cd /opt/lostark-price-tracker && \
-             IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod pull && \
-             IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait --wait-timeout 300 worker && \
-             IMAGE_TAG='$TAG' docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans && \
-             docker tag ghcr.io/jongyeon2/lostark-app:$TAG ghcr.io/jongyeon2/lostark-app:latest && \
-             docker tag ghcr.io/jongyeon2/lostark-web:$TAG ghcr.io/jongyeon2/lostark-web:latest"
+          ssh -i ~/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 "$VM_USER@$VM_HOST" \
+            "bash /opt/lostark-price-tracker/scripts/deploy.sh '$APP_TAG' '$WEB_TAG' docker-compose.prod.yml.new"
 
-      # 공개 HTTPS로 실제 서비스 헬스 확인(앱 재기동 대비 retry). 실패 시 job 실패(loud).
+      # 바깥에서도 보이는지 마지막으로 확인한다. deploy.sh는 VM 안에서 확인하므로, 여기서만 실패하면 DNS·방화벽처럼
+      # 이미지를 되돌려도 낫지 않는 문제다. 그래서 되돌리지 않고 실패로만 알린다.
       - name: Smoke test (public HTTPS)
         run: |
-          curl -fsS --retry 24 --retry-delay 5 --retry-all-errors --retry-connrefused \
+          curl -fsS --retry 6 --retry-delay 5 --retry-all-errors --retry-connrefused \
             https://loaket.kr/actuator/health | grep -q '"status":"UP"'
           curl -fsS --retry 6 --retry-delay 5 --retry-all-errors \
             https://loaket.kr/api/health/collection > /dev/null

@@ -20,4 +20,5 @@ EXPOSE 8080
 # 힙 상한 = 컨테이너 메모리의 60%(768MB면 약 460MB). 나머지는 메타스페이스·스레드·코드 캐시 몫이다. 힙을 더 크게
 # 잡으면 힙이 찼을 때 합계가 상한을 넘어 커널이 컨테이너를 강제 종료할 수 있다.
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=60"
-ENTRYPOINT ["sh","-c","java $JAVA_OPTS -jar app.jar"]
+# exec가 없으면 종료 신호를 sh가 받고 java에는 전달하지 않아, 도커가 10초를 기다렸다가 강제로 끈다.
+ENTRYPOINT ["sh","-c","exec java $JAVA_OPTS -jar app.jar"]

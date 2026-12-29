@@ -281,15 +281,11 @@ cd /opt/lostark-price-tracker
 docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml logs -f api worker
 
-# 수동 재배포(자동을 안 쓰거나 특정 태그로 띄울 때) — VM 빌드 없음, GHCR pull
-IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull
-IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait --wait-timeout 300 worker
-IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
-docker tag ghcr.io/jongyeon2/lostark-app:sha-<커밋> ghcr.io/jongyeon2/lostark-app:latest   # 태그 없는 명령도 이 버전으로
-docker tag ghcr.io/jongyeon2/lostark-web:sha-<커밋> ghcr.io/jongyeon2/lostark-web:latest
+# 특정 버전으로 바꾸기(수동 배포·롤백, §10.4) — VM 빌드 없음, GHCR pull
+bash scripts/deploy.sh sha-<앱 커밋> sha-<화면 커밋>
 
-# 수집을 건드리지 않고 api만 교체(마이그레이션이 없는 변경일 때)
-IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --no-deps api
+# .env.prod를 고친 뒤 적용하기 — 태그 파일을 함께 주어야 지금 버전 그대로 다시 뜬다
+docker compose -f docker-compose.prod.yml --env-file .env.prod --env-file .deploy-tags up -d
 
 # DB 백업은 자동이다 — §11 참조. 수동으로 한 번 뜨려면:
 scripts/backup-db.sh
@@ -361,29 +357,37 @@ docker logs lostark-price-tracker-worker-1 2>&1 | grep -A 5 watchlist
 
 ```
 main push
- → backend  (./gradlew build — Testcontainers)      ┐ 게이트: 실패 시 배포 안 됨
- → frontend (npm ci && npm run build, tsc)           ┘
- → images   (arm64 app·web 빌드 → GHCR push: sha-<커밋> + latest)
+ → backend      (./gradlew build — Testcontainers)      ┐
+ → frontend     (npm ci && npm run build, tsc)           ├ 게이트: 실패 시 배포 안 됨
+ → deploy-files (caddy validate · shellcheck)            ┘
+ → changes  (이미지 버전 계산: 그 이미지에 들어가는 파일을 마지막으로 바꾼 커밋)
+ → images   (arm64 app·web 중 아직 없는 버전만 빌드 → GHCR push)
  → deploy   (DEPLOY_ENABLED=true 일 때):
-      Tailscale 접속(tag:ci) → VM SSH → compose · 백업 스크립트 scp
-      → IMAGE_TAG=sha-<커밋> docker compose pull
-         && up -d --wait worker        (worker만 교체하고 헬스 통과까지 대기, 마이그레이션 포함)
-         && up -d --remove-orphans     (api · caddy 교체)
-         && docker tag sha-<커밋> → latest (VM 로컬. IMAGE_TAG 없는 명령이 쓸 버전)
+      Tailscale 접속(tag:ci) → VM SSH → compose(.new) · 스크립트 scp
+      → scripts/deploy.sh <앱 태그> <화면 태그>  (VM에서 실행)
+           이미지 pull → worker 교체·헬스 대기(마이그레이션 포함) → api · caddy 교체 → 확인
+           성공: 새 버전을 "정상 버전"으로 기록, VM의 latest를 옮김
+           실패: 로그를 남기고 직전 정상 버전으로 되돌림 → job 실패
       → 공개 HTTPS 스모크(/actuator/health=UP · /api/health/collection=200)
 ```
 
-- **교체 순서**: 새 `worker`가 정상 기동해야 `api`를 바꾼다. 새 버전이 뜨지 못하면(마이그레이션 실패 등) 첫 번째 `up`이 실패하고 **이전 `api`가 계속 응답한다**. 대신 그동안 수집은 멈춰 있으므로 바로 고치거나 §10.4로 되돌린다.
+- **바뀐 것만 교체한다**: 앱과 화면의 태그가 따로다. 화면만 바꾼 배포는 `caddy`만 교체되고 수집과 조회는 이어진다. 테스트나 문서만 바꾼 머지는 배포하지 않는다.
+- **실패하면 자동으로 되돌린다**: "정상 버전"은 VM의 `docker-compose.prod.yml`과 `.deploy-tags`다. 새 버전은 `.new` 파일로 띄우고, 확인을 통과해야 이 두 파일을 바꾼다. 확인은 VM 안에서 공개 주소와 같은 도메인·인증서로 조회 서버, 수집 데이터, 화면을 모두 본다.
+- ⚠️ **DB는 되돌리지 않는다**: 이미지와 구성만 되돌아가고 새 마이그레이션은 남는다. 이전 앱은 자기가 모르는 마이그레이션이 있어도 뜨지만(Flyway 기본 설정), 쓰던 컬럼이 없어졌으면 동작하지 않는다. 아래 "추가만 한다" 규칙이 자동 롤백의 전제다.
+- **교체 순서**: 새 `worker`가 정상 기동해야 `api`를 바꾼다. 새 버전이 뜨지 못하면(마이그레이션 실패 등) 첫 번째 `up`이 실패하고 **이전 `api`가 계속 응답한다**. 수집은 이전 `worker`로 되돌아갈 때까지 멈춘다.
 - ⚠️ **두 단계를 `up -d` 한 번으로 합치지 않는다.** compose는 바뀐 컨테이너를 모두 내린 뒤 순서대로 띄운다. 한 번에 실행하면 `worker`가 뜨는 동안 `api`도 꺼져 있다(로컬 실측: 끊김 32초 → 두 단계로 나누면 13초).
 - **배포 직후 수집**: 이전 `worker`가 1분 안에 수집을 성공으로 끝냈으면 새 `worker`는 첫 수집을 건너뛴다. 두 번의 수집이 1분 안에 겹치면 API 한도를 넘기 때문이다. 로그에 `collection tick skipped`가 남고, 다음 수집은 10분 뒤다.
+- **`postgres`·`redis`는 배포가 받지 않는다**: 새 패치가 나온 날의 배포가 DB를 재시작시키지 않게 하기 위해서다. 올릴 때는 백업(§11)을 확인하고 직접 `docker compose -f docker-compose.prod.yml pull postgres redis`를 실행한 뒤, §9의 `up -d` 명령으로 적용한다.
 
 - **접근**: runner는 공개 SSH(22)가 아니라 **Tailscale tailnet 경유**로 VM에 SSH한다. 앱/레지스트리 시크릿은 CI에 넣지 않는다 — VM이 1회 `docker login ghcr.io`로 private 이미지를 pull한다.
-- **불변 이미지**: `sha-<커밋>` 태그로 배포·롤백. 재부팅하면 돌던 컨테이너가 같은 이미지로 다시 뜬다(§7). `IMAGE_TAG` 없는 수동 명령은 VM의 `latest`를 쓴다. `compose up`은 로컬에 이미 있는 `latest`를 새로 받지 않으므로, 배포가 끝날 때마다 CI가 VM의 `latest`를 방금 배포한 이미지로 옮긴다.
-- **마이그레이션은 추가만 한다(expand-only)**: 새 `worker`가 마이그레이션을 적용한 뒤 `api`가 교체될 때까지 **이전 `api`가 새 스키마 위에서 돈다**(첫 단계가 실패하면 고칠 때까지 계속). 이전 코드가 쓰는 컬럼을 지우거나 이름을 바꾸면 그동안 조회가 깨진다. 삭제는 그 컬럼을 쓰지 않는 버전이 배포된 뒤 따로 한다.
+- **불변 이미지**: `sha-<커밋>` 태그로 배포·롤백. 재부팅하면 돌던 컨테이너가 같은 이미지로 다시 뜬다(§7). 태그 없는 수동 명령은 VM의 `latest`를 쓴다. `compose up`은 로컬에 이미 있는 `latest`를 새로 받지 않으므로, 배포가 확인을 통과할 때마다 `deploy.sh`가 VM의 `latest`를 그 이미지로 옮긴다.
+- **마이그레이션은 추가만 한다(expand-only)**: 새 `worker`가 마이그레이션을 적용한 뒤 `api`가 교체될 때까지 **이전 `api`가 새 스키마 위에서 돈다**. 배포에 실패해 되돌아가면 이전 버전 전체가 새 스키마 위에서 돈다. 이전 코드가 쓰는 컬럼을 지우거나 이름을 바꾸면 그동안 조회가 깨진다. 삭제는 그 컬럼을 쓰지 않는 버전이 배포된 뒤 따로 한다.
 
 ### 10.1 정상 배포
 
 특별한 조작 없이 `main`에 push(또는 PR 머지)하면 위 흐름이 자동 실행된다. GitHub → **Actions** 탭에서 진행/성공을 본다. deploy job이 초록이면 스모크까지 통과한 것.
+
+앱과 화면의 버전은 `changes` job의 `Compute image versions` 단계에 나온다.
 
 ### 10.2 배포 상태 확인
 
@@ -393,6 +397,8 @@ main push
 # (VM) 무엇이 떠 있나 — 컨테이너 + 실제 이미지 태그
 docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml images        # app/web 이미지 태그(sha-<커밋>) 확인
+cat .deploy-tags                                        # 마지막으로 확인을 통과한 버전
+cat deploy.log                                          # 마지막 배포의 전체 기록
 docker inspect --format '{{.Config.Image}}' $(docker compose -f docker-compose.prod.yml ps -q api worker)
 
 # (외부) 공개 HTTPS 헬스
@@ -412,23 +418,19 @@ docker stats --no-stream                                     # 컨테이너별 �
 
 ### 10.4 롤백 (특정 sha 이미지로)
 
-배포가 나쁜 커밋을 올렸을 때, **이전 정상 커밋의 sha 태그**로 즉시 되돌린다:
+배포 중에 드러난 고장은 자동으로 되돌아간다. 확인은 통과했지만 나중에 문제를 발견했을 때 직접 되돌린다:
 
 ```bash
-# 이전 정상 커밋 짧은 SHA(7자) — git log 또는 GHCR 패키지 태그 목록에서 확인
 cd /opt/lostark-price-tracker
-IMAGE_TAG=sha-<이전정상커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull
-IMAGE_TAG=sha-<이전정상커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait --wait-timeout 300 worker
-IMAGE_TAG=sha-<이전정상커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
-docker tag ghcr.io/jongyeon2/lostark-app:sha-<이전정상커밋> ghcr.io/jongyeon2/lostark-app:latest   # 태그 없는 명령도 이 버전으로
-docker tag ghcr.io/jongyeon2/lostark-web:sha-<이전정상커밋> ghcr.io/jongyeon2/lostark-web:latest
-curl -fsS https://loaket.kr/actuator/health   # {"status":"UP"} 확인
+grep "지금:" deploy.log          # 마지막 배포 직전의 버전
+bash scripts/deploy.sh sha-<앱 커밋> sha-<화면 커밋>
 ```
 
-- ⚠️ **역할 분리(2026-12-29, P3) 이전 이미지로는 이 방법을 쓰지 않는다.** 옛 앱 이미지는 `APP_ROLE`을 몰라 두 컨테이너가 모두 수집하고, 옛 web 이미지는 없어진 `app` 서비스를 찾는다. 그 이전으로 되돌리려면 아래 (a)처럼 `git revert`로 compose까지 함께 되돌린다.
-- 역할 분리 자체를 `git revert`로 되돌렸다면, 배포가 끝난 뒤 VM에서 위의 `docker tag` 두 줄을 되돌린 커밋의 태그로 실행한다. 되돌린 CI에는 `latest`를 옮기는 단계가 없어서, 그대로 두면 `IMAGE_TAG` 없이 명령을 실행했을 때 `api`를 찾는 web 이미지가 `app`뿐인 구성에서 떠 API가 모두 502가 된다.
-- 위 수동 롤백은 **다음 `main` 배포 전까지만** 유지된다. 재부팅해도 롤백한 버전이 그대로 다시 뜬다(§7).
-- **지속 롤백**은 둘 중 하나: (a) 문제 커밋을 `git revert`해서 `main`에 push → CI가 깨끗한 forward 배포로 되돌림(권장), 또는 (b) `.env.prod`에 `IMAGE_TAG=sha-<이전정상커밋>`을 고정.
+- 자동 배포와 같은 스크립트라 확인과 자동 복구도 똑같이 한다. 한쪽만 되돌리려면 다른 쪽은 `.deploy-tags`에 있는 지금 태그를 그대로 적는다.
+- **데이터를 먼저 고쳐야 하는 배포가 있다.** 되돌릴 배포의 PR에서 "되돌리기 전에 실행할 SQL"을 확인한다.
+- 컨테이너 구성(`docker-compose.prod.yml`)은 지금 것을 그대로 쓴다. 구성까지 되돌려야 하면 문제 커밋을 `git revert`한다.
+- ⚠️ **역할 분리(2026-12-29, P3) 이전 이미지로는 되돌리지 않는다.** 옛 앱 이미지는 `APP_ROLE`을 몰라 두 컨테이너가 모두 수집하고, 옛 web 이미지는 없어진 `app` 서비스를 찾는다.
+- 수동 롤백은 **다음 `main` 배포 전까지만** 유지된다. 계속 되돌려 두려면 문제 커밋을 `git revert`해서 `main`에 머지한다.
 
 ### 10.5 배포 실패 진단 순서
 
@@ -438,10 +440,14 @@ GitHub → Actions → 실패한 run에서 **어느 job/step**이 붉은지부�
 2. **images 실패** → 이미지 빌드/GHCR push. Dockerfile 또는 `packages: write` 권한 확인.
 3. **deploy 실패** → 단계별로:
    - `Connect to Tailscale` → **§10.7 Tailscale 대응**.
-   - `Copy compose and backup script to VM` / `Pull image & restart` 의 SSH 실패(`Permission denied`/`timeout`) → 키(`SSH_PRIVATE_KEY`)·`VM_HOST`(tailnet IP)·VM `authorized_keys`·iptables 확인(**§10.8 SSH**). 복사만 `Permission denied`면 VM에서 `ls -ld /opt/lostark-price-tracker/scripts`로 배포 계정이 쓸 수 있는지 본다. 복사가 실패하면 컨테이너는 바뀌지 않는다.
-   - `Pull image & restart` 의 pull 실패(`unauthorized`/`denied`/`manifest unknown`) → **§10.6 GHCR 인증**.
-   - `Pull image & restart` 가 `container ...-worker-1 is unhealthy`로 실패 → 새 `worker`가 기동하지 못한 것. 이전 `api`는 계속 응답하지만 수집은 멈춰 있다. VM에서 `docker compose logs worker`(Flyway·DB 연결) 확인 후 **§10.4 롤백**.
-   - `Smoke test` 실패 → `worker`는 떴으나 `api`가 안 뜬 것. VM에서 `docker compose logs api`(DB 연결·포트) 확인. 회복 안 되면 **§10.4 롤백**.
+   - `Copy deploy files to VM` / `Deploy (roll back on failure)` 의 SSH 실패(`Permission denied`/`timeout`) → 키(`SSH_PRIVATE_KEY`)·`VM_HOST`(tailnet IP)·VM `authorized_keys`·iptables 확인(**§10.8 SSH**). 복사만 `Permission denied`면 VM에서 `ls -ld /opt/lostark-price-tracker/scripts`로 배포 계정이 쓸 수 있는지 본다. 복사가 실패하면 컨테이너는 바뀌지 않는다.
+   - `Deploy (roll back on failure)` 실패 → 마지막 줄의 `[deploy] ERROR`를 본다:
+     - `이미지를 받지 못했다` → 컨테이너는 바뀌지 않았다. **§10.6 GHCR 인증**.
+     - `직전 버전으로 되돌렸다` → **서비스는 정상이다.** 되돌리면서 실패한 버전의 컨테이너는 사라졌으므로 VM의 `/opt/lostark-price-tracker/deploy-failed.log`에서 원인을 찾는다(`worker`면 Flyway·DB 연결, `api`면 기동 오류, `caddy`면 설정). 고친 뒤 새 PR로 배포한다.
+     - `직전 버전으로도 되돌리지 못했다` → **서비스가 멈춰 있을 수 있다.** `docker compose -f docker-compose.prod.yml ps`와 `logs`로 DB·디스크처럼 두 버전에 공통인 원인을 먼저 본다(`df -h`, `docker compose … logs postgres`).
+     - `다른 배포가 진행 중이다` → 앞선 배포가 VM에서 아직 돌고 있다. 끝나면 job을 다시 실행한다.
+   - 중간에 연결이 끊기거나 job을 취소했다 → `deploy.sh`는 VM에서 끝까지 돈다. 결과는 `deploy.log`에 있다.
+   - `Smoke test` 실패 → VM 안에서는 정상인데 바깥에서 안 보이는 것이라 되돌리지 않는다. DNS·방화벽(§4)·인증서를 본다.
 
 ### 10.6 GHCR 인증 만료/실패 대응
 
@@ -451,10 +457,10 @@ GitHub → Actions → 실패한 run에서 **어느 job/step**이 붉은지부�
 
 ```bash
 echo <새_PAT> | docker login ghcr.io -u jongyeon2 --password-stdin   # read:packages 스코프
-IMAGE_TAG=sha-<배포된커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod pull   # 재확인
+docker compose -f docker-compose.prod.yml --env-file .env.prod --env-file .deploy-tags pull worker caddy   # 재확인
 ```
 
-  `IMAGE_TAG` 없이 `pull`하지 않는다. `latest`가 아직 승인하지 않은 최신 이미지로 바뀌어, 태그 없이 `up`을 실행하면 그 버전이 뜬다. classic PAT 만료 시 GitHub에서 재발급(read:packages). PAT는 **VM에만** 두고 CI/코드/문서에 넣지 않는다.
+  `.deploy-tags` 없이 `pull`하지 않는다. `latest`가 아직 승인하지 않은 최신 이미지로 바뀌어, 태그 없이 `up`을 실행하면 그 버전이 뜬다. classic PAT 만료 시 GitHub에서 재발급(read:packages). PAT는 **VM에만** 두고 CI/코드/문서에 넣지 않는다.
 
 ### 10.7 Tailscale 연결 실패 대응
 
@@ -741,7 +747,7 @@ COLLECTION_PING_URL: ${COLLECTION_PING_URL:-}
 
 ```bash
 cd /opt/lostark-price-tracker
-docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --no-deps --force-recreate worker
+docker compose -f docker-compose.prod.yml --env-file .env.prod --env-file .deploy-tags up -d --no-deps --force-recreate worker
 ```
 
 > 운영 compose 명령은 **항상 `--env-file .env.prod`와 `-f docker-compose.prod.yml`을 함께** 쓴다. `--no-deps`가 의존 서비스 동반 재생성을 막고, `--force-recreate`가 새 env를 확실히 반영한다. 재생성 후 컨테이너 안에 값이 들어갔는지 확인: `docker compose ... exec worker printenv COLLECTION_PING_URL`(값 자체를 남에게 보이는 화면에 띄우지 말 것).

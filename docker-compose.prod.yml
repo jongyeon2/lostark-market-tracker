@@ -1,5 +1,5 @@
 # Prod 스택(Phase 18) — Oracle Always Free VM 단일 박스. 운영은 GHCR 이미지 pull 기반으로 기동한다
-# (Phase 19 CI/CD). 배포 명령은 ci.yml의 deploy job에 있고 두 단계다(worker 먼저, 그다음 나머지 — 런북 §10).
+# (Phase 19 CI/CD). 배포와 롤백은 scripts/deploy.sh가 한다(worker 먼저, 그다음 나머지 — 런북 §10).
 # VM에서 소스 빌드하지 않는다(`--build` 없음). 아래 `build:` 블록은 오프라인 폴백.
 #
 # 보안 네트워킹(DEPLOY-03): worker·api·postgres·redis는 host 포트를 열지 않고(내부 `internal` 네트워크
@@ -16,8 +16,9 @@ x-app: &app
     context: .
     dockerfile: Dockerfile
   # CI(GitHub Actions)가 이 이미지를 GHCR에 push한다. VM은 완성 이미지만 받아 실행한다
-  # (4GB ARM에서 빌드 안 함). build: 는 로컬 폴백. IMAGE_TAG가 없으면 VM의 latest = 마지막으로 배포한 이미지.
-  image: ghcr.io/jongyeon2/lostark-app:${IMAGE_TAG:-latest}
+  # (4GB ARM에서 빌드 안 함). build: 는 로컬 폴백. 태그는 scripts/deploy.sh가 넣는다. 없으면 VM의 latest =
+  # 마지막으로 배포에 성공한 이미지. 앱과 화면의 태그가 따로라서 한쪽만 바뀌면 그쪽만 교체된다.
+  image: ghcr.io/jongyeon2/lostark-app:${APP_TAG:-latest}
   # 상한이 없으면 JVM 두 개가 각자 VM 전체 메모리를 기준으로 힙을 잡는다(Dockerfile의 MaxRAMPercentage).
   mem_limit: 768m
   depends_on:
@@ -25,6 +26,14 @@ x-app: &app
       condition: service_healthy
     redis:
       condition: service_healthy
+  # 배포가 이 헬스체크를 기다린다(deploy.sh의 `up --wait`). 앱이 뜨지 못하면 여기서 바로 알아채고 되돌린다.
+  # start_period 동안의 실패는 세지 않는다 — OCPU 1개라 기동이 느리다.
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/actuator/health"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 180s
   restart: unless-stopped
   networks: [internal]
   # ★ NO ports: — api는 caddy 경유로만 도달하고, worker는 외부에서 도달할 길이 없다.
@@ -48,14 +57,6 @@ services:
       APP_ROLE: worker
       # 수집 하트비트 데드맨 핑 URL(시크릿). 미설정이면 앱이 no-op → 감시만 꺼지고 수집은 정상.
       COLLECTION_PING_URL: ${COLLECTION_PING_URL:-}
-    # 배포가 이 헬스체크를 기다린다(ci.yml의 `up --wait worker`). start_period 동안의 실패는 세지 않는다 —
-    # OCPU 1개라 기동이 느리다.
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/actuator/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 180s
 
   api:
     <<: *app
@@ -102,7 +103,7 @@ services:
       context: frontend
       dockerfile: Dockerfile
     # web(프론트+Caddy) 이미지도 CI가 GHCR에 push, VM은 pull. build: 는 로컬 폴백.
-    image: ghcr.io/jongyeon2/lostark-web:${IMAGE_TAG:-latest}
+    image: ghcr.io/jongyeon2/lostark-web:${WEB_TAG:-latest}
     ports:
       - "80:80"
       - "443:443"
