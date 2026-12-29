@@ -200,7 +200,6 @@ npm run dev
 | GET    | `/api/items/{id}/prices`       | 기간별 시세       |
 | GET    | `/api/items/{id}/latest`       | 최신 시세        |
 | GET    | `/api/items/{id}/event-impact` | 이벤트 전후 가격 변화 |
-| GET    | `/api/gems`                    | 보석 시세        |
 | GET    | `/api/market/avatar`           | 아바타 시세       |
 | GET    | `/api/market/adventure`        | 모험의 서 시세     |
 | GET    | `/api/news`                    | 공식 소식        |

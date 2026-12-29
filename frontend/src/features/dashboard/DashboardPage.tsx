@@ -1,19 +1,15 @@
 import { useMemo, useState } from 'react'
 
-import { useGems, useItems } from '@/lib/queries'
+import { useItems } from '@/lib/queries'
 import { AsyncBoundary } from '@/components/state/AsyncBoundary'
-import { formatKst } from '@/lib/formatKst'
 import { sortByRole } from '@/features/_shared/roleGroup'
-import type { GemPrice } from '@/lib/schemas'
 
 import { CategoryNav } from './CategoryNav'
 import {
   deriveCategories,
   filterByCategory,
   firstCategoryId,
-  GEM_CATEGORY_ID,
 } from '@/features/_shared/categories'
-import { GemCard } from './GemCard'
 import { ItemCard } from './ItemCard'
 import { ItemImpactSection } from './ItemImpactSection'
 import { NewsPanel, NoticeRail } from './NewsPanel'
@@ -25,10 +21,8 @@ import { NewsPanel, NoticeRail } from './NewsPanel'
   non-empty leaves (각인서 딜러/서포터 + 재료 4 itemGroup — categories.ts is the single source). Picking a
   leaf filters the center list; selection is local useState only (A4 — YAGNI, no URL/router state).
 
-  Phase 28 (DASH-01): 보석 joins as a STANDALONE leaf and the /gems page is gone. Gems are not
-  TrackedItems — different API (useGems), no Id, no time series — so filterByCategory cannot reach
-  them; the center swaps its data source on GEM_CATEGORY_ID instead. Each source keeps its OWN
-  AsyncBoundary so a gem failure never blanks the items and vice-versa (D-07).
+  2부(2026-12-23): 1부 경매장 보석 leaf(useGems·GemCard)는 제거됐다 — 2부 보석은 거래소 일반 품목이라 재료 leaf로
+  들어온다.
 
   Phase 28 (DASH-02/DASH-03): the /impact page is gone too — clicking an item card now selects it and
   renders that item's event-impact directly BELOW the list, so you never navigate away from the item
@@ -62,11 +56,9 @@ import { NewsPanel, NoticeRail } from './NewsPanel'
 const ITEM_BOX_MAX_HEIGHT = 'lg:max-h-[628px] lg:overflow-y-auto'
 export function DashboardPage() {
   const { status, data, refetch } = useItems()
-  const gemsQuery = useGems()
 
   const sorted = useMemo(() => (data ? sortByRole(data) : []), [data])
-  const gems = gemsQuery.data?.gems ?? []
-  const categories = useMemo(() => deriveCategories(sorted, gems.length), [sorted, gems.length])
+  const categories = useMemo(() => deriveCategories(sorted), [sorted])
 
   // Local selection; default/fallback = first non-empty leaf. Deriving the EFFECTIVE id each render
   // (rather than syncing with useEffect) self-heals when a data change removes the picked category —
@@ -78,8 +70,7 @@ export function DashboardPage() {
   // 이벤트 영향 대상. 기본은 없음 — 카드를 눌러야 뜬다.
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null)
 
-  const isGems = selectedId === GEM_CATEGORY_ID
-  const visible = selectedId && !isGems ? filterByCategory(sorted, selectedId) : []
+  const visible = selectedId ? filterByCategory(sorted, selectedId) : []
 
   /*
     카테고리를 바꾸면 선택을 버린다. 안 그러면 재료를 보고 있는데 아래엔 각인서의 이벤트 영향이 남아
@@ -115,40 +106,33 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* 중앙 — [물품/보석 스크롤 박스] + [선택 물품의 이벤트 영향]. */}
+      {/* 중앙 — [물품 스크롤 박스] + [선택 물품의 이벤트 영향]. */}
       <div className="flex min-w-0 flex-col gap-6">
-        {isGems ? (
-          <GemSection gems={gems} query={gemsQuery} />
-        ) : (
-          <>
-            <div className={ITEM_BOX_MAX_HEIGHT}>
-              <AsyncBoundary
-                status={status}
-                isEmpty={(data?.length ?? 0) === 0}
-                onRetry={() => refetch()}
-              >
-                <div className="space-y-3">
-                  {visible.map((item) => (
-                    <ItemCard
-                      key={item.id}
-                      item={item}
-                      selected={item.id === selectedItemId}
-                      onSelect={setSelectedItemId}
-                    />
-                  ))}
-                </div>
-              </AsyncBoundary>
+        <div className={ITEM_BOX_MAX_HEIGHT}>
+          <AsyncBoundary
+            status={status}
+            isEmpty={(data?.length ?? 0) === 0}
+            onRetry={() => refetch()}
+          >
+            <div className="space-y-3">
+              {visible.map((item) => (
+                <ItemCard
+                  key={item.id}
+                  item={item}
+                  selected={item.id === selectedItemId}
+                  onSelect={setSelectedItemId}
+                />
+              ))}
             </div>
+          </AsyncBoundary>
+        </div>
 
-            {/* 보석 카테고리에선 렌더조차 안 한다 — 보석은 선택이 불가능하므로 안내 문구도 거짓이 된다. */}
-            {selectedItemId != null ? (
-              <ItemImpactSection itemId={selectedItemId} />
-            ) : (
-              <p className="text-muted-foreground text-sm">
-                물품을 선택하면 이벤트 전후 시세 변화가 여기에 표시됩니다.
-              </p>
-            )}
-          </>
+        {selectedItemId != null ? (
+          <ItemImpactSection itemId={selectedItemId} />
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            물품을 선택하면 이벤트 전후 시세 변화가 여기에 표시됩니다.
+          </p>
         )}
       </div>
 
@@ -158,36 +142,3 @@ export function DashboardPage() {
   )
 }
 
-/*
-  보석 블록. 헤딩이 무엇을 재는 값인지 말하므로 카드는 숫자만 말한다.
-
-  "1시간마다 갱신"이라고 쓰지 않는다: Phase 27이 시간당 기록 폴러를 켰지만 그건 DB에만 쓴다. 이 화면이
-  읽는 건 여전히 온디맨드 캐시라 아무도 안 보면 갱신되지 않는다 — 주기를 약속하면 거짓이 된다.
-  대신 기준 시각을 노출해 언제 기준 값인지 정직하게 알린다.
-*/
-function GemSection({ gems, query }: { gems: GemPrice[]; query: ReturnType<typeof useGems> }) {
-  const updatedAt = query.data?.updatedAt
-  return (
-    <section className="space-y-3">
-      <div className="space-y-0.5">
-        <h2 className="text-base font-semibold">현재 보석 시세값</h2>
-        {updatedAt ? (
-          <p className="text-muted-foreground text-sm">기준 시각 {formatKst(updatedAt)}</p>
-        ) : null}
-      </div>
-      <AsyncBoundary
-        status={query.status}
-        isEmpty={gems.length === 0}
-        onRetry={() => query.refetch()}
-        emptyHeading="보석 시세를 불러오지 못했어요"
-        emptyBody="잠시 후 다시 시도해 주세요."
-      >
-        <div className="space-y-3">
-          {gems.map((gem) => (
-            <GemCard key={`${gem.series}-${gem.level}`} gem={gem} />
-          ))}
-        </div>
-      </AsyncBoundary>
-    </section>
-  )
-}
