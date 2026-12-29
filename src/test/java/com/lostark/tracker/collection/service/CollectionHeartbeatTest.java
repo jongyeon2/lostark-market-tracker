@@ -21,12 +21,12 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
- * Locks the {@link CollectionHeartbeat} contract (design spec §4/§5/§7/§9): blank ping-url is a no-op,
- * the ping target is chosen by the {@code succeeded} count (not a status string), a failing ping is
- * swallowed (fail-open — it must never break the collection tick), and — the security regression —
- * the secret ping URL never reaches the logs. Pure MockRestServiceServer, no Docker/Spring context.
+ * {@link CollectionHeartbeat} 계약(설계 문서 §4/§5/§7/§9)을 고정한다. ping-url이 비어 있으면 아무 일도 하지 않고,
+ * ping 대상은 상태 문자열이 아니라 {@code succeeded} 건수로 정하며, ping 실패는 삼킨다(fail-open, 수집 틱을 절대
+ * 깨뜨리면 안 된다). 그리고 보안 회귀 방지로, 비밀 ping URL이 로그에 절대 남지 않는다. Docker나 Spring 컨텍스트
+ * 없이 순수 MockRestServiceServer만 쓴다.
  *
- * <p>The URL below is a fabricated placeholder, not a real ping secret.
+ * <p>아래 URL은 지어낸 임시 값이며 실제 ping 비밀값이 아니다.
  */
 class CollectionHeartbeatTest {
 
@@ -35,7 +35,7 @@ class CollectionHeartbeatTest {
     private record Fixture(CollectionHeartbeat heartbeat, MockRestServiceServer server) {
     }
 
-    /** Mirrors LostarkApiClientTest: bind the mock to a plain builder the component will build from. */
+    /** LostarkApiClientTest와 같은 방식: 컴포넌트가 사용할 일반 builder에 mock을 바인딩한다. */
     private Fixture fixture(String pingUrl) {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -64,10 +64,10 @@ class CollectionHeartbeatTest {
 
     @Test
     void blankPingUrl_makesNoHttpCall() {
-        Fixture f = fixture("");   // disabled
-        // No expectations registered: any outbound request would fail verification.
+        Fixture f = fixture("");   // 비활성
+        // 기대하는 요청을 등록하지 않았으므로, 외부 요청이 하나라도 나가면 검증에 실패한다.
         f.heartbeat().report(3);
-        f.server().verify();       // passes only because zero requests were made
+        f.server().verify();       // 요청이 0건이어야만 통과한다
     }
 
     @Test
@@ -95,7 +95,7 @@ class CollectionHeartbeatTest {
         Fixture f = fixture(BASE);
         f.server().expect(requestTo(BASE)).andRespond(withServerError());
 
-        // fail-open: a broken heartbeat must never propagate into the collection tick.
+        // fail-open: heartbeat가 고장 나도 수집 틱으로 절대 전파되면 안 된다.
         assertThatCode(() -> f.heartbeat().report(1)).doesNotThrowAnyException();
 
         f.server().verify();
@@ -104,18 +104,18 @@ class CollectionHeartbeatTest {
     @Test
     void pingUrl_neverAppearsInLogs() {
         Fixture f = fixture(BASE);
-        // I/O failure → RestClient wraps it in a ResourceAccessException whose message embeds the
-        // request URL ("I/O error on GET request for \"<url>\": ..."). This is exactly the §5 threat.
+        // I/O 실패 → RestClient가 이를 ResourceAccessException으로 감싸는데, 그 메시지에 요청 URL이 들어 있다("I/O
+        // error on GET request for \"<url>\": ..."). 바로 §5에서 말한 위협이다.
         f.server().expect(requestTo(BASE)).andRespond(withException(new IOException("Connection timed out")));
         ListAppender<ILoggingEvent> logs = attachLogCaptor();
 
         f.heartbeat().report(1);
 
-        assertThat(logs.list).isNotEmpty();               // it did log the failure...
+        assertThat(logs.list).isNotEmpty();               // 실패 자체는 로그에 남겼고...
         for (ILoggingEvent event : logs.list) {
             assertThat(event.getFormattedMessage()).doesNotContain(BASE);
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
-            assertThat(event.getThrowableProxy()).isNull();   // no stack trace (first line carries the URL)
+            assertThat(event.getThrowableProxy()).isNull();   // 스택 트레이스는 없다(첫 줄에 URL이 들어 있다)
         }
     }
 }

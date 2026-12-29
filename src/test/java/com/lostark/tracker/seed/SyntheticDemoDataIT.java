@@ -28,24 +28,22 @@ import java.time.ZoneOffset;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves the {@code seed} synthetic data yields the headline demo (DIST-03, ROADMAP success criteria
- * 2 & 4) end-to-end on Testcontainers: after {@link SyntheticDemoData#seed()}, the timeline read is
- * non-empty AND event-impact returns ≥1 event with {@code status:"ok"} and a non-null (real)
- * {@code change_rate} — not all {@code insufficient_data}. Also proves a second {@code seed()} is
- * idempotent (snapshot count unchanged).
+ * {@code seed} 합성 데이터가 핵심 데모를 만들어 낸다는 것(DIST-03, ROADMAP success criteria 2 & 4)을
+ * Testcontainers에서 처음부터 끝까지 증명한다. {@link SyntheticDemoData#seed()} 이후 타임라인 조회가 비어 있지
+ * 않고, 이벤트 영향도 전부 {@code insufficient_data}가 아니라 {@code status:"ok"}와 null이 아닌 (실제)
+ * {@code change_rate}를 가진 이벤트를 ≥1개 반환한다. 두 번째 {@code seed()}가 멱등이라는 것(스냅샷 수 그대로)도
+ * 증명한다.
  *
- * <p>Runs under the {@code test} profile, where {@code WatchlistSeeder} is inactive
- * ({@code @Profile({dev,seed})}), so the test creates its own active item fixture and drives
- * {@code seed()} directly. The query window is derived from the SAME {@link Clock} the seeder
- * uses, so it always covers the synthetic span regardless of wall-clock time.
+ * <p>{@code WatchlistSeeder}가 비활성인({@code @Profile({dev,seed})}) {@code test} 프로필에서 실행되므로, 활성 품목
+ * 픽스처를 직접 만들고 {@code seed()}를 직접 호출한다. 조회 기간은 시더가 쓰는 것과 같은 {@link Clock}에서
+ * 구하므로, 실제 시각과 관계없이 항상 합성 구간을 포함한다.
  *
- * <p>🔑 That clock is FROZEN per test ({@link #frozenClock}), not the application's
- * {@code Clock.systemUTC()} bean. {@link SyntheticDemoData#seed()} re-derives its 10-minute tick
- * grid from the clock on EVERY call, so two {@code seed()} calls that straddle a grid boundary
- * compute different grids and the second one writes a NEW tick — breaking the idempotence the two
- * double-seed tests below assert. That is not hypothetical: CI failed at exactly
- * {@code 05:30:00.785Z} (quick-260723-kcs). {@code WatchlistSeederIT} pins the clock for the same
- * reason (quick-260713-mur); this class was missed at the time.
+ * <p>🔑 그 시계는 앱의 {@code Clock.systemUTC()} 빈이 아니라 테스트마다 멈춰 둔 시계({@link #frozenClock})다.
+ * {@link SyntheticDemoData#seed()}는 호출할 때마다 시계에서 10분 틱 격자를 다시 구한다. 그래서 두 {@code seed()}
+ * 호출이 격자 경계를 걸치면 서로 다른 격자를 계산하고 두 번째 호출이 새 틱을 써서, 아래 두 번 시드하는 테스트 두
+ * 개가 확인하는 멱등성이 깨진다. 가정이 아니라 실제로 CI가 정확히 {@code 05:30:00.785Z}에
+ * 실패했다(quick-260723-kcs). {@code WatchlistSeederIT}도 같은 이유로 시계를 고정하는데(quick-260713-mur), 당시 이
+ * 클래스는 빠뜨렸다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -61,28 +59,27 @@ class SyntheticDemoDataIT extends PostgresRedisContainers {
     GameEventRepository gameEventRepository;
     @Autowired
     CollectionRunRepository collectionRunRepository;
-    /** The application clock ({@code Clock.systemUTC()}) — only used to source the frozen instant. */
+    /** 앱의 시계({@code Clock.systemUTC()}). 멈춘 시각을 얻는 데만 쓴다. */
     @Autowired
     Clock appClock;
 
     /**
-     * The application clock frozen at the start of each test. Freezing (rather than moving the tests
-     * to some fixed past date) keeps the seeded data where it has always been — around real "now" —
-     * so the timeline window and the stale-run ordering below still mean what they meant before;
-     * it only removes the grid-boundary race. See the class javadoc.
+     * 각 테스트 시작 시점에 멈춘 앱 시계. (테스트를 과거의 고정 날짜로 옮기지 않고) 시계를 멈추면 시드 데이터가 늘
+     * 있던 자리, 즉 실제 "지금" 근처에 남는다. 그래서 아래의 타임라인 기간과 오래된 실행의 순서가 예전과 같은
+     * 의미를 유지하고, 격자 경계 경합만 사라진다. 클래스 javadoc 참고.
      */
     Clock frozenClock;
 
-    /** The subject, rebuilt per test on {@link #frozenClock} instead of the autowired bean. */
+    /** 테스트 대상. 주입받은 빈 대신 테스트마다 {@link #frozenClock}으로 새로 만든다. */
     SyntheticDemoData syntheticDemoData;
 
     @BeforeEach
     void clean() {
-        // FK order: child snapshots first, then items, then events (mirrors the read ITs).
+        // FK 순서: 자식 스냅샷 먼저, 그다음 품목, 그다음 이벤트(조회 IT와 동일).
         priceSnapshotRepository.deleteAll();
         trackedItemRepository.deleteAll();
         gameEventRepository.deleteAll();
-        // collection_run has no FK to the above — clear it so each test starts from a known run history.
+        // collection_run은 위 테이블들과 FK가 없다. 각 테스트가 알려진 실행 이력에서 시작하도록 비운다.
         collectionRunRepository.deleteAll();
 
         frozenClock = Clock.fixed(Instant.now(appClock), ZoneOffset.UTC);
@@ -98,7 +95,7 @@ class SyntheticDemoDataIT extends PostgresRedisContainers {
         assertThat(summary.snapshots()).isPositive();
         assertThat(summary.events()).isGreaterThanOrEqualTo(2);
 
-        // Timeline: a window derived from the seeder's own clock, comfortably bracketing the 8-day span.
+        // 타임라인: 시더의 시계에서 구한 기간으로, 8일 구간을 넉넉히 감싼다.
         OffsetDateTime now = OffsetDateTime.now(frozenClock);
         ResponseEntity<TimelineResponse> timeline = rest.getForEntity(
                 "/api/items/{id}/prices?from={from}&to={to}", TimelineResponse.class,
@@ -107,7 +104,7 @@ class SyntheticDemoDataIT extends PostgresRedisContainers {
         assertThat(timeline.getBody()).isNotNull();
         assertThat(timeline.getBody().snapshots()).isNotEmpty();
 
-        // Event-impact: ≥1 event with a real (non-null) change_rate and status "ok" — the §2 demo.
+        // 이벤트 영향: 실제(null이 아닌) change_rate와 상태 "ok"를 가진 이벤트가 ≥1개. §2의 데모다.
         ResponseEntity<EventImpactResponse> impact = rest.getForEntity(
                 "/api/items/{id}/event-impact?window={w}", EventImpactResponse.class, item.getId(), 24);
         assertThat(impact.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -118,7 +115,7 @@ class SyntheticDemoDataIT extends PostgresRedisContainers {
                     assertThat(e.status()).isEqualTo("ok");
                     assertThat(e.changeRate()).isNotNull();
                 });
-        // The "ok" event must carry a genuine, non-zero correlation (proves distinct pre/post anchors).
+        // "ok" 이벤트는 실제로 0이 아닌 상관을 가져야 한다(전/후 기준점이 서로 다름을 증명).
         EventImpactItem ok = impact.getBody().events().stream()
                 .filter(e -> "ok".equals(e.status()))
                 .findFirst().orElseThrow();
@@ -138,9 +135,9 @@ class SyntheticDemoDataIT extends PostgresRedisContainers {
         syntheticDemoData.seed();
         long afterSecond = priceSnapshotRepository.count();
 
-        // Per-tick existsBy guard + event count() guard make a second run a no-op — but only within
-        // ONE tick, which is why the clock is frozen (class javadoc). seed() is a "top up the grid"
-        // seeder: a later tick producing a new row is CORRECT behaviour, not a bug to assert against.
+        // 틱별 existsBy 가드와 이벤트 count() 가드 덕분에 두 번째 실행은 아무 일도 하지 않는다. 단, 같은 틱
+        // 안에서만 그렇고 그래서 시계를 멈춘다(클래스 javadoc). seed()는 "격자를 채워 넣는" 시더이므로, 더 나중
+        // 틱이 새 행을 만드는 것은 올바른 동작이지 막아야 할 버그가 아니다.
         assertThat(afterSecond).isEqualTo(afterFirst);
         assertThat(gameEventRepository.count()).isEqualTo(2);
     }
@@ -149,7 +146,7 @@ class SyntheticDemoDataIT extends PostgresRedisContainers {
     void seedWritesSuccessRunThatBeatsAStalePersistedAuthErrorRun() {
         trackedItemRepository.save(new TrackedItem("9001", "데모 아이템", "50010"));
 
-        // A stale keyless AUTH_ERROR run left in a persisted volume — the very face seed must override.
+        // 볼륨에 남아 있던 키 없는 AUTH_ERROR 실행. 시드가 덮어야 하는 바로 그 상태다.
         OffsetDateTime now = OffsetDateTime.now(frozenClock);
         CollectionRun stale = new CollectionRun(now.minusHours(1), now.minusHours(1), 12, 0, 12, "FAILED");
         stale.setSummaryMessage("AUTH_ERROR");
@@ -157,7 +154,7 @@ class SyntheticDemoDataIT extends PostgresRedisContainers {
 
         syntheticDemoData.seed();
 
-        // The newest run (startedAt=gridNow) must now be the synthetic SUCCESS — what the health card reads.
+        // 이제 가장 최근 실행(startedAt=gridNow)은 합성 SUCCESS여야 한다. 상태 카드가 읽는 값이다.
         CollectionRun latest = collectionRunRepository.findTopByOrderByStartedAtDesc().orElseThrow();
         assertThat(latest.getStatus()).isEqualTo("SUCCESS");
         assertThat(latest.getItemsAttempted()).isEqualTo(1);
@@ -165,9 +162,9 @@ class SyntheticDemoDataIT extends PostgresRedisContainers {
         assertThat(latest.getItemsFailed()).isZero();
         assertThat(latest.getSummaryMessage()).isNull();
 
-        // Idempotent on the same 10-minute grid: a second seed() adds no duplicate SUCCESS run.
-        // "the same grid" is guaranteed by the frozen clock, not by luck (class javadoc).
+        // 같은 10분 격자에서 멱등: 두 번째 seed()가 SUCCESS 실행을 중복으로 추가하지 않는다. "같은 격자"는 운이
+        // 아니라 멈춘 시계가 보장한다(클래스 javadoc).
         syntheticDemoData.seed();
-        assertThat(collectionRunRepository.count()).isEqualTo(2); // stale FAILED + one synthetic SUCCESS
+        assertThat(collectionRunRepository.count()).isEqualTo(2); // 오래된 FAILED + 합성 SUCCESS 하나
     }
 }

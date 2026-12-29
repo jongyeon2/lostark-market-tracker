@@ -29,9 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Proves the locked 4-table model end-to-end on real Postgres (Testcontainers):
- * DATA-01 (UNIQUE idempotency), DATA-02 (TIMESTAMPTZ UTC round-trip), DATA-03 (item insert/read
- * via real HTTP), DATA-04 (collection_run record).
+ * 확정한 4개 테이블 모델을 실제 Postgres(Testcontainers)에서 처음부터 끝까지 증명한다: DATA-01(UNIQUE 멱등성),
+ * DATA-02(TIMESTAMPTZ UTC 왕복), DATA-03(실제 HTTP를 통한 품목 삽입/조회), DATA-04(collection_run 기록).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -54,7 +53,7 @@ class SchemaRoundTripIT extends PostgresRedisContainers {
 
     @BeforeEach
     void clean() {
-        // Child first (FK), then parents. Tests are not @Transactional (RANDOM_PORT server thread).
+        // 자식(FK)을 먼저 지우고 부모를 지운다. 테스트는 @Transactional이 아니다(RANDOM_PORT 서버 스레드).
         priceSnapshotRepository.deleteAll();
         trackedItemRepository.deleteAll();
         collectionRunRepository.deleteAll();
@@ -64,8 +63,8 @@ class SchemaRoundTripIT extends PostgresRedisContainers {
     void itemInsertedAndReadBackViaHttp() {
         TrackedItemRequest request = new TrackedItemRequest("66130141", "아비도스 융화 재료", "ENHANCEMENT");
 
-        // Item create moved behind /api/admin/items (D-04); send the X-Admin-Secret header so this
-        // round-trip survives the 04-02 gate unchanged. The GET read-back stays on the public surface.
+        // 품목 생성은 /api/admin/items 뒤로 옮겨졌다(D-04). X-Admin-Secret 헤더를 보내 이 왕복 테스트가 04-02
+        // 게이트 이후에도 그대로 동작하게 한다. GET으로 다시 읽는 쪽은 공개 API를 그대로 쓴다.
         ResponseEntity<TrackedItemResponse> created = restTemplate.exchange(
                 "/api/admin/items", HttpMethod.POST,
                 AdminAuth.entity(request, adminSecret), TrackedItemResponse.class);
@@ -88,7 +87,7 @@ class SchemaRoundTripIT extends PostgresRedisContainers {
     @Test
     void timestamptzRoundTripsAsUtcInstant() {
         TrackedItem item = trackedItemRepository.save(new TrackedItem("utc-1", "UTC item", "ENHANCEMENT"));
-        // 2026-01-01T15:00Z == 2026-01-02 00:00 KST — a KST-midnight boundary that would expose an off-by-9h bug.
+        // 2026-01-01T15:00Z == 2026-01-02 00:00 KST. 9시간 오차 버그가 있으면 드러나는 KST 자정 경계다.
         OffsetDateTime collectedAt = OffsetDateTime.of(2026, 1, 1, 15, 0, 0, 0, ZoneOffset.UTC);
         OffsetDateTime fetchedAt = OffsetDateTime.of(2026, 1, 1, 15, 0, 7, 0, ZoneOffset.UTC);
 
@@ -107,7 +106,7 @@ class SchemaRoundTripIT extends PostgresRedisContainers {
 
         priceSnapshotRepository.saveAndFlush(new PriceSnapshot(item, tick, 100L, tick));
 
-        // Same (tracked_item_id, collected_at) -> DB UNIQUE violation (DATA-01 idempotency).
+        // 같은 (tracked_item_id, collected_at) -> DB UNIQUE 위반(DATA-01 멱등성).
         assertThrows(DataIntegrityViolationException.class, () ->
                 priceSnapshotRepository.saveAndFlush(new PriceSnapshot(item, tick, 200L, tick)));
     }

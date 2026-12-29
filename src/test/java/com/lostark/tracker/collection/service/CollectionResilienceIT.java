@@ -31,9 +31,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Proves the resilience layer end-to-end (COLL-04 retry half + COLL-05, Success Criteria 3/4):
- * 429 retry-then-success, 429-beyond-max skip + RATE_LIMITED marker, 5xx partial-failure isolation
- * (PARTIAL_SUCCESS), and 401 fatal-auth convergence with an AUTH_ERROR marker that carries no key.
+ * 복원력 계층을 처음부터 끝까지 증명한다(COLL-04 재시도 부분 + COLL-05, Success Criteria 3/4): 429 재시도 후 성공,
+ * 429 상한 초과 시 건너뛰기 + RATE_LIMITED 마커, 5xx 부분 실패 격리(PARTIAL_SUCCESS), 키를 담지 않은 AUTH_ERROR
+ * 마커로 끝나는 401 치명적 인증 오류 수렴.
  */
 @SpringBootTest
 class CollectionResilienceIT extends PostgresRedisContainers {
@@ -58,7 +58,7 @@ class CollectionResilienceIT extends PostgresRedisContainers {
     private static final OffsetDateTime COLLECTED_AT = OffsetDateTime.parse("2026-06-22T10:30:00Z");
 
     private PriceCollector collector() {
-        // perCall 5s leaves room for the bounded retry's backoff; overall 8s backstop.
+        // perCall 5초는 유한 재시도의 백오프가 들어갈 여유이고, 전체 8초는 안전장치다.
         return new PriceCollector(itemFetchService, trackedItemRepository, priceSnapshotRepository,
                 collectionRunRepository, latestPriceCache, backfillCaptureService,
                 mock(CollectionHeartbeat.class), Clock.fixed(FIXED, ZoneOffset.UTC), 5, 8);
@@ -101,7 +101,7 @@ class CollectionResilienceIT extends PostgresRedisContainers {
     void rateLimitedBeyondMaxSkipsItemAndMarksRun() {
         seed("1001", "itemA");
         when(apiClient.searchMarketItems(eq("50010"), eq("itemA")))
-                .thenThrow(new RateLimitedApiException("429", null)); // always
+                .thenThrow(new RateLimitedApiException("429", null)); // 항상
 
         collector().collectTick();
 
@@ -117,13 +117,13 @@ class CollectionResilienceIT extends PostgresRedisContainers {
         seed("1001", "itemA");
         seed("1002", "itemB");
         when(apiClient.searchMarketItems(eq("50010"), eq("itemA")))
-                .thenThrow(new TransientApiException("503")); // always -> exhausts retries
+                .thenThrow(new TransientApiException("503")); // 항상 실패 -> 재시도 소진
         when(apiClient.searchMarketItems(eq("50010"), eq("itemB")))
                 .thenReturn(oneItem(1002, 200));
 
         collector().collectTick();
 
-        assertThat(priceSnapshotRepository.findAll()).hasSize(1); // only B
+        assertThat(priceSnapshotRepository.findAll()).hasSize(1); // B만
         CollectionRun run = latestRun();
         assertThat(run.getItemsAttempted()).isEqualTo(2);
         assertThat(run.getItemsSucceeded()).isEqualTo(1);
@@ -142,7 +142,7 @@ class CollectionResilienceIT extends PostgresRedisContainers {
         assertThat(priceSnapshotRepository.findAll()).isEmpty();
         CollectionRun run = latestRun();
         assertThat(run.getStatus()).isEqualTo("FAILED");
-        // Categorical marker only — never the key/Authorization header (D-08).
+        // 분류 마커만 담는다. 키나 Authorization 헤더는 절대 담지 않는다(D-08).
         assertThat(run.getSummaryMessage()).isEqualTo("AUTH_ERROR");
     }
 }

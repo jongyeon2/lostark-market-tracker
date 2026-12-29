@@ -18,9 +18,8 @@ import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins the storage contract of the backfill daily-average layer (Phase 17.4, plan 01) on
- * Testcontainers PostgreSQL: idempotent upsert (refresh, not duplicate), per-source coexistence,
- * and the inclusive ascending window finder. No real API / API key is used.
+ * 백필 일별 평균 계층(Phase 17.4, plan 01)의 저장 계약을 Testcontainers PostgreSQL에서 고정한다: 멱등 upsert(중복이
+ * 아니라 갱신), 소스별 공존, 양 끝을 포함하는 오름차순 기간 조회. 실제 API나 API 키는 쓰지 않는다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -37,9 +36,9 @@ class ItemDailyStatRepositoryIT extends PostgresRedisContainers {
 
     @BeforeEach
     void clean() {
-        // Only clear this plan's own additive table; never touch price_snapshot (Core Value guard) or
-        // do a global tracked_item wipe (other tests' price_snapshot rows FK-block it on the shared
-        // Testcontainers DB). A per-run-unique external_item_id sidesteps the V3 uniqueness constraint.
+        // 이 계획에서 추가한 테이블만 비운다. price_snapshot은 절대 건드리지 않고(Core Value 가드) tracked_item
+        // 전체 삭제도 하지 않는다(공유 Testcontainers DB에서는 다른 테스트의 price_snapshot 행이 FK로 막는다).
+        // 실행마다 고유한 external_item_id로 V3 유니크 제약을 피한다.
         itemDailyStatRepository.deleteAll();
         String externalId = "IDS-IT-" + System.nanoTime();
         itemId = trackedItemRepository.save(new TrackedItem(externalId, "융화 재료", "50010")).getId();
@@ -47,16 +46,16 @@ class ItemDailyStatRepositoryIT extends PostgresRedisContainers {
 
     @AfterEach
     void tidy() {
-        // item_daily_stats is a NEW child of tracked_item on the shared Testcontainers DB; leaving rows
-        // behind would FK-block every other IT's tracked_item.deleteAll(). Clear our table and drop the
-        // per-test seed by id (safe: no children remain after the deleteAll above).
+        // item_daily_stats는 공유 Testcontainers DB에서 tracked_item의 새로운 자식이다. 행을 남기면 다른 모든 IT의
+        // tracked_item.deleteAll()이 FK로 막힌다. 우리 테이블을 비우고 테스트별 시드는 id로 지운다(위의 deleteAll
+        // 이후 자식이 없으므로 안전하다).
         itemDailyStatRepository.deleteAll();
         trackedItemRepository.deleteById(itemId);
     }
 
     @Test
     void upsertIsIdempotent_sameKeyRefreshesInPlaceInsteadOfDuplicating() {
-        // Same (item, date, source), two different avg_prices -> exactly one row, holding the LAST value.
+        // 같은 (품목, 날짜, 소스)에 서로 다른 avg_price 두 번 -> 마지막 값을 담은 행이 정확히 하나.
         itemDailyStatRepository.upsertDailyStat(itemId, TODAY, new BigDecimal("100.0000"),
                 DailyStatSource.YDAY_AVG.name());
         itemDailyStatRepository.upsertDailyStat(itemId, TODAY, new BigDecimal("200.0000"),
@@ -85,7 +84,7 @@ class ItemDailyStatRepositoryIT extends PostgresRedisContainers {
 
     @Test
     void sameItemAndDate_differentSource_coexistAsTwoRows() {
-        // The source column disambiguates provenance: YDAY_AVG and DETAIL_STATS are distinct rows.
+        // source 컬럼이 출처를 구분한다. YDAY_AVG와 DETAIL_STATS는 서로 다른 행이다.
         itemDailyStatRepository.upsertDailyStat(itemId, TODAY, new BigDecimal("147007.4000"),
                 DailyStatSource.YDAY_AVG.name());
         itemDailyStatRepository.upsertDailyStat(itemId, TODAY, new BigDecimal("150000.0000"),
@@ -99,7 +98,7 @@ class ItemDailyStatRepositoryIT extends PostgresRedisContainers {
 
     @Test
     void windowFinderReturnsInclusiveAscendingSubset() {
-        // Seed three days; query [today-2, today-1] -> exactly the first two, ascending, today excluded.
+        // 사흘 치를 시드하고 [오늘-2, 오늘-1]을 조회 -> 정확히 앞의 이틀, 오름차순, 오늘은 제외.
         itemDailyStatRepository.upsertDailyStat(itemId, TODAY.minusDays(2), new BigDecimal("10"),
                 DailyStatSource.YDAY_AVG.name());
         itemDailyStatRepository.upsertDailyStat(itemId, TODAY.minusDays(1), new BigDecimal("20"),

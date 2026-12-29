@@ -13,9 +13,10 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * 기동 시 선별한 워치리스트를 {@code tracked_item}에 시드한다(D-01/D-02). 멱등: 항목마다 {@code external_item_id}로
- * upsert하므로 다시 실행해도 중복이 생기지 않는다. {@code dev}/{@code seed} 프로필에서 활성화되고
- * {@code test}에서는 절대 활성화되지 않는다(통합 테스트는 자체 픽스처를 넣는다).
+ * 기동 시 선별한 워치리스트를 {@code tracked_item}에 시드한다(D-01/D-02). 멱등: 항목마다
+ * {@code (external_item_id, trade_remain_count)}로 upsert하므로(V11) 다시 실행해도 중복이 생기지 않는다.
+ * {@code dev}/{@code seed} 프로필에서 활성화되고 {@code test}에서는 절대 활성화되지 않는다(통합 테스트는 자체
+ * 픽스처를 넣는다).
  *
  * <p>각 항목은 (CategoryCode = {@code category}, ItemName = {@code displayName})인 {@code POST /markets/items}
  * 호출에 대응하고, 응답은 {@code Id == externalItemId}로 다시 맞춘다(D-05). 그래서 {@code category}에는 라벨이
@@ -25,10 +26,11 @@ import java.util.stream.Stream;
  * 스파이크(12-/17.1-/21-SPIKE-FINDINGS.md)로 확정한 조회용 부가 정보를 담는다: {@code iconUrl}(CDN 기본 경로 +
  * 실측한 파일명), {@code itemGroup}(성장재료/생활재료/보석/주문서/아크그리드젬/각인서 — 1부 재련 그룹은 2부
  * 개편으로 제거, V10), {@code roleGroup}({@code MATERIAL}/{@code DEALER}/{@code SUPPORT}). 아래 88개 항목은 모두
- * 스파이크로 확인한 실제 {@code Id}와 {@code Icon}이며 임시 값은 없다. 유물 각인서 18종은 {@code use_9_25.png}를
- * 공유하므로(각인별이 아니라 등급 공통 그림) Phase 14는 항상 이름으로 표시한다(D-06). 재료 35종은 재련보조
- * 업화·전율 그룹을 빼면 아이콘이 서로 다르다(야금술/재봉술 업화 [15-18]·[19-20]·전율 [12-15]·[16-19]는
- * use_12_218/219를 공유하므로 이름으로 표시). NOTE(domain, quick-260714): item_group=상급재련은 상급 재련 전용
+ * 스파이크로 확인한 실제 {@code Id}와 {@code Icon}이며 임시 값은 없다. 유물 각인서 20종은 {@code use_9_25.png}를
+ * 공유하므로(각인별이 아니라 등급 공통 그림) Phase 14는 항상 이름으로 표시한다(D-06). 재료 23종은 거래 조건만 다른
+ * 에스더의 기운 2개를 빼면 아이콘이 서로 다르고, 주문서는 같은 부위·등급의 거래 조건 3종이 아이콘을 공유한다.
+ *
+ * <p>NOTE(domain, quick-260714): DB에 비활성으로 남은 1부 그룹(V10)의 분류 기준. item_group=상급재련은 상급 재련 전용
  * 재료(장인의 야금술/재봉술 1~4단계)만; 업화 계열은 일반 재련 성공률 보조, 숨결은 상급·일반 겸용이라 둘 다
  * item_group=재련보조로 분류한다.
  *
@@ -94,7 +96,7 @@ public class WatchlistSeeder implements ApplicationRunner {
 
     // WATCHLIST = CURATED 43 + scrolls() 45 = 88. CURATED는 스파이크로 확인해 선별한 43종이다: 1부 유지
     // 24종(12-/17.1-/21-/22b-/quick-260714-/quick-260811-SPIKE-FINDINGS, 2부에서 제거된 1부 재련 품목 29종 제외 —
-    // V10) + 2부 17종(docs/renewal/part2-domain.md §6.2).
+    // V10) + 2부 17종(docs/renewal/part2-domain.md §6.2) + 에스더의 기운 2[거래 조건별].
     // 재료 23종(성장재료 8 + 에스더의 기운 2[거래 조건별] + 생활재료 1 + 보석 6 + 아크그리드젬 6) + 딜러 각인서
     // 13종 + 서포터 각인서 7종. 현재 T4 메타에서 변동성과 가치가 높은 스펙업 품목을 세 역할군에 걸쳐 골랐다. 전부
     // 쏟아 넣은 것이 아니라 판단해서 고른 목록이다.

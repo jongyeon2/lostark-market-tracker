@@ -22,11 +22,10 @@ import java.time.OffsetDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves {@code GET /api/items/{id}/prices?from=&to=} end-to-end (API-03, Success Criterion 3) on
- * Testcontainers: two distinct arrays (D-04), inclusive event overlap on the {@code to} boundary
- * with a just-after-{@code to} event excluded (D-05), ascending snapshots, UTC boundaries that
- * round-trip without a 9h shift (D-11), a 404 for a missing item, and a 200 with empty arrays for a
- * valid-but-empty window (D-13 empty-range half).
+ * {@code GET /api/items/{id}/prices?from=&to=}를 Testcontainers에서 처음부터 끝까지 증명한다(API-03, Success
+ * Criterion 3): 서로 다른 두 배열(D-04), {@code to} 경계의 이벤트는 포함하고 {@code to} 직후 이벤트는 제외(D-05),
+ * 오름차순 스냅샷, 9시간 밀림 없이 왕복하는 UTC 경계(D-11), 품목이 없으면 404, 유효하지만 비어 있는 기간은 빈
+ * 배열을 담은 200(D-13의 빈 범위 부분).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class TimelinePricesIT extends PostgresRedisContainers {
@@ -40,7 +39,7 @@ class TimelinePricesIT extends PostgresRedisContainers {
     @Autowired
     TrackedItemRepository trackedItemRepository;
 
-    // 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z; a 3-hour window.
+    // 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z. 3시간짜리 기간이다.
     private static final OffsetDateTime FROM = OffsetDateTime.parse("2026-06-21T15:00:00Z");
     private static final OffsetDateTime TO = OffsetDateTime.parse("2026-06-21T18:00:00Z");
 
@@ -54,12 +53,12 @@ class TimelinePricesIT extends PostgresRedisContainers {
     @Test
     void timelineReturnsTwoArraysWithInclusiveOverlapAndAscendingSnapshots() {
         TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));
-        // Out-of-order inserts to prove ascending output ordering.
+        // 오름차순 출력을 증명하려고 순서를 섞어 삽입한다.
         snap(item, TO, 40);
         snap(item, FROM, 20);
         snap(item, OffsetDateTime.parse("2026-06-21T16:30:00Z"), 30);
-        snap(item, OffsetDateTime.parse("2026-06-21T18:01:00Z"), 50); // outside -> excluded
-        // Event exactly on `to` included; one just after `to` excluded (inclusive, D-05).
+        snap(item, OffsetDateTime.parse("2026-06-21T18:01:00Z"), 50); // 기간 밖 -> 제외
+        // 정확히 `to`인 이벤트는 포함, `to` 직후 이벤트는 제외(경계 포함, D-05).
         evt(TO, "onTo");
         evt(OffsetDateTime.parse("2026-06-21T18:01:00Z"), "after");
 
@@ -68,11 +67,11 @@ class TimelinePricesIT extends PostgresRedisContainers {
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
         TimelineResponse body = resp.getBody();
         assertThat(body).isNotNull();
-        // Snapshots: in-window only, ascending by collected_at (20 -> 30 -> 40).
+        // 스냅샷: 기간 안의 것만, collected_at 오름차순(20 -> 30 -> 40).
         assertThat(body.snapshots()).extracting(p -> p.minPrice()).containsExactly(20L, 30L, 40L);
-        // The on-`from` boundary snapshot round-trips as the SAME UTC instant (off-by-9h guard, D-11).
+        // `from` 경계의 스냅샷이 같은 UTC 시각 그대로 왕복한다(9시간 오차 가드, D-11).
         assertThat(body.snapshots().get(0).collectedAt().toInstant()).isEqualTo(FROM.toInstant());
-        // Events: independent array, inclusive on `to`, excludes just-after.
+        // 이벤트: 독립된 배열이며 `to`는 포함, 직후는 제외.
         assertThat(body.events()).extracting(e -> e.title()).containsExactly("onTo");
         assertThat(body.events().get(0).occurredAt().toInstant()).isEqualTo(TO.toInstant());
     }
@@ -90,7 +89,7 @@ class TimelinePricesIT extends PostgresRedisContainers {
     @Test
     void validButEmptyWindowReturns200WithEmptyArrays() {
         TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));
-        // Item exists but has no snapshots/events in (or out of) the window.
+        // 품목은 있지만 기간 안에도 밖에도 스냅샷/이벤트가 없다.
 
         ResponseEntity<TimelineResponse> resp = getTimeline(item.getId(), FROM, TO);
 

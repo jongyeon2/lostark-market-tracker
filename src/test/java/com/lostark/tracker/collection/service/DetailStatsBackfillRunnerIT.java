@@ -28,11 +28,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins the detail-Stats backfill (Phase 17.4, plan 03; scope corrected by quick 260707-tzj) on
- * Testcontainers: only AvgPrice&gt;0 days upsert as DETAIL_STATS, re-running stays idempotent, and
- * engraving books are now backfilled too (their real-trade detail element carries the series). The
- * runner is {@code @Profile("!test")} so it is built by hand here with mocked API + rate limiter;
- * no real API is called.
+ * 상세 Stats 백필(Phase 17.4, plan 03. 범위는 quick 260707-tzj에서 바로잡음)을 Testcontainers에서 고정한다.
+ * AvgPrice&gt;0인 날만 DETAIL_STATS로 upsert하고, 다시 실행해도 멱등이며, 이제 각인서도 백필한다(실제로 거래된 상세
+ * 원소에 시계열이 있다). 러너는 {@code @Profile("!test")}이므로 여기서는 mock API와 레이트리미터로 직접 생성하며,
+ * 실제 API는 호출하지 않는다.
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -55,7 +54,8 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
     @BeforeEach
     void setUp() {
         itemDailyStatRepository.deleteAll();
-        // Numeric external ids (the runner parses them via Long.parseLong); per-run-unique to dodge V3.
+        // 숫자로 된 외부 id(러너가 Long.parseLong으로 파싱한다). V3 유니크 제약을 피하려고 실행마다 고유하게
+        // 만든다.
         material = trackedItemRepository.save(new TrackedItem(
                 "9" + System.nanoTime(), "운명의 파괴석 결정", "50010", null, "재련재료", "MATERIAL"));
         engraving = trackedItemRepository.save(new TrackedItem(
@@ -66,11 +66,11 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
         when(rateLimiter.tryAcquire()).thenReturn(true);
         runner = new DetailStatsBackfillRunner(apiClient, trackedItemRepository, itemDailyStatRepository, rateLimiter);
 
-        // Default: any other active item left in the shared Testcontainers DB returns empty Stats
-        // (no rows, no NPE). Specific items below override this (Mockito: last matching stub wins).
+        // 기본값: 공유 Testcontainers DB에 남아 있는 다른 활성 품목은 빈 Stats를 반환한다(행 없음, NPE 없음).
+        // 아래에서 특정 품목만 재정의한다(Mockito: 마지막으로 일치한 stub이 이긴다).
         when(apiClient.getItemDetail(anyLong())).thenReturn(new ItemDetailResponse(List.of()));
 
-        // Material: 14 daily stats, one of them AvgPrice=0 (an unfilled day -> skipped by the guard).
+        // 재료: 일별 통계 14개, 그중 하나는 AvgPrice=0(값이 없는 날 -> 가드가 건너뜀).
         List<MarketStat> materialStats = new ArrayList<>();
         for (int i = 0; i < 14; i++) {
             double avg = (i == 0) ? 0.0 : 1000.0 + i;
@@ -79,8 +79,8 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
         when(apiClient.getItemDetail(Long.parseLong(material.getExternalItemId())))
                 .thenReturn(new ItemDetailResponse(materialStats));
 
-        // Engraving: getItemDetail already collapsed to the real-trade element, so all 14 days are
-        // positive here — the runner must now backfill them (previously engravings were excluded).
+        // 각인서: getItemDetail이 이미 실제 거래 원소 하나로 좁혔으므로 여기서는 14일이 모두 양수다. 이제 러너가
+        // 이를 백필해야 한다(예전에는 각인서를 제외했다).
         List<MarketStat> engravingStats = new ArrayList<>();
         for (int i = 0; i < 14; i++) {
             engravingStats.add(new MarketStat(BASE.minusDays(i).toString(), 145000.0 + i, 900L));
@@ -102,10 +102,10 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
 
         List<ItemDailyStat> rows = itemDailyStatRepository
                 .findByTrackedItemIdAndStatDateBetweenOrderByStatDateAsc(material.getId(), BASE.minusDays(13), BASE);
-        assertThat(rows).hasSize(13); // 14 days minus the single AvgPrice=0 entry
+        assertThat(rows).hasSize(13); // 14일에서 AvgPrice=0인 하루를 뺀 값
         assertThat(rows).allMatch(r -> r.getSource() == DailyStatSource.DETAIL_STATS);
         assertThat(rows).allMatch(r -> r.getTradeCount() == 10L); // Stats[]의 TradeCount가 그대로 저장된다(V12)
-        assertThat(rows).noneMatch(r -> r.getStatDate().equals(BASE)); // the AvgPrice=0 day (i==0) skipped
+        assertThat(rows).noneMatch(r -> r.getStatDate().equals(BASE)); // AvgPrice=0인 날(i==0)은 건너뜀
     }
 
     @Test
@@ -156,8 +156,8 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
     void engravingItemsAreAlsoBackfilled() {
         runner.backfill();
 
-        // The engraving IS fetched (scope now includes all active items, quick 260707-tzj) and its
-        // real-trade series (all 14 days positive) is upserted as DETAIL_STATS.
+        // 각인서도 조회한다(이제 모든 활성 품목이 대상이다, quick 260707-tzj). 실제 거래 시계열(14일 모두 양수)이
+        // DETAIL_STATS로 upsert된다.
         verify(apiClient).getItemDetail(Long.parseLong(engraving.getExternalItemId()));
         List<ItemDailyStat> rows = itemDailyStatRepository
                 .findByTrackedItemIdAndStatDateBetweenOrderByStatDateAsc(engraving.getId(), BASE.minusDays(13), BASE);

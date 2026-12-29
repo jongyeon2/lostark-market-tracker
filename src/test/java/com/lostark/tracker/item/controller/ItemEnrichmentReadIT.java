@@ -25,15 +25,14 @@ import java.util.Arrays;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves the read-path enrichment additive layer (ITEM-03): all 4 read responses — item list,
- * latest, timeline, event-impact — expose {@code iconUrl}/{@code itemGroup}/{@code roleGroup}, and a
- * second {@code latest} call (cache HIT) returns the SAME enrichment (it was baked into the cached
- * value, so the API-02 zero-DB showcase is preserved). The ITEM-04 invariant (collect/cache/
- * event-impact source 0-line) is enforced separately by the plan's {@code git diff} gate plus the
- * untouched existing regression suite.
+ * 조회 경로에 추가한 부가 정보 계층(ITEM-03)을 증명한다. 네 가지 조회 응답(품목 목록, 최신가, 타임라인, 이벤트
+ * 영향)이 모두 {@code iconUrl}/{@code itemGroup}/{@code roleGroup}을 노출하고, 두 번째 {@code latest} 호출(캐시
+ * 히트)도 같은 부가 정보를 반환한다(캐시 값에 함께 넣었으므로 API-02의 DB 조회 0회 특성이 유지된다). ITEM-04
+ * 불변식(collect/cache/event-impact 소스 변경 0줄)은 계획의 {@code git diff} 게이트와 손대지 않은 기존 회귀
+ * 테스트가 따로 보장한다.
  *
- * <p>Runs under the {@code test} profile (WatchlistSeeder inactive), so the test inserts an enriched
- * {@link TrackedItem} fixture directly and drives the endpoints over HTTP — no key, no network.
+ * <p>{@code test} 프로필(WatchlistSeeder 비활성)에서 실행되므로, 부가 정보가 있는 {@link TrackedItem} 픽스처를 직접
+ * 넣고 HTTP로 엔드포인트를 호출한다. 키도 네트워크도 필요 없다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -44,7 +43,7 @@ class ItemEnrichmentReadIT extends PostgresRedisContainers {
             "https://cdn-lostark.game.onstove.com/efui_iconatlas/use/use_8_109.png";
     private static final String ITEM_GROUP = "강화재료";
     private static final String ROLE_GROUP = "MATERIAL";
-    // A KST-midnight UTC boundary instant for the seeded snapshot (off-by-9h guard, D-11).
+    // 시드한 스냅샷의 KST 자정 UTC 경계 시각(9시간 오차 가드, D-11).
     private static final OffsetDateTime AT = OffsetDateTime.parse("2026-06-21T15:00:00Z");
 
     @Autowired
@@ -60,7 +59,7 @@ class ItemEnrichmentReadIT extends PostgresRedisContainers {
 
     @BeforeEach
     void seedEnrichedFixture() {
-        // FK order: child snapshots first, then items, then events.
+        // FK 순서: 자식 스냅샷 먼저, 그다음 품목, 그다음 이벤트.
         priceSnapshotRepository.deleteAll();
         trackedItemRepository.deleteAll();
         gameEventRepository.deleteAll();
@@ -96,8 +95,8 @@ class ItemEnrichmentReadIT extends PostgresRedisContainers {
         assertThat(first.getBody().itemGroup()).isEqualTo(ITEM_GROUP);
         assertThat(first.getBody().roleGroup()).isEqualTo(ROLE_GROUP);
 
-        // Second call is a cache HIT — enrichment was baked into the cached value, so it returns the
-        // SAME enrichment with no extra DB read (API-02 zero-DB preserved).
+        // 두 번째 호출은 캐시 히트다. 부가 정보가 캐시 값에 들어 있으므로 추가 DB 조회 없이 같은 부가 정보를
+        // 반환한다(API-02의 DB 조회 0회 유지).
         ResponseEntity<LatestPriceResponse> second =
                 rest.getForEntity("/api/items/{id}/latest", LatestPriceResponse.class, itemId);
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -132,7 +131,7 @@ class ItemEnrichmentReadIT extends PostgresRedisContainers {
         assertThat(resp.getBody().iconUrl()).isEqualTo(ICON_URL);
         assertThat(resp.getBody().itemGroup()).isEqualTo(ITEM_GROUP);
         assertThat(resp.getBody().roleGroup()).isEqualTo(ROLE_GROUP);
-        // No events seeded -> a 200 with an empty (non-null) events array (shape preserved).
+        // 시드한 이벤트 없음 -> (null이 아닌) 빈 events 배열을 담은 200(형태 유지).
         assertThat(resp.getBody().events()).isNotNull().isEmpty();
     }
 }

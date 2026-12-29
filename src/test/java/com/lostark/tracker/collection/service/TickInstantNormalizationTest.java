@@ -8,9 +8,8 @@ import java.time.ZoneOffset;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves the tick-normalized collected_at rule (D-15): a run's collected_at is the run-start
- * instant in UTC truncated to the minute, so every snapshot in one tick shares it and a retried
- * tick within the same minute collides idempotently.
+ * 틱으로 정규화하는 collected_at 규칙(D-15)을 증명한다. 실행의 collected_at은 UTC 실행 시작 시각을 분 단위로 절삭한
+ * 값이므로, 한 틱의 모든 스냅샷이 이를 공유하고 같은 분 안에서 재시도된 틱은 멱등하게 충돌한다.
  */
 class TickInstantNormalizationTest {
 

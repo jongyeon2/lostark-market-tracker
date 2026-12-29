@@ -26,13 +26,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 /**
- * Proves the {@code GET /api/news} public read contract end-to-end (D-02/D-07). The external
- * {@link LostarkNewsClient} is mocked (no live call/key); the cache is seeded via
- * {@link NewsService#refresh()} and the endpoint asserted over HTTP:
+ * {@code GET /api/news} 공개 조회 계약을 처음부터 끝까지 증명한다(D-02/D-07). 외부 {@link LostarkNewsClient}는
+ * mock이고(실제 호출·키 없음), {@link NewsService#refresh()}로 캐시를 채운 뒤 HTTP로 엔드포인트를 확인한다:
  * <ul>
- *   <li>200 + camelCase {events, notices, updatedAt} JSON (the frontend contract, 17.2-03);</li>
- *   <li>public access with NO admin secret (only /api/admin/** is gated);</li>
- *   <li>cold cache -> 200 with empty arrays + updatedAt=null (honest empty state, D-07).</li>
+ *   <li>200 + camelCase {events, notices, updatedAt} JSON(프론트 계약, 17.2-03).</li>
+ *   <li>관리자 비밀값 없이 공개 접근(/api/admin/**만 게이트가 있다).</li>
+ *   <li>빈 캐시 -> 빈 배열 + updatedAt=null인 200(정직한 빈 상태, D-07).</li>
  * </ul>
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -85,14 +84,14 @@ class NewsControllerIT extends PostgresRedisContainers {
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(resp.getBody()).contains("\"events\"", "\"notices\"", "\"updatedAt\"");
-        // camelCase field contract consumed by the frontend NewsPanel (17.2-03).
+        // 프론트 NewsPanel이 쓰는 camelCase 필드 계약(17.2-03).
         assertThat(resp.getBody()).contains("\"title\":", "\"link\":", "\"startDate\":", "\"endDate\":");
         assertThat(resp.getBody()).contains("\"date\":", "\"type\":");
     }
 
     @Test
     void getNewsIsPublicWithoutAdminSecret() {
-        // No X-Admin-Secret header — the public read surface must still answer 200 (not 401).
+        // X-Admin-Secret 헤더 없음. 공개 조회는 그래도 (401이 아니라) 200이어야 한다.
         ResponseEntity<NewsResponse> resp = rest.getForEntity("/api/news", NewsResponse.class);
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);

@@ -14,8 +14,8 @@ public enum DailyStatSource {
 
     /**
      * 소스 ②: 상세 API의 {@code Stats[]}(최근 약 14일의 일별 평균). 기동 시와 하루 한 번 조회해 과거 공백을 채운다.
-     * 재료만 채운다. 각인서는 상세 엔드포인트가 0을 반환하므로 앞으로의 값은 {@link #YDAY_AVG}에
-     * 의존한다(BACKFILL-02).
+     * 재료와 각인서를 모두 채운다(BACKFILL-02). 각인서 상세에는 거래가 0인 원소도 함께 오므로
+     * {@code LostarkApiClient.getItemDetail}이 실제 거래가 있는 원소를 고른다(quick 260707-tzj).
      */
     DETAIL_STATS
 }

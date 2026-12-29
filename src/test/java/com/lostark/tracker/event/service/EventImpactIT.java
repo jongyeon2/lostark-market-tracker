@@ -33,18 +33,17 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
- * Proves the event-impact v1 metric (IMPACT-01, D-01/D-06/D-07/D-08/D-09) end-to-end on
- * Testcontainers: the §79 anchor single-snapshot delta {@code change_rate = post/pre - 1} from
- * {@code min_price}, occurred_at-desc ordering, the empty-events 200, the missing-item 404, the full
- * window-param 400 matrix, the N+1 batch guard (snapshot finder called exactly once for N>=2 events),
- * and the admin-write -> read-correlation E2E slice. Happy-path anchors sit within 30min of the event
- * so they survive 05-02's staleness gate with zero retrofit.
+ * 이벤트 영향 v1 지표(IMPACT-01, D-01/D-06/D-07/D-08/D-09)를 Testcontainers에서 처음부터 끝까지 증명한다:
+ * {@code min_price}로 구한 §79 기준점 단일 스냅샷 변동률 {@code change_rate = post/pre - 1}, occurred_at 내림차순
+ * 정렬, 이벤트가 없을 때의 200, 품목이 없을 때의 404, window 파라미터 400의 모든 경우, N+1 일괄 조회 가드(이벤트가
+ * N>=2개여도 스냅샷 조회는 정확히 한 번), 관리자 쓰기 -> 상관 조회로 이어지는 E2E 흐름. 정상 경로의 기준점은
+ * 이벤트에서 30분 이내에 두어, 05-02의 신선도 게이트가 생겨도 고칠 필요가 없다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class EventImpactIT extends PostgresRedisContainers {
 
-    // 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z (off-by-9h boundary guard).
+    // 2026-06-22 00:00 KST == 2026-06-21T15:00:00Z (9시간 오차 경계 가드).
     private static final OffsetDateTime E = OffsetDateTime.parse("2026-06-21T15:00:00Z");
 
     @Autowired
@@ -61,7 +60,7 @@ class EventImpactIT extends PostgresRedisContainers {
 
     @BeforeEach
     void clean() {
-        // FK order: child snapshots first, then items, then events (events have no FK but clean all three).
+        // FK 순서: 자식 스냅샷 먼저, 그다음 품목, 그다음 이벤트(이벤트에는 FK가 없지만 셋 다 지운다).
         priceSnapshotRepository.deleteAll();
         trackedItemRepository.deleteAll();
         gameEventRepository.deleteAll();
@@ -71,8 +70,8 @@ class EventImpactIT extends PostgresRedisContainers {
     void happyPathComputesAnchorDeltaChangeRate() {
         TrackedItem item = saveItem();
         saveEvent(EventType.MAJOR_UPDATE, "여름 업데이트", E);
-        saveSnap(item, E.minusMinutes(10), 1000L); // pre anchor (within 30min -> stays ok after 05-02)
-        saveSnap(item, E.plusMinutes(10), 1200L);  // post anchor
+        saveSnap(item, E.minusMinutes(10), 1000L); // pre 기준점(30분 이내 -> 05-02 이후에도 ok 유지)
+        saveSnap(item, E.plusMinutes(10), 1200L);  // post 기준점
 
         ResponseEntity<EventImpactResponse> resp = rest.getForEntity(
                 "/api/items/{id}/event-impact?window={w}", EventImpactResponse.class, item.getId(), 24);
@@ -90,7 +89,7 @@ class EventImpactIT extends PostgresRedisContainers {
         assertThat(event.postPrice()).isEqualTo(1200L);
         assertThat(event.preAnchorAt().toInstant()).isEqualTo(E.minusMinutes(10).toInstant());
         assertThat(event.postAnchorAt().toInstant()).isEqualTo(E.plusMinutes(10).toInstant());
-        // 1200 / 1000 - 1 = 0.2 (a temporal correlation, not a claimed cause).
+        // 1200 / 1000 - 1 = 0.2 (시간적 상관이며 원인이라는 주장이 아니다).
         assertThat(event.changeRate()).isEqualByComparingTo("0.2");
     }
 
@@ -172,7 +171,7 @@ class EventImpactIT extends PostgresRedisContainers {
     @Test
     void snapshotRangeFinderIsCalledExactlyOnceForMultipleEvents() {
         TrackedItem item = saveItem();
-        // Two events with their own bracketing snapshots; a single batch read must cover both.
+        // 앞뒤로 각자의 스냅샷을 가진 이벤트 두 개. 일괄 조회 한 번으로 둘 다 다뤄야 한다.
         saveEvent(EventType.LOA_ON, "e1", E);
         saveSnap(item, E.minusMinutes(10), 1000L);
         saveSnap(item, E.plusMinutes(10), 1100L);
@@ -183,15 +182,15 @@ class EventImpactIT extends PostgresRedisContainers {
         rest.getForEntity("/api/items/{id}/event-impact?window={w}",
                 EventImpactResponse.class, item.getId(), 24);
 
-        // D-09 / design T7: N events -> ONE snapshot range read, never 2N.
+        // D-09 / 설계 T7: 이벤트 N개 -> 스냅샷 범위 조회 1회, 절대 2N회가 아니다.
         verify(priceSnapshotRepository, times(1))
                 .findByTrackedItem_IdAndCollectedAtBetweenOrderByCollectedAtAsc(anyLong(), any(), any());
     }
 
     @Test
     void adminRegisteredEventSurfacesInEventImpact() {
-        // E2E (eng-review): admin registers an event through the authenticated write path, snapshots
-        // bracket it, then event-impact returns the computed change_rate anchored on the admin occurred_at.
+        // E2E(엔지니어링 리뷰): 관리자가 인증된 쓰기 경로로 이벤트를 등록하고 그 앞뒤에 스냅샷이 있으면, 이벤트
+        // 영향은 관리자가 넣은 occurred_at을 기준으로 계산한 change_rate를 반환한다.
         TrackedItem item = saveItem();
         GameEventRequest req = new GameEventRequest(EventType.BALANCE_PATCH, "밸런스 패치", E, "5.0 패치");
         ResponseEntity<GameEventResponse> created = rest.exchange(
@@ -260,9 +259,8 @@ class EventImpactIT extends PostgresRedisContainers {
     }
 
     /**
-     * The load-bearing one: {@code limit} cuts the list but {@code totalCount} still reports how many
-     * matched. Without that distinction a truncated screen is indistinguishable from a complete one,
-     * and the client cannot know whether 더 보기 has anything left.
+     * 가장 중요한 테스트: {@code limit}은 목록을 자르지만 {@code totalCount}는 여전히 일치한 건수를 알려 준다. 이
+     * 구분이 없으면 잘린 화면과 전체 화면을 구별할 수 없고, 클라이언트는 더 보기로 가져올 것이 남았는지 알 수 없다.
      */
     @Test
     void limitCutsTheListButTotalCountStillReportsEveryMatch() {

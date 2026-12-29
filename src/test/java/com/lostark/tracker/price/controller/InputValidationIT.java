@@ -19,10 +19,9 @@ import java.time.OffsetDateTime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves the {@code /prices} input-validation contract end-to-end (API-05, Success Criterion 5,
- * D-13): {@code from>to} -> 400, {@code window<=0} (to==from) -> 400, missing item -> 404, malformed
- * date -> 400, and a valid-but-empty range -> 200 with empty arrays. The 400 and 404 bodies both
- * carry the custom {@code {timestamp,status,error,message}} shape (D-10).
+ * {@code /prices} 입력 검증 계약을 처음부터 끝까지 증명한다(API-05, Success Criterion 5, D-13): {@code from>to} ->
+ * 400, {@code window<=0}(to==from) -> 400, 품목 없음 -> 404, 형식이 잘못된 날짜 -> 400, 유효하지만 비어 있는 범위
+ * -> 빈 배열을 담은 200. 400과 404 본문은 모두 직접 정의한 {@code {timestamp,status,error,message}} 형태다(D-10).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class InputValidationIT extends PostgresRedisContainers {
@@ -50,7 +49,7 @@ class InputValidationIT extends PostgresRedisContainers {
     void fromAfterToReturns400WithErrorContract() {
         TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));
 
-        ResponseEntity<String> resp = getRaw(item.getId(), TO, FROM); // from > to
+        ResponseEntity<String> resp = getRaw(item.getId(), TO, FROM); // from > to인 경우
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(resp.getBody()).contains("\"status\":400");
@@ -71,7 +70,7 @@ class InputValidationIT extends PostgresRedisContainers {
 
     @Test
     void missingItemReturns404() {
-        ResponseEntity<String> resp = getRaw(999999L, FROM, TO); // valid range, no such item
+        ResponseEntity<String> resp = getRaw(999999L, FROM, TO); // 범위는 유효하지만 그런 품목이 없음
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(resp.getBody()).contains("\"status\":404");
@@ -93,7 +92,7 @@ class InputValidationIT extends PostgresRedisContainers {
     @Test
     void validButEmptyRangeReturns200WithEmptyArrays() {
         TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));
-        // Item exists, valid range, but no snapshots/events -> 200 empty (NOT 404; D-13).
+        // 품목이 있고 범위도 유효하지만 스냅샷/이벤트가 없음 -> 빈 200(404가 아님, D-13).
 
         ResponseEntity<TimelineResponse> resp = rest.getForEntity(
                 "/api/items/{id}/prices?from={from}&to={to}", TimelineResponse.class,

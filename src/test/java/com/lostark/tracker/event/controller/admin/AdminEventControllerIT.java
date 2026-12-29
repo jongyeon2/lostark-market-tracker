@@ -27,18 +27,17 @@ import java.time.ZoneOffset;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Full event admin CRUD matrix on Testcontainers (Postgres + Redis), ADMIN-01 / Phase Success
- * Criterion 2: create 201 with entity-stamped created_at/updated_at (D-07); GET list occurred_at
- * desc; PUT full-replace incl. an occurred_at change with updated_at advancing (D-06); DELETE 204;
- * PUT/DELETE on a missing id 404; @Valid violations 400 — all 404/400 bodies asserted against the
- * {timestamp,status,error,message} contract (D-09, D-10). Every admin call sends X-Admin-Secret so
- * the suite is unchanged once 04-02 adds the gate.
+ * Testcontainers(Postgres + Redis)에서 이벤트 관리자 CRUD 전체 경우를 검증한다(ADMIN-01 / Phase Success Criterion
+ * 2): 생성 201과 엔티티가 찍은 created_at/updated_at(D-07), 목록 GET은 occurred_at 내림차순, PUT은 occurred_at
+ * 변경을 포함한 전체 교체와 updated_at 전진(D-06), DELETE 204, 없는 id에 대한 PUT/DELETE 404, @Valid 위반 400.
+ * 404/400 본문은 모두 {timestamp,status,error,message} 계약으로 확인한다(D-09, D-10). 모든 관리자 호출이
+ * X-Admin-Secret을 보내므로 04-02에서 게이트가 추가돼도 이 테스트는 바뀌지 않는다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class AdminEventControllerIT extends PostgresRedisContainers {
 
-    // A KST-midnight boundary (2026-01-01T15:00Z == 2026-01-02 00:00 KST) guards an off-by-9h bug.
+    // KST 자정 경계(2026-01-01T15:00Z == 2026-01-02 00:00 KST)로 9시간 오차 버그를 막는다.
     private static final OffsetDateTime JAN = OffsetDateTime.of(2026, 1, 1, 15, 0, 0, 0, ZoneOffset.UTC);
     private static final OffsetDateTime FEB = OffsetDateTime.of(2026, 2, 1, 15, 0, 0, 0, ZoneOffset.UTC);
     private static final OffsetDateTime MAR = OffsetDateTime.of(2026, 3, 1, 15, 0, 0, 0, ZoneOffset.UTC);
@@ -57,7 +56,7 @@ class AdminEventControllerIT extends PostgresRedisContainers {
 
     @BeforeEach
     void clean() {
-        // Child first (FK), then parents. Not @Transactional (RANDOM_PORT server thread).
+        // 자식(FK)을 먼저 지우고 부모를 지운다. @Transactional이 아니다(RANDOM_PORT 서버 스레드).
         priceSnapshotRepository.deleteAll();
         trackedItemRepository.deleteAll();
         gameEventRepository.deleteAll();
@@ -75,7 +74,7 @@ class AdminEventControllerIT extends PostgresRedisContainers {
         assertThat(created.getBody().id()).isNotNull();
         assertThat(created.getBody().occurredAt().toInstant()).isEqualTo(JAN.toInstant());
 
-        // The DB row carries entity-stamped created_at AND updated_at (D-07) — never set by the controller.
+        // DB 행의 created_at과 updated_at은 모두 엔티티가 찍은 값이며(D-07), 컨트롤러가 설정하지 않는다.
         GameEvent persisted = gameEventRepository.findById(created.getBody().id()).orElseThrow();
         assertThat(persisted.getCreatedAt()).isNotNull();
         assertThat(persisted.getUpdatedAt()).isNotNull();
@@ -127,14 +126,14 @@ class AdminEventControllerIT extends PostgresRedisContainers {
 
         assertThat(replaced.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(replaced.getBody()).isNotNull();
-        // Full replace: every field overwritten, occurred_at INCLUDED (D-06).
+        // 전체 교체: occurred_at을 포함한 모든 필드가 덮어써진다(D-06).
         assertThat(replaced.getBody().eventType()).isEqualTo(EventType.SEASON_END);
         assertThat(replaced.getBody().title()).isEqualTo("정정된 제목");
         assertThat(replaced.getBody().occurredAt().toInstant()).isEqualTo(MAR.toInstant());
 
         GameEvent persisted = gameEventRepository.findById(id).orElseThrow();
         assertThat(persisted.getOccurredAt().toInstant()).isEqualTo(MAR.toInstant());
-        // updated_at advanced past created_at via @PreUpdate (D-07); created_at unchanged.
+        // updated_at은 @PreUpdate로 created_at보다 뒤로 가고(D-07), created_at은 그대로다.
         assertThat(persisted.getCreatedAt().toInstant()).isEqualTo(createdAt.toInstant());
         assertThat(persisted.getUpdatedAt()).isAfter(persisted.getCreatedAt());
     }
