@@ -12,22 +12,20 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 /**
- * Server-side downsampling for the timeline (7A / D-07/08/09). The client passes no parameter: when
- * an item's raw window snapshot count exceeds {@link #TARGET_MAX_POINTS} (~500) the range is
- * aggregated into {@code avg(min_price)} buckets via PostgreSQL {@code date_trunc}; at or below it
- * the raw points are returned unchanged.
+ * 타임라인의 서버 측 다운샘플링(7A / D-07/08/09). 클라이언트는 파라미터를 넘기지 않는다. 기간 안의 원본 스냅샷 수가
+ * {@link #TARGET_MAX_POINTS}(약 500)를 넘으면 PostgreSQL {@code date_trunc}로 {@code avg(min_price)} 버킷에
+ * 집계하고, 그 이하면 원본 점을 그대로 반환한다.
  *
- * <p>Bucket width is dynamic (D-09): {@code "hour"} while the hour-bucket count would stay within the
- * target, else {@code "day"} for longer ranges — keeping the bucket count near/below the target. The
- * {@code unit} is a server-chosen whitelist value, never client input.
+ * <p>버킷 폭은 동적이다(D-09). 시간 버킷 수가 목표 이내이면 {@code "hour"}, 더 긴 범위면 {@code "day"}를 써서 버킷
+ * 수를 목표 근처나 그 아래로 유지한다. {@code unit}은 서버가 고르는 화이트리스트 값이며 클라이언트 입력이 아니다.
  */
 @Service
 public class DownsampleService {
 
-    /** Soft cap on returned points before the server aggregates (D-09 N≈500). */
+    /** 서버가 집계하기 전까지 허용하는 반환 점 수의 기준(D-09 N≈500). */
     static final int TARGET_MAX_POINTS = 500;
 
-    /** The chosen snapshot points plus the downsample metadata for the response (D-08). */
+    /** 선택된 스냅샷 점과 응답에 넣을 다운샘플 메타데이터(D-08). */
     public record DownsampleResult(boolean downsampled, String bucketWidth, List<PricePoint> snapshots) {
     }
 
@@ -38,8 +36,8 @@ public class DownsampleService {
     }
 
     /**
-     * Decide raw-vs-bucketed for an item's window. {@code rawSnapshots} is the already-fetched window
-     * (from {@link WindowQueryService}) so the common small-range path needs no extra query.
+     * 품목의 기간을 원본으로 줄지 버킷으로 줄지 정한다. {@code rawSnapshots}는 ({@link WindowQueryService}가) 이미
+     * 조회한 기간이므로, 흔한 짧은 범위에서는 추가 쿼리가 없다.
      */
     public DownsampleResult downsample(long itemId, OffsetDateTime from, OffsetDateTime to,
                                        List<PriceSnapshot> rawSnapshots) {
@@ -59,8 +57,8 @@ public class DownsampleService {
     }
 
     /**
-     * Hour buckets while the span (in hours) stays within the target point budget, else day buckets.
-     * With the ~500 target this switches to "day" past ~21 days, so a 30-day range buckets by day.
+     * 기간(시간 단위)이 목표 점 수 이내이면 시간 버킷, 아니면 일 버킷. 목표가 약 500이면 약 21일을 넘을 때 "day"로
+     * 바뀌므로 30일 범위는 일 단위로 묶인다.
      */
     private String chooseBucketUnit(OffsetDateTime from, OffsetDateTime to) {
         long spanHours = Duration.between(from, to).toHours();
@@ -68,7 +66,7 @@ public class DownsampleService {
     }
 
     private static PricePoint toPoint(PriceBucketView bucket) {
-        // Re-offset the native timestamptz Instant to UTC; both query bounds are UTC, so it is exact.
+        // 네이티브 timestamptz Instant에 UTC 오프셋을 다시 붙인다. 쿼리의 두 경계가 모두 UTC라 정확하다.
         return new PricePoint(bucket.getBucketStart().atOffset(ZoneOffset.UTC),
                 Math.round(bucket.getAvgMinPrice()),
                 (int) bucket.getSampleCount());

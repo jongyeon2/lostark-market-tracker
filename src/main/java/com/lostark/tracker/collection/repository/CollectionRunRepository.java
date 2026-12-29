@@ -8,13 +8,12 @@ import java.util.Optional;
 
 public interface CollectionRunRepository extends JpaRepository<CollectionRun, Long> {
 
-    /** The most recent collection run (by started_at) — the source for the collection health endpoint. */
+    /** 가장 최근 수집 실행(started_at 기준). 수집 상태 엔드포인트가 읽는 값이다. */
     Optional<CollectionRun> findTopByOrderByStartedAtDesc();
 
     /**
-     * Idempotency guard for the {@code seed} demo: true when a run with this {@code started_at} and
-     * {@code status} already exists, so re-seeding the same 10-minute grid never inserts a duplicate
-     * synthetic SUCCESS run.
+     * {@code seed} 데모의 멱등성 가드: 같은 {@code started_at}과 {@code status}를 가진 실행이 이미 있으면 true.
+     * 같은 10분 격자를 다시 시드해도 합성 SUCCESS 실행이 중복 삽입되지 않는다.
      */
     boolean existsByStartedAtAndStatus(OffsetDateTime startedAt, String status);
 }

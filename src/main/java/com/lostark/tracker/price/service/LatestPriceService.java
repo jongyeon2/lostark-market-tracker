@@ -11,17 +11,17 @@ import org.springframework.stereotype.Service;
 import java.util.Optional;
 
 /**
- * The latest-price read model, orchestrating the hand-rolled cache-aside (D-01/D-03):
+ * 직접 구현한 cache-aside를 조율하는 최신가 조회 모델(D-01/D-03):
  *
  * <ol>
- *   <li>{@code cache.get} — on a HIT, return immediately with ZERO DB queries (the office-hours
- *       showcase, API-02 / Success Criterion 2).</li>
- *   <li>on a MISS, validate the item exists (else 404), read the newest snapshot from the DB (else
- *       404 "no price yet"), fill the cache, and return.</li>
+ *   <li>{@code cache.get} — 히트면 DB 쿼리 없이 바로 반환한다(오피스 아워 시연 포인트, API-02 / Success Criterion
+ *   2).</li>
+ *   <li>미스면 품목이 있는지 확인하고(없으면 404), DB에서 가장 최근 스냅샷을 읽은 뒤(없으면 404 "no price yet"),
+ *   캐시를 채우고 반환한다.</li>
  * </ol>
  *
- * The cache is filled but never the authority — a Redis outage just makes every read a miss that
- * falls through to the DB (fail-open via {@link LatestPriceCache}).
+ * 캐시는 채워질 뿐 기준 데이터가 아니다. Redis가 죽으면 모든 읽기가 미스가 되어 DB로 넘어갈
+ * 뿐이다({@link LatestPriceCache}의 fail-open).
  */
 @Service
 public class LatestPriceService {
@@ -44,9 +44,9 @@ public class LatestPriceService {
             return cached.get();
         }
 
-        // Miss: distinguish "no such item" from "item exists but has no price yet" — both are 404 (D-10).
-        // findById (same single read as existsById) also yields the item's static enrichment, which we
-        // bake into the cached value so subsequent HITs stay zero-DB (API-02).
+        // 미스: "그런 품목 없음"과 "품목은 있지만 아직 가격 없음"을 구분한다. 둘 다 404다(D-10).
+        // findById(existsById와 같은 1회 조회)로 품목의 정적 부가 정보도 얻어 캐시 값에 함께 넣으므로, 이후 히트는
+        // 계속 DB 조회가 0회다(API-02).
         TrackedItem item = trackedItemRepository.findById(itemId)
                 .orElseThrow(() -> new ItemNotFoundException(itemId));
         PriceSnapshot newest = priceSnapshotRepository

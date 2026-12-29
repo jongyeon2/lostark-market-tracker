@@ -11,12 +11,12 @@ import java.time.ZoneId;
 import java.util.List;
 
 /**
- * Public read endpoint for coupons (COUPON-02/03). {@code GET /api/coupons} returns only unexpired
- * coupons, soonest-expiry-first, and excludes expired ones. Injects {@link CouponRepository} directly
- * (the {@link com.lostark.tracker.item.controller.ItemController} precedent for read controllers). Validity is judged on the server's KST
- * date so a coupon expiring today stays visible through end of that day (D-01). permitAll via
- * SecurityConfig {@code anyRequest().permitAll()} — SecurityConfig is unchanged. The display cap (≤6)
- * is the dashboard's responsibility (17.3-03); this endpoint returns all valid coupons sorted.
+ * 쿠폰 공개 조회 엔드포인트(COUPON-02/03). {@code GET /api/coupons}는 만료되지 않은 쿠폰만 만료가 가까운 순으로
+ * 반환하고 만료된 쿠폰은 제외한다. {@link CouponRepository}를 직접 주입한다(조회 컨트롤러의 선례인
+ * {@link com.lostark.tracker.item.controller.ItemController}와 같다). 유효 여부는 서버의 KST 날짜로 판단하므로 오늘
+ * 만료되는 쿠폰도 그날이 끝날 때까지 보인다(D-01). SecurityConfig의 {@code anyRequest().permitAll()}로 공개되며
+ * SecurityConfig는 바꾸지 않았다. 표시 개수 제한(≤6)은 대시보드의 책임이고(17.3-03), 이 엔드포인트는 유효한 쿠폰
+ * 전체를 정렬해 반환한다.
  */
 @RestController
 @RequestMapping("/api/coupons")

@@ -10,13 +10,13 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * Boots the synthetic demo seed under the {@code seed} profile ONLY (DIST-03). Ordered AFTER
- * {@link com.lostark.tracker.item.service.WatchlistSeeder} ({@code @Order(1)}) so the watchlist items
- * exist before {@link SyntheticDemoData#seed()} reads {@code findByActiveTrue()}.
+ * {@code seed} 프로필에서만 기동 시 합성 데모 데이터를 시드한다(DIST-03).
+ * {@link com.lostark.tracker.item.service.WatchlistSeeder}({@code @Order(1)}) 다음에 실행되므로,
+ * {@link SyntheticDemoData#seed()}가 {@code findByActiveTrue()}를 읽기 전에 워치리스트 품목이 이미 있다.
  *
- * <p>Logs only the returned counts — never a request body, header, or secret. The live
- * {@code @Scheduled} collector stays quiet under {@code seed} (long {@code collection.initial-delay-ms}
- * in {@code application-seed.yml}), so the demo needs no {@code LOSTARK_API_KEY}.
+ * <p>반환된 건수만 기록하고 요청 본문, 헤더, 비밀값은 절대 기록하지 않는다. {@code seed}에서는 실제
+ * {@code @Scheduled} 수집기가 조용히 있으므로({@code application-seed.yml}의 긴
+ * {@code collection.initial-delay-ms}) 데모에 {@code LOSTARK_API_KEY}가 필요 없다.
  */
 @Component
 @Profile("seed")

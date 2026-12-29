@@ -13,14 +13,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 
 /**
- * Rides the collection tick to capture the free previous-day traded average ({@code YDayAvgPrice})
- * carried on the already-fetched list response into {@code item_daily_stats} (source=YDAY_AVG, D-01
- * source ①, BACKFILL-01). Builds a going-forward daily-average series for ALL watchlist items
- * (engraving books included) at zero extra API cost.
+ * 수집 틱에 얹혀, 이미 받아 온 목록 응답에 들어 있는 전일 체결 평균가({@code YDayAvgPrice})를
+ * {@code item_daily_stats}에 저장한다(source=YDAY_AVG, D-01 소스 ①, BACKFILL-01). 각인서를 포함한 모든 품목의 일별
+ * 평균 시계열을 추가 API 호출 없이 앞으로 쌓아 간다.
  *
- * <p><b>Fail-open (BACKFILL-04):</b> capture runs AFTER the snapshot is persisted and swallows any
- * runtime error — a backfill hiccup must never break price collection. Nothing but the item id is
- * logged (no API key / request body), matching the collection logging convention.
+ * <p><b>Fail-open (BACKFILL-04):</b> 스냅샷이 저장된 뒤에 실행되고 런타임 오류는 모두 삼킨다. 백필 문제가 시세
+ * 수집을 깨뜨려서는 안 된다. 수집 로그 규칙에 맞춰 품목 id 외에는 아무것도 기록하지 않는다(API 키·요청 본문 없음).
  */
 @Service
 public class BackfillCaptureService {
@@ -37,14 +35,14 @@ public class BackfillCaptureService {
     }
 
     /**
-     * Idempotently upsert this item's {@code YDayAvgPrice} for the previous KST day. No-op when the
-     * API omitted the value. Never throws — a failure is logged and swallowed (fail-open).
+     * 이 품목의 {@code YDayAvgPrice}를 KST 기준 전날 값으로 멱등 upsert한다. API가 값을 주지 않았으면 아무 일도
+     * 하지 않는다. 예외를 던지지 않으며, 실패는 로그만 남기고 삼킨다(fail-open).
      */
     public void captureYDayAvg(TrackedItem item, ItemFetchResult result) {
         if (result.yDayAvgPrice() == null) {
             return;
         }
-        // YDayAvgPrice is the PREVIOUS day's average → stamp it on yesterday's KST date.
+        // YDayAvgPrice는 전날의 평균이므로 KST 기준 어제 날짜로 기록한다.
         LocalDate statDate = LocalDate.ofInstant(clock.instant(), KST).minusDays(1);
         try {
             repository.upsertDailyStat(item.getId(), statDate,

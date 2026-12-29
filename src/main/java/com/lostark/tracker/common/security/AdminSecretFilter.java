@@ -18,13 +18,12 @@ import java.security.MessageDigest;
 import java.util.List;
 
 /**
- * Hand-rolled shared-secret gate for {@code /api/admin/**} (D-01). For an admin path it reads the
- * {@code X-Admin-Secret} header and constant-time compares it ({@link MessageDigest#isEqual} on UTF-8
- * bytes) against the env-sourced secret; on a match it sets an authenticated token in the
- * {@link SecurityContextHolder} so {@code .authenticated()} passes, otherwise it leaves the context
- * empty and {@link AdminAuthenticationEntryPoint} produces the 401. A blank configured secret NEVER
- * authenticates (fail closed). The header/secret is never logged or echoed. Single shared secret, one
- * layer — no HTTP Basic, no user/role model (that is v2).
+ * {@code /api/admin/**}용으로 직접 구현한 공유 비밀값 게이트(D-01). 관리자 경로이면 {@code X-Admin-Secret} 헤더를
+ * 읽어 환경 변수의 비밀값과 상수 시간으로 비교한다(UTF-8 바이트에 대한 {@link MessageDigest#isEqual}). 일치하면
+ * {@link SecurityContextHolder}에 인증된 토큰을 넣어 {@code .authenticated()}를 통과시키고, 아니면 컨텍스트를 비워
+ * 두어 {@link AdminAuthenticationEntryPoint}가 401을 만들게 한다. 설정된 비밀값이 비어 있으면 절대 인증하지
+ * 않는다(fail closed). 헤더와 비밀값은 로그나 응답에 절대 남기지 않는다. 공유 비밀값 하나, 계층 하나로 끝낸다. HTTP
+ * Basic이나 사용자/역할 모델은 없다(v2).
  */
 @Component
 public class AdminSecretFilter extends OncePerRequestFilter {
@@ -46,11 +45,11 @@ public class AdminSecretFilter extends OncePerRequestFilter {
                     "admin", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
             SecurityContextHolder.getContext().setAuthentication(authentication);
         }
-        // Always continue — authorization + the entry point decide the 401 for admin paths.
+        // 항상 다음으로 넘긴다. 관리자 경로의 401은 인가 단계와 entry point가 결정한다.
         filterChain.doFilter(request, response);
     }
 
-    /** Constant-time compare; a blank configured secret or a missing header never authenticates. */
+    /** 상수 시간 비교. 설정된 비밀값이 비어 있거나 헤더가 없으면 절대 인증하지 않는다. */
     private boolean isValid(String presented) {
         if (!StringUtils.hasText(configuredSecret) || presented == null) {
             return false;

@@ -19,26 +19,25 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Productized markets client (replaces the Task-0 spike for real collection). It:
+ * 운영용 거래소 클라이언트(실제 수집에서 Task 0 스파이크를 대체). 하는 일:
  * <ul>
- *   <li>normalizes the configured key (drop a {@code bearer } prefix + strip ALL whitespace —
- *       the Task-0 401 gotcha) and sends {@code Authorization: bearer <token>};</li>
- *   <li>issues {@code POST /markets/items} (CategoryCode + ItemName) per item (D-05);</li>
- *   <li>maps every HTTP outcome to a distinct typed exception (COLL-04 classification):
- *       401/403 -&gt; {@link AuthApiException}, 429 -&gt; {@link RateLimitedApiException}
- *       (with Retry-After), 5xx / I-O timeout -&gt; {@link TransientApiException},
- *       other 4xx -&gt; {@link NonRetryableApiException}.</li>
+ *   <li>설정된 키를 정규화하고({@code bearer } 접두사와 모든 공백 제거, Task 0에서 겪은 401 함정)
+ *   {@code Authorization: bearer <token>}을 보낸다.</li>
+ *   <li>품목마다 {@code POST /markets/items}(CategoryCode + ItemName)를 호출한다(D-05).</li>
+ *   <li>모든 HTTP 결과를 서로 다른 타입의 예외로 변환한다(COLL-04 분류): 401/403 -&gt; {@link AuthApiException},
+ *   429 -&gt; {@link RateLimitedApiException}(Retry-After 포함), 5xx / I-O 타임아웃 -&gt;
+ *   {@link TransientApiException}, 그 밖의 4xx -&gt; {@link NonRetryableApiException}.</li>
  * </ul>
- * The key is never logged or placed in any exception message (D-08). Per-call connect/read
- * timeouts are configured on the injected builder by {@link ApiClientConfig} (D-07).
+ * 키는 절대 로그나 예외 메시지에 남기지 않는다(D-08). 호출별 연결/읽기 타임아웃은 {@link ApiClientConfig}가
+ * 주입하는 builder에 설정한다(D-07).
  */
 public class LostarkApiClient {
 
     private final RestClient restClient;
 
     public LostarkApiClient(RestClient.Builder builder, String baseUrl, String apiKey) {
-        // Normalize: drop optional "bearer "/"Bearer " prefix, then strip ALL whitespace.
-        // JWTs contain no spaces; copy/paste from a wrapped display injects them -> 401 (Task 0).
+        // 정규화: 선택적 "bearer "/"Bearer " 접두사를 떼고 모든 공백을 제거한다. JWT에는 공백이 없지만, 줄바꿈된
+        // 화면에서 복사하면 공백이 끼어들어 401이 난다(Task 0).
         String token = apiKey == null ? "" :
                 apiKey.strip().replaceFirst("(?i)^bearer\\s+", "").replaceAll("\\s", "");
         this.restClient = builder
@@ -49,13 +48,13 @@ public class LostarkApiClient {
     }
 
     /**
-     * List the markets for {@code categoryCode} (a leaf code) filtered by {@code itemName}.
-     * Returns the parsed envelope; the caller matches the desired item by Id (D-05).
+     * {@code categoryCode}(말단 코드)의 거래소 목록을 {@code itemName}으로 걸러 조회한다. 파싱한 응답 전체를
+     * 반환하며, 원하는 품목은 호출자가 Id로 찾는다(D-05).
      *
-     * @throws AuthApiException 401/403 (fatal — do not retry)
-     * @throws RateLimitedApiException 429 (carries Retry-After when present)
-     * @throws TransientApiException 5xx or an I/O / read timeout (retryable)
-     * @throws NonRetryableApiException any other 4xx (skip-light)
+     * @throws AuthApiException 401/403 (치명적, 재시도 금지)
+     * @throws RateLimitedApiException 429 (Retry-After가 있으면 함께 전달)
+     * @throws TransientApiException 5xx 또는 I/O / 읽기 타임아웃 (재시도 가능)
+     * @throws NonRetryableApiException 그 밖의 4xx (가볍게 건너뜀)
      */
     public MarketItemsResponse searchMarketItems(String categoryCode, String itemName) {
         String requestBody = """
@@ -93,28 +92,27 @@ public class LostarkApiClient {
                             })
                     .body(MarketItemsResponse.class);
         } catch (ResourceAccessException e) {
-            // Connect/read timeout or other I/O — transient (D-10). No key in the message.
+            // 연결/읽기 타임아웃 또는 그 밖의 I/O 오류는 일시적 오류다(D-10). 메시지에 키를 담지 않는다.
             throw new TransientApiException("Lostark I/O or timeout", e);
         }
     }
 
     /**
-     * Fetch one item's detail ({@code Stats[]} = last ~14 days of daily traded averages) for the
-     * Phase 17.4 backfill (D-01 source ②). A read-only GET that reuses {@link #searchMarketItems}'s
-     * exact error taxonomy — 401/403 fatal auth, 429 rate-limited (with Retry-After), 5xx / I-O
-     * transient, other 4xx non-retryable. The key is never logged or placed in a message.
+     * Phase 17.4 백필용으로 품목 하나의 상세({@code Stats[]} = 최근 약 14일의 일별 체결 평균)를 조회한다(D-01 소스
+     * ②). 읽기 전용 GET이며 {@link #searchMarketItems}와 똑같은 오류 분류를 쓴다: 401/403 치명적 인증 오류, 429
+     * 호출 제한(Retry-After 포함), 5xx / I-O 일시적 오류, 그 밖의 4xx 재시도 불가. 키는 절대 로그나 메시지에 남기지
+     * 않는다.
      *
-     * <p>The endpoint returns a TOP-LEVEL JSON ARRAY of item-detail objects (each with {@code Stats}),
-     * not a bare object — verified against the live API. It can hold MORE THAN ONE element for a single
-     * id: engraving books return a bound "trade-once" variant with all-zero {@code Stats} AND the freely
-     * traded market variant with the real ~14-day series, and {@code details[0]} is the bound one. So we
-     * do not blindly take the first element — {@link #selectTradedDetail} keeps the element whose Stats
-     * carry the most actual trade activity (materials return a single element, so it is a no-op there).
+     * <p>이 엔드포인트는 단일 객체가 아니라 품목 상세 객체(각각 {@code Stats} 포함)의 최상위 JSON 배열을
+     * 반환한다(실제 API로 확인). id 하나에 원소가 둘 이상일 수 있다. 각인서는 {@code Stats}가 모두 0인 귀속·1회
+     * 거래 원소와 실제 약 14일 시계열을 가진 자유 거래 원소를 함께 반환하며, {@code details[0]}은 귀속 쪽이다.
+     * 그래서 무조건 첫 원소를 쓰지 않고, {@link #selectTradedDetail}이 Stats에 실제 거래가 가장 많은 원소를
+     * 고른다(재료는 원소가 하나라 영향이 없다).
      *
-     * @throws AuthApiException 401/403 (fatal — do not retry)
-     * @throws RateLimitedApiException 429 (carries Retry-After when present)
-     * @throws TransientApiException 5xx or an I/O / read timeout (retryable)
-     * @throws NonRetryableApiException any other 4xx (skip-light)
+     * @throws AuthApiException 401/403 (치명적, 재시도 금지)
+     * @throws RateLimitedApiException 429 (Retry-After가 있으면 함께 전달)
+     * @throws TransientApiException 5xx 또는 I/O / 읽기 타임아웃 (재시도 가능)
+     * @throws NonRetryableApiException 그 밖의 4xx (가볍게 건너뜀)
      */
     public ItemDetailResponse getItemDetail(long itemId) {
         return selectTradedDetail(getItemDetails(itemId));
@@ -150,28 +148,27 @@ public class LostarkApiClient {
                     .body(ItemDetailResponse[].class);
             return details == null ? List.of() : List.of(details);
         } catch (ResourceAccessException e) {
-            // Connect/read timeout or other I/O — transient (D-10). No key in the message.
+            // 연결/읽기 타임아웃 또는 그 밖의 I/O 오류는 일시적 오류다(D-10). 메시지에 키를 담지 않는다.
             throw new TransientApiException("Lostark I/O or timeout", e);
         }
     }
 
     /**
-     * Search 거래소 for the market-search feature (아바타·모험의 서 실시간 조회) — a paged, sorted,
-     * optionally class-filtered {@code POST /markets/items}. Unlike {@link #searchMarketItems} (which
-     * hardcodes CURRENT_MIN_PRICE/ASC/PageNo1 for the collector and drops Grade/Icon), this
-     * passes every knob through and returns {@link MarketSearchResponse} with those fields kept.
+     * 거래소 검색 기능(아바타·모험의 서 실시간 조회)용 조회. 페이지·정렬을 지정하고 선택적으로 직업을 거르는
+     * {@code POST /markets/items}다. 수집기용으로 CURRENT_MIN_PRICE/ASC/PageNo1을 고정하고 Grade/Icon을 버리는
+     * {@link #searchMarketItems}와 달리, 모든 조건을 그대로 전달하고 그 필드를 유지한
+     * {@link MarketSearchResponse}를 반환한다.
      *
-     * <p>The body is a {@link Map} serialized by RestClient's Jackson converter — NOT hand-built text —
-     * so a 한글 {@code characterClass}/{@code itemName} is emitted as correct UTF-8 and JSON-escaped
-     * safely (the text-block path's manual {@code \"} escaping does neither reliably). Blank
-     * class/name fields are OMITTED, since an empty {@code CharacterClass} is not the same request as
-     * no filter (모험의 서 has no class at all).
+     * <p>본문은 손으로 조립한 문자열이 아니라 RestClient의 Jackson 변환기가 직렬화하는 {@link Map}이다. 그래서 한글
+     * {@code characterClass}/{@code itemName}이 올바른 UTF-8로 나가고 JSON 이스케이프도 안전하다(text block에서
+     * {@code \"}를 직접 이스케이프하는 방식은 둘 다 보장하지 못한다). 빈 직업/이름 필드는 생략한다. 빈
+     * {@code CharacterClass}는 필터 없음과 같은 요청이 아니기 때문이다(모험의 서에는 직업이 아예 없다).
      *
-     * <p>Caller (MarketSearchService) is responsible for whitelisting {@code sort}/{@code sortCondition}
-     * BEFORE calling — the API silently ignores unknown values (returns 200 with default order), so an
-     * unvalidated value would look like it worked while doing nothing.
+     * <p>{@code sort}/{@code sortCondition}은 호출자(MarketSearchService)가 호출 전에 화이트리스트로 검증해야 한다.
+     * API는 모르는 값을 조용히 무시하고 기본 순서로 200을 반환하므로, 검증하지 않은 값은 아무 효과 없이 동작한
+     * 것처럼 보인다.
      *
-     * <p>Same error taxonomy as the collector paths (see {@link #applyErrorTaxonomy}).
+     * <p>오류 분류는 수집 경로와 같다({@link #applyErrorTaxonomy} 참고).
      */
     public MarketSearchResponse searchMarket(String categoryCode, String characterClass, String itemName,
                                              int pageNo, String sort, String sortCondition) {
@@ -199,9 +196,8 @@ public class LostarkApiClient {
     }
 
     /**
-     * Fetch {@code GET /markets/options} for the 30 playable classes the avatar 직업 드롭다운 offers.
-     * The list changes only when 로스트아크 ships a new class, so the caller caches it long-term.
-     * Same error taxonomy as the other paths.
+     * 아바타 직업 드롭다운에 쓰는 플레이 가능 직업 30종을 {@code GET /markets/options}로 조회한다. 목록은
+     * 로스트아크가 새 직업을 낼 때만 바뀌므로 호출자가 오래 캐시한다. 오류 분류는 다른 경로와 같다.
      */
     public MarketOptionsResponse getMarketOptions() {
         try {
@@ -215,11 +211,11 @@ public class LostarkApiClient {
     }
 
     /**
-     * The shared HTTP-status → typed-exception mapping (COLL-04). Identical to the inline taxonomy in
-     * {@link #searchMarketItems}/{@link #getItemDetail}; the market-search paths route through here so
-     * the mapping lives in one place going forward. 401/403 → {@link AuthApiException}, 429 →
-     * {@link RateLimitedApiException} (with Retry-After), 5xx / I-O → {@link TransientApiException},
-     * other 4xx → {@link NonRetryableApiException}. No key/secret ever reaches a message (D-08).
+     * 공용 HTTP 상태 → 타입별 예외 변환(COLL-04). {@link #searchMarketItems}/{@link #getItemDetail}에 인라인으로
+     * 있는 분류와 같으며, 거래소 검색 경로는 여기를 거치므로 앞으로는 변환 규칙이 한곳에 모인다. 401/403 →
+     * {@link AuthApiException}, 429 → {@link RateLimitedApiException}(Retry-After 포함), 5xx / I-O →
+     * {@link TransientApiException}, 그 밖의 4xx → {@link NonRetryableApiException}. 키나 비밀값은 절대 메시지에
+     * 들어가지 않는다(D-08).
      */
     private static RestClient.ResponseSpec applyErrorTaxonomy(RestClient.ResponseSpec spec) {
         return spec
@@ -243,12 +239,10 @@ public class LostarkApiClient {
     }
 
     /**
-     * Collapse the detail array to the element carrying the real market series. The endpoint can
-     * return multiple elements for one id (engraving books: a bound trade-once variant with all-zero
-     * Stats plus the freely traded variant with the real series — {@code details[0]} is the bound one).
-     * We keep the element whose Stats hold the most total {@code TradeCount}, which is order- and
-     * TradeRemainCount-independent. Materials return a single element (a no-op); an empty or all-zero
-     * array yields the first element's (empty) Stats.
+     * 상세 배열에서 실제 거래 시계열을 가진 원소 하나를 고른다. 이 엔드포인트는 id 하나에 여러 원소를 반환할 수
+     * 있다(각인서: Stats가 모두 0인 귀속·1회 거래 원소와 실제 시계열을 가진 자유 거래 원소. {@code details[0]}은
+     * 귀속 쪽이다). Stats의 {@code TradeCount} 합이 가장 큰 원소를 고르므로 순서나 TradeRemainCount에 의존하지
+     * 않는다. 재료는 원소가 하나라 영향이 없고, 배열이 비었거나 모두 0이면 첫 원소의 (빈) Stats가 나온다.
      */
     /** 거래 조건 구분이 없는 품목용: 실제 거래가 가장 많은 원소(각인서의 귀속 1회 원소는 Stats가 전부 0). */
     public static ItemDetailResponse selectTradedDetail(List<ItemDetailResponse> details) {
@@ -284,7 +278,7 @@ public class LostarkApiClient {
         try {
             return Integer.parseInt(headerValue.trim());
         } catch (NumberFormatException e) {
-            // HTTP-date form of Retry-After is not honored in v1 (D-09 keeps it simple).
+            // HTTP-date 형식의 Retry-After는 v1에서 지원하지 않는다(D-09, 단순하게 유지).
             return null;
         }
     }

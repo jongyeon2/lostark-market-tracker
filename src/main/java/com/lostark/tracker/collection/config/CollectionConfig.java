@@ -10,10 +10,9 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import java.time.Clock;
 
 /**
- * Enables the collection tick scheduler ({@link EnableScheduling}) and the async fan-out
- * ({@link EnableAsync}), and provides the dedicated bounded executor the per-item fetches run on
- * (D-06). A dedicated pool keeps collection work off the common ForkJoinPool and bounds
- * concurrency well under the rate limiter / 100-per-min budget.
+ * 수집 틱 스케줄러({@link EnableScheduling})와 비동기 fan-out({@link EnableAsync})을 켜고, 품목별 호출이 실행되는
+ * 전용 유한 executor를 제공한다(D-06). 전용 풀을 쓰면 수집 작업이 공용 ForkJoinPool을 점유하지 않고, 동시 실행 수가
+ * 레이트리미터(분당 100회 예산)보다 충분히 낮게 제한된다.
  */
 @Configuration
 @EnableScheduling
@@ -25,7 +24,7 @@ public class CollectionConfig {
     @Bean(COLLECTION_EXECUTOR)
     public ThreadPoolTaskExecutor collectionTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        // Sized for a ~10-20 item fan-out; constants (externalization to properties is v2).
+        // 품목 약 10~20개 fan-out 기준 크기. 상수로 둔다(설정 파일로 빼는 것은 v2).
         executor.setCorePoolSize(8);
         executor.setMaxPoolSize(16);
         executor.setQueueCapacity(64);
@@ -34,15 +33,15 @@ public class CollectionConfig {
         return executor;
     }
 
-    /** UTC clock for tick timestamps; injectable so tests can pin collected_at deterministically. */
+    /** 틱 시각에 쓰는 UTC 시계. 주입 가능하므로 테스트에서 collected_at을 고정할 수 있다. */
     @Bean
     public Clock collectionClock() {
         return Clock.systemUTC();
     }
 
     /**
-     * Bounded retry for transient API failures (D-09/D-10): max 3 attempts, 200ms exponential
-     * backoff base, Retry-After honored. Real sleeper here; tests inject a recording sleeper.
+     * 일시적 API 실패에 대한 유한 재시도(D-09/D-10): 최대 3회 시도, 200ms 기준 지수 백오프, Retry-After 준수.
+     * 여기서는 실제 sleeper를 쓰고, 테스트는 호출을 기록하는 sleeper를 주입한다.
      */
     @Bean
     public RetryPolicy retryPolicy() {

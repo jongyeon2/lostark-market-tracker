@@ -3,14 +3,12 @@ package com.lostark.tracker.collection.service;
 import java.time.OffsetDateTime;
 
 /**
- * Outcome of one item's fetch. A SUCCESS carries the {@code minPrice} (from CurrentMinPrice, the
- * real-time min ask) plus the previous-day traded average {@code yDayAvgPrice} (from YDayAvgPrice,
- * a separate metric carried alongside — never mixed into minPrice) and the real call-completion
- * instant ({@code fetchedAt}); a FAILED carries a categorical {@code failureReason} marker (e.g.
- * RATE_LIMITED / TRANSIENT / NOT_FOUND / CLIENT_ERROR / AUTH — NEVER the API key). The collector
- * persists only SUCCESS results (after the join), so a slow or failed item writes no snapshot and is
- * reflected only in the collection_run counts. {@code yDayAvgPrice} feeds the Phase 17.4 backfill
- * capture and may be null when the API omits it.
+ * 품목 하나의 조회 결과. SUCCESS는 {@code minPrice}(CurrentMinPrice, 실시간 최저 호가)와 전일 체결 평균가
+ * {@code yDayAvgPrice}(YDayAvgPrice, 함께 전달하는 별개 지표로 minPrice와 절대 섞지 않는다), 그리고 실제 호출 완료
+ * 시각({@code fetchedAt})을 담는다. FAILED는 분류 마커 {@code failureReason}을 담는다(예: RATE_LIMITED / TRANSIENT
+ * / NOT_FOUND / CLIENT_ERROR / AUTH. API 키는 절대 담지 않는다). 수집기는 join 이후 SUCCESS 결과만 저장하므로,
+ * 느리거나 실패한 품목은 스냅샷을 남기지 않고 collection_run 건수에만 반영된다. {@code yDayAvgPrice}는 Phase 17.4
+ * 백필 저장에 쓰이며 API가 생략하면 null일 수 있다.
  */
 public record ItemFetchResult(
         Long trackedItemId,

@@ -14,16 +14,14 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
- * An admin-registered coupon (code + reward + 기간). Mirrors {@link com.lostark.tracker.event.domain.GameEvent}'s shape so the
- * admin CRUD and public read stacks reuse the same pattern (COUPON-01). {@code expiresAt} is a
- * date-only {@link LocalDate} (D-01) — no instant/timezone conversion — and validity is judged on
- * the server's KST date so the expiry day stays valid until its end (23:59 KST). {@code code} carries
- * no unique constraint (D-04): the same code may be re-registered freely.
+ * 관리자가 등록한 쿠폰(코드 + 보상 + 기간). {@link com.lostark.tracker.event.domain.GameEvent}의 형태를 따라 관리자
+ * CRUD와 공개 조회가 같은 패턴을 재사용한다(COUPON-01). {@code expiresAt}은 날짜만 담는 {@link LocalDate}이며(D-01)
+ * 시각·시간대 변환이 없다. 유효 여부는 서버의 KST 날짜로 판단하므로 만료일 당일은 끝까지(23:59 KST) 유효하다.
+ * {@code code}에는 유니크 제약이 없어(D-04) 같은 코드를 자유롭게 다시 등록할 수 있다.
  *
- * <p>{@code startsAt} is NULLABLE (V8): coupons registered before the column existed have no start
- * date, and inventing one would be fabricating a value the admin never entered. A null simply means
- * "시작일 미상" and the panel renders "~ 만료일" instead. Ordering ({@code startsAt <= expiresAt}) is
- * enforced at the request boundary, not here.
+ * <p>{@code startsAt}은 NULL을 허용한다(V8). 컬럼이 생기기 전에 등록된 쿠폰에는 시작일이 없고, 지어내면 관리자가
+ * 입력한 적 없는 값을 만드는 셈이다. null은 그저 "시작일 미상"을 뜻하며 패널은 대신 "~ 만료일"로 표시한다.
+ * 순서({@code startsAt <= expiresAt})는 여기가 아니라 요청 경계에서 검증한다.
  */
 @Entity
 @Table(name = "coupon")
@@ -39,7 +37,7 @@ public class Coupon {
     @Column(name = "reward", nullable = false, length = 300)
     private String reward;
 
-    /** 시작일 — nullable by design (V8): unknown for pre-V8 coupons, and never invented. */
+    /** 시작일 — 의도적으로 NULL을 허용한다(V8). V8 이전 쿠폰은 시작일을 모르며, 절대 지어내지 않는다. */
     @Column(name = "starts_at")
     private LocalDate startsAt;
 
@@ -77,11 +75,10 @@ public class Coupon {
     }
 
     /**
-     * Full-replace mutation for {@code PUT /api/admin/coupons/{id}}: overwrites the four mutable
-     * fields ({@code code}, {@code reward}, {@code startsAt}, {@code expiresAt}). A null
-     * {@code startsAt} CLEARS the start date — this is a full replace, not a patch. The timestamp
-     * columns are intentionally untouched here: {@code @PreUpdate} stamps {@code updatedAt} on flush.
-     * No raw setters exist for the timestamp fields.
+     * {@code PUT /api/admin/coupons/{id}}용 전체 교체: 변경 가능한 네 필드({@code code}, {@code reward},
+     * {@code startsAt}, {@code expiresAt})를 덮어쓴다. {@code startsAt}이 null이면 시작일을 지운다. 부분 수정이
+     * 아니라 전체 교체이기 때문이다. 타임스탬프 컬럼은 의도적으로 건드리지 않으며, {@code @PreUpdate}가 flush
+     * 시점에 {@code updatedAt}을 찍는다. 타임스탬프 필드에는 setter가 없다.
      */
     public void replace(String code, String reward, LocalDate startsAt, LocalDate expiresAt) {
         this.code = code;

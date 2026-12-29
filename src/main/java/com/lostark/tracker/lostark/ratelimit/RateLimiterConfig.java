@@ -8,21 +8,20 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 
 /**
- * Wires the self-built Redis token bucket (D-03/D-04).
+ * 직접 구현한 Redis 토큰 버킷을 구성한다(D-03/D-04).
  *
- * <p>Bucket parameters are constants with deliberate head-room under the measured 100/min limit
- * (Task 0): a single global bucket of 90 tokens refilling at 90/min. Externalising these to
- * {@code @ConfigurationProperties} is deferred to v2 per the phase context.
+ * <p>버킷 파라미터는 실측한 분당 100회 제한(Task 0)보다 일부러 여유를 둔 상수다. 전역 버킷 하나에 90토큰, 분당
+ * 90개씩 채운다. {@code @ConfigurationProperties}로 빼는 것은 phase 문맥에 따라 v2로 미뤘다.
  */
 @Configuration
 public class RateLimiterConfig {
 
-    /** Single global bucket — one API key, one bucket (D-03). */
+    /** 전역 버킷 하나. API 키 하나에 버킷 하나다(D-03). */
     public static final String BUCKET_KEY = "lostark:ratelimit:tokens";
 
-    /** Head-room under the real 100/min limit (D-04). */
+    /** 실제 분당 100회 제한보다 낮게 둔 여유분(D-04). */
     public static final long CAPACITY = 90;
-    public static final double REFILL_PER_SEC = 90.0 / 60.0; // 90 tokens per minute
+    public static final double REFILL_PER_SEC = 90.0 / 60.0; // 분당 90토큰
 
     @Bean
     public RedisScript<Long> tokenBucketScript() {

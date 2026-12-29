@@ -10,11 +10,11 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Admin write/read service for game events (ADMIN-01). {@code create}/{@code replace} persist via the
- * entity, so {@code created_at}/{@code updated_at} are stamped by {@code @PrePersist}/{@code @PreUpdate}
- * (D-07) — never assigned here. {@code replace} is a FULL replace that allows {@code occurred_at} to
- * change (D-06). Missing ids on {@code replace}/{@code delete} raise {@link ResourceNotFoundException}
- * -> 404 (D-09). {@code list} sorts newest-occurrence-first (CONTEXT discretion).
+ * 게임 이벤트 관리자 쓰기/읽기 서비스(ADMIN-01). {@code create}/{@code replace}는 엔티티를 통해 저장하므로
+ * {@code created_at}/{@code updated_at}은 {@code @PrePersist}/{@code @PreUpdate}가 찍고(D-07) 여기서는 절대
+ * 대입하지 않는다. {@code replace}는 {@code occurred_at} 변경까지 허용하는 전체 교체다(D-06).
+ * {@code replace}/{@code delete}에서 id가 없으면 {@link ResourceNotFoundException} -> 404 (D-09). {@code list}는
+ * 최근 발생순으로 정렬한다(CONTEXT에서 재량으로 결정).
  */
 @Service
 public class AdminEventService {

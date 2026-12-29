@@ -20,15 +20,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Fetches the current price of the watchlisted items sharing one market search on the dedicated collection
- * executor (D-06). It acquires ONE rate-limit token per search, issues the markets list call through the
- * bounded {@link RetryPolicy} (429 Retry-After + 5xx/timeout retried up to the cap — D-09/D-10), and resolves
- * each item by {@code Id == externalItemId} (D-05) plus its trade condition when it has one (V11). It returns a DTO {@link ItemFetchResult} (no persistence —
- * the collector persists successes after the join).
+ * 거래소 검색 하나를 공유하는 워치리스트 품목들의 현재가를 전용 수집 executor에서 조회한다(D-06). 검색마다
+ * 레이트리밋 토큰을 하나 얻고, 유한 재시도 {@link RetryPolicy}를 거쳐 거래소 목록 API를 호출한 뒤(429 Retry-After와
+ * 5xx/타임아웃을 상한까지 재시도, D-09/D-10), {@code Id == externalItemId}(D-05)와, 거래 조건이 있으면 그
+ * 조건(V11)까지 맞춰 품목을 찾는다. 저장하지 않고 DTO {@link ItemFetchResult}를 반환한다(성공 결과는 join 이후
+ * 수집기가 저장한다).
  *
- * <p>Fatal auth (401/403) is NOT retried: it sets the shared {@code fatalAuth} flag so the tick
- * stops issuing NEW calls and marks the run AUTH_ERROR (D-08). Failure reasons are categorical
- * markers only — never the API key.
+ * <p>치명적 인증 오류(401/403)는 재시도하지 않는다. 공유 플래그 {@code fatalAuth}를 세워 틱이 새 호출을 멈추고
+ * 실행을 AUTH_ERROR로 표시하게 한다(D-08). 실패 사유는 분류 마커만 쓰며 API 키는 절대 담지 않는다.
  */
 @Service
 public class ItemFetchService {
@@ -61,7 +60,7 @@ public class ItemFetchService {
     public CompletableFuture<List<ItemFetchResult>> fetchGroup(List<FetchTarget> targets,
                                                                String categoryCode, String itemName,
                                                                AtomicBoolean fatalAuth) {
-        // Stop NEW outbound calls once any item hit fatal auth (D-08 convergence).
+        // 한 품목이라도 치명적 인증 오류를 만나면 새 외부 호출을 멈춘다(D-08 수렴).
         if (fatalAuth.get()) {
             return CompletableFuture.completedFuture(failAll(targets, "AUTH"));
         }
@@ -75,17 +74,17 @@ public class ItemFetchService {
             return CompletableFuture.completedFuture(
                     targets.stream().map(t -> resolve(t, response.items(), fetchedAt)).toList());
         } catch (AuthApiException e) {
-            // Fatal: stop new calls + mark the run. No key in the marker.
+            // 치명적 오류: 새 호출을 멈추고 실행에 표시한다. 마커에 키를 담지 않는다.
             fatalAuth.set(true);
             return CompletableFuture.completedFuture(failAll(targets, "AUTH"));
         } catch (RateLimitedApiException e) {
-            // Retries exhausted (D-09) -> skip the group this tick.
+            // 재시도 소진(D-09) -> 이번 틱에서는 이 그룹을 건너뛴다.
             return CompletableFuture.completedFuture(failAll(targets, "RATE_LIMITED"));
         } catch (TransientApiException e) {
-            // Retries exhausted (D-10) -> only this group fails.
+            // 재시도 소진(D-10) -> 이 그룹만 실패한다.
             return CompletableFuture.completedFuture(failAll(targets, "TRANSIENT"));
         } catch (NonRetryableApiException e) {
-            // Other 4xx -> skip-light (D-11).
+            // 그 밖의 4xx -> 가볍게 건너뛴다(D-11).
             return CompletableFuture.completedFuture(failAll(targets, "CLIENT_ERROR"));
         }
     }

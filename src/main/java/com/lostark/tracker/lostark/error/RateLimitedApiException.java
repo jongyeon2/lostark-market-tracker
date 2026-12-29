@@ -1,8 +1,8 @@
 package com.lostark.tracker.lostark.error;
 
 /**
- * 429 — rate limited. Carries the parsed {@code Retry-After} hint (seconds, nullable when the
- * header is absent) so the retry layer (02-03) can honor it before exponential backoff (D-09).
+ * 429. 호출 제한. 파싱한 {@code Retry-After} 값(초, 헤더가 없으면 null)을 담아, 재시도 계층(02-03)이 지수
+ * 백오프보다 먼저 이 값을 따를 수 있게 한다(D-09).
  */
 public class RateLimitedApiException extends LostarkApiException {
 
@@ -13,7 +13,7 @@ public class RateLimitedApiException extends LostarkApiException {
         this.retryAfterSeconds = retryAfterSeconds;
     }
 
-    /** Retry-After in seconds, or {@code null} when the header was absent/unparseable. */
+    /** Retry-After(초). 헤더가 없거나 해석할 수 없으면 {@code null}. */
     public Integer getRetryAfterSeconds() {
         return retryAfterSeconds;
     }

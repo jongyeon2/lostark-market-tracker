@@ -6,15 +6,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Low-frequency independent news poller (D-01/D-06). Fires a boot-time refresh then every
- * {@code news.poll-interval-ms} (default 6h, fixedDelay so ticks never overlap) — completely
- * separate from the market collection schedule ({@code PriceCollector}): its own bean, its own
- * Redis key ({@code news:latest}), ~2 requests per 6h, so it never competes for the 100/min market
- * rate-limit budget. Scheduling is enabled app-wide by {@code CollectionConfig @EnableScheduling}.
+ * 저빈도 독립 소식 폴러(D-01/D-06). 부팅 시 한 번 갱신하고 이후 {@code news.poll-interval-ms}마다(기본 6시간, 틱이
+ * 겹치지 않도록 fixedDelay) 실행한다. 거래소 수집 일정({@code PriceCollector})과 완전히 분리되어 있다. 별도 빈,
+ * 별도 Redis 키({@code news:latest}), 6시간에 요청 약 2회라 분당 100회 거래소 호출 예산과 경쟁하지 않는다.
+ * 스케줄링은 {@code CollectionConfig @EnableScheduling}이 앱 전체에 켠다.
  *
- * <p>Like the collector, integration tests push {@code news.initial-delay-ms} far out
- * (application-test.yml) so this never auto-fires during a test boot; ITs drive
- * {@link NewsService#refresh()} directly with a mocked client instead.
+ * <p>수집기와 마찬가지로 통합 테스트는 {@code news.initial-delay-ms}를 아주 길게 잡아(application-test.yml) 테스트
+ * 부팅 중 자동 실행되지 않게 하고, IT는 mock 클라이언트로 {@link NewsService#refresh()}를 직접 호출한다.
  */
 @Component
 public class NewsPoller {

@@ -3,15 +3,14 @@ package com.lostark.tracker.event.dto;
 import java.util.List;
 
 /**
- * The event-impact read payload (IMPACT-01, D-07): the request echoed ({@code itemId} + {@code window}
- * hours) plus a per-event {@code events} list in the requested {@code occurred_at} order.
- * {@code game_event} is global, so every event matching the filter is evaluated against the queried
- * item; an existing item with zero matching events yields an empty {@code events} array (a 200, not a 404).
+ * 이벤트 영향 조회 응답(IMPACT-01, D-07): 요청을 그대로 되돌려 준 값({@code itemId} + {@code window} 시간)과,
+ * 요청한 {@code occurred_at} 순서의 이벤트별 {@code events} 목록. {@code game_event}는 전역이므로 필터에 맞는 모든
+ * 이벤트를 조회 품목에 대해 평가한다. 품목은 있는데 맞는 이벤트가 없으면 404가 아니라 빈 {@code events} 배열을 담은
+ * 200이다.
  *
- * <p>{@code totalCount} is how many events matched the TYPE FILTER, before {@code limit} — not
- * {@code events.size()}. The client needs the distinction to say "전체 N건 중 M건" without lying and
- * to know when 더 보기 has nothing left to fetch. Reporting only the returned size would silently
- * hide that results were cut.
+ * <p>{@code totalCount}는 {@code limit} 적용 전, 종류 필터에 맞은 이벤트 수이며 {@code events.size()}가 아니다.
+ * 클라이언트가 "전체 N건 중 M건"을 정확히 말하고 더 보기로 가져올 것이 남았는지 알려면 이 구분이 필요하다. 반환한
+ * 개수만 알려 주면 결과가 잘렸다는 사실이 조용히 숨는다.
  */
 public record EventImpactResponse(
         long itemId,

@@ -10,25 +10,23 @@ import java.time.Duration;
 import java.util.Optional;
 
 /**
- * Hand-rolled cache-aside primitive for the latest price of one item (D-01/D-03).
+ * 품목 하나의 최신가를 위해 직접 구현한 cache-aside 기본 연산(D-01/D-03).
  *
- * <p>Explicit {@link #get}/{@link #put}/{@link #evict} against the key {@code item:{id}:latest} —
- * no Spring cache abstraction — so both halves of cache-aside are visible: the reader fills on a
- * miss ({@code get} -> DB -> {@code put}) and the writer invalidates on a snapshot write
- * ({@code evict}). The {@link #SAFETY_TTL} is a backstop that bounds staleness to at most a
- * couple of collection cycles if an evict is ever missed; the PRIMARY invalidation signal is the
- * evict, not the TTL (D-01, evict-on-write — not TTL-only).
+ * <p>키 {@code item:{id}:latest}에 대한 명시적 {@link #get}/{@link #put}/{@link #evict}이며 Spring 캐시 추상화를
+ * 쓰지 않는다. 그래서 cache-aside의 양쪽이 모두 드러난다. 읽는 쪽은 미스에서 채우고({@code get} -> DB ->
+ * {@code put}), 쓰는 쪽은 스냅샷을 쓸 때 무효화한다({@code evict}). {@link #SAFETY_TTL}은 evict를 놓치더라도 오래된
+ * 값이 최대 수집 주기 두어 번까지만 남게 하는 안전장치다. 주된 무효화 신호는 TTL이 아니라 evict다(D-01, TTL만 쓰지
+ * 않는 evict-on-write).
  *
- * <p>All operations FAIL OPEN: a Redis error is swallowed (logged at debug) and surfaces as a
- * miss / no-op so the caller falls through to a direct DB read. A cache outage therefore degrades
- * latency, not availability (T-0301-02).
+ * <p>모든 연산은 fail-open이다. Redis 오류는 삼키고(debug 로그) 미스나 무동작으로 나타나므로, 호출자는 DB 직접
+ * 조회로 넘어간다. 따라서 캐시 장애는 가용성이 아니라 지연 시간만 떨어뜨린다(T-0301-02).
  */
 @Component
 public class LatestPriceCache {
 
     private static final Logger log = LoggerFactory.getLogger(LatestPriceCache.class);
 
-    /** Safety-net TTL: 2 collection ticks (10-min fixedDelay) — the evict is the primary signal (D-01). */
+    /** 안전망 TTL: 수집 틱 2회(10분 fixedDelay). 주된 신호는 evict다(D-01). */
     static final Duration SAFETY_TTL = Duration.ofMinutes(20);
 
     private final RedisTemplate<String, LatestPriceResponse> redis;
@@ -41,7 +39,7 @@ public class LatestPriceCache {
         return "item:" + itemId + ":latest";
     }
 
-    /** Cache read. A miss — or any Redis failure (fail-open) — returns an empty Optional. */
+    /** 캐시 읽기. 미스나 Redis 장애(fail-open)에는 빈 Optional을 반환한다. */
     public Optional<LatestPriceResponse> get(long itemId) {
         try {
             return Optional.ofNullable(redis.opsForValue().get(keyFor(itemId)));
@@ -51,7 +49,7 @@ public class LatestPriceCache {
         }
     }
 
-    /** Cache fill with the safety-net TTL. A Redis failure is a swallowed no-op (fail-open). */
+    /** 안전망 TTL로 캐시를 채운다. Redis 장애는 삼키고 아무 일도 하지 않는다(fail-open). */
     public void put(long itemId, LatestPriceResponse value) {
         try {
             redis.opsForValue().set(keyFor(itemId), value, SAFETY_TTL);
@@ -60,7 +58,7 @@ public class LatestPriceCache {
         }
     }
 
-    /** Evict-on-write invalidation. A Redis failure is a swallowed no-op (fail-open). */
+    /** 쓰기 시 제거(evict-on-write) 무효화. Redis 장애는 삼키고 아무 일도 하지 않는다(fail-open). */
     public void evict(long itemId) {
         try {
             redis.delete(keyFor(itemId));

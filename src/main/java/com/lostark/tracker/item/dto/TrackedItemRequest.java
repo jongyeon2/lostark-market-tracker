@@ -3,10 +3,7 @@ package com.lostark.tracker.item.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.PositiveOrZero;
 
-/**
- * Request body for creating a tracked item. Bound instead of the entity to avoid mass-assignment
- * of id/active (T-02-01).
- */
+/** 추적 품목 생성 요청 본문. id/active의 mass-assignment를 막기 위해 엔티티 대신 바인딩한다(T-02-01). */
 public record TrackedItemRequest(
         @NotBlank String externalItemId,
         @NotBlank String displayName,

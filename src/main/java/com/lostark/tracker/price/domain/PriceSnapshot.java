@@ -15,9 +15,8 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.OffsetDateTime;
 
 /**
- * One collected price point for a tracked item at a tick-normalized instant.
- * {@code UNIQUE(tracked_item_id, collected_at)} makes collection idempotent (DATA-01).
- * 일별 평균가·거래량은 {@link ItemDailyStat}에 있다.
+ * 틱으로 정규화한 시각에 수집한 추적 품목의 가격 한 점. {@code UNIQUE(tracked_item_id, collected_at)}이 수집을
+ * 멱등하게 만든다(DATA-01). 일별 평균가·거래량은 {@link ItemDailyStat}에 있다.
  */
 @Entity
 @Table(

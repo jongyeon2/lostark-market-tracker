@@ -13,45 +13,46 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * Seeds the curated watchlist into {@code tracked_item} on startup (D-01/D-02). Idempotent: each
- * entry is upserted by {@code external_item_id}, so re-running adds no duplicates. Active only
- * under the {@code dev}/{@code seed} profiles — never under {@code test} (integration tests insert
- * their own fixtures).
+ * 기동 시 선별한 워치리스트를 {@code tracked_item}에 시드한다(D-01/D-02). 멱등: 항목마다 {@code external_item_id}로
+ * upsert하므로 다시 실행해도 중복이 생기지 않는다. {@code dev}/{@code seed} 프로필에서 활성화되고
+ * {@code test}에서는 절대 활성화되지 않는다(통합 테스트는 자체 픽스처를 넣는다).
  *
- * <p>Each entry maps to a {@code POST /markets/items} call as (CategoryCode = {@code category},
- * ItemName = {@code displayName}); the response is matched back by {@code Id == externalItemId}
- * (D-05). So {@code category} holds the numeric leaf CategoryCode, NOT a label.
+ * <p>각 항목은 (CategoryCode = {@code category}, ItemName = {@code displayName})인 {@code POST /markets/items}
+ * 호출에 대응하고, 응답은 {@code Id == externalItemId}로 다시 맞춘다(D-05). 그래서 {@code category}에는 라벨이
+ * 아니라 숫자 말단 CategoryCode가 들어간다.
  *
- * <p>Beyond the collection identity, each entry carries the read-path enrichment locked by the
- * Phase 12 + 17.1 + 21 + quick-260714 API spikes (12-/17.1-/21-SPIKE-FINDINGS.md): {@code iconUrl}
- * (CDN base + measured filename), {@code itemGroup} (성장재료/생활재료/보석/주문서/아크그리드젬/각인서 — 1부 재련 그룹은 2부 개편으로 제거, V10),
- * and {@code roleGroup} ({@code MATERIAL}/{@code DEALER}/{@code SUPPORT}). All 88 entries below carry
- * a real, spike-verified {@code Id} and {@code Icon} — no placeholders. The 18 relic engraving recipes
- * share {@code use_9_25.png} (grade-single glyph, not per-engraving), so Phase 14 always labels them by
- * name (D-06); the 35 materials carry distinct icons except the 재련보조 업화·전율 groups (야금술/재봉술 업화
- * [15-18]·[19-20]·전율 [12-15]·[16-19] share use_12_218/219 — labeled by name). NOTE(domain, quick-260714): item_group=상급재련은 상급 재련
- * 전용 재료(장인의 야금술/재봉술 1~4단계)만; 업화 계열은 일반 재련 성공률 보조, 숨결은 상급·일반 겸용이라 둘 다
+ * <p>수집용 식별 정보 외에, 항목마다 Phase 12 + 17.1 + 21 + quick-260714 API
+ * 스파이크(12-/17.1-/21-SPIKE-FINDINGS.md)로 확정한 조회용 부가 정보를 담는다: {@code iconUrl}(CDN 기본 경로 +
+ * 실측한 파일명), {@code itemGroup}(성장재료/생활재료/보석/주문서/아크그리드젬/각인서 — 1부 재련 그룹은 2부
+ * 개편으로 제거, V10), {@code roleGroup}({@code MATERIAL}/{@code DEALER}/{@code SUPPORT}). 아래 88개 항목은 모두
+ * 스파이크로 확인한 실제 {@code Id}와 {@code Icon}이며 임시 값은 없다. 유물 각인서 18종은 {@code use_9_25.png}를
+ * 공유하므로(각인별이 아니라 등급 공통 그림) Phase 14는 항상 이름으로 표시한다(D-06). 재료 35종은 재련보조
+ * 업화·전율 그룹을 빼면 아이콘이 서로 다르다(야금술/재봉술 업화 [15-18]·[19-20]·전율 [12-15]·[16-19]는
+ * use_12_218/219를 공유하므로 이름으로 표시). NOTE(domain, quick-260714): item_group=상급재련은 상급 재련 전용
+ * 재료(장인의 야금술/재봉술 1~4단계)만; 업화 계열은 일반 재련 성공률 보조, 숨결은 상급·일반 겸용이라 둘 다
  * item_group=재련보조로 분류한다.
  *
- * <p>This seeder writes only public metadata (Id / name / CategoryCode / iconUrl / group) — never a
- * key, account identifier, or price (SEED-04).
+ * <p>이 시더는 공개 메타데이터(Id / 이름 / CategoryCode / iconUrl / 그룹)만 쓴다. 키, 계정 식별자, 가격은 절대 쓰지
+ * 않는다(SEED-04).
  *
- * <p>{@code prod} is included (Phase 18) so the live deployment seeds the 49-item watchlist too —
- * real collection needs targets. Unlike {@code seed}, {@code prod} does NOT run SeedDataRunner
- * ({@code @Profile("seed")}), so production accrues real prices only, never synthetic snapshots.
+ * <p>운영 배포에도 실제 수집 대상이 필요하므로 {@code prod}도 포함해(Phase 18) 워치리스트를 시드한다.
+ * {@code seed}와 달리 {@code prod}에서는 SeedDataRunner({@code @Profile("seed")})가 실행되지 않으므로, 운영에는
+ * 합성 스냅샷 없이 실제 가격만 쌓인다.
  */
 @Component
 @Profile({"dev", "seed", "prod"})
-@Order(1) // Run BEFORE SeedDataRunner(@Order(2)) so active items exist when the synthetic seeder reads them.
+@Order(1) // SeedDataRunner(@Order(2))보다 먼저 실행해, 합성 시더가 읽을 때 활성 품목이 이미 있게 한다.
 public class WatchlistSeeder implements ApplicationRunner {
 
-    /** Icon CDN base from the Phase 12 spike (12-SPIKE-FINDINGS.md (b)); each iconUrl = base + filename. */
+    /**
+     * Phase 12 스파이크에서 확인한 아이콘 CDN 기본 경로(12-SPIKE-FINDINGS.md (b)). iconUrl = 기본 경로 + 파일명.
+     */
     private static final String ICON_ROOT = "https://cdn-lostark.game.onstove.com/efui_iconatlas/";
     private static final String ICON_BASE = ICON_ROOT + "use/";
 
     /**
-     * A watchlist entry: stable Id, display name (ItemName filter), leaf CategoryCode, plus the
-     * spike-locked enrichment (icon URL, item group, role group).
+     * 워치리스트 항목: 고정 Id, 표시 이름(ItemName 필터), 말단 CategoryCode와 스파이크로 확정한 부가 정보(아이콘
+     * URL, 품목 그룹, 역할 그룹).
      */
     private record SeedItem(String externalItemId, String displayName, String category,
                             String iconUrl, String itemGroup, String roleGroup, Integer tradeRemainCount) {
@@ -91,11 +92,12 @@ public class WatchlistSeeder implements ApplicationRunner {
         return out;
     }
 
-    // WATCHLIST = CURATED 43 + scrolls() 45 = 88. CURATED — spike-verified curation of 43: 1부 24 kept (12-/17.1-/21-/22b-/quick-260714-/quick-260811-SPIKE-FINDINGS,
-    // minus the 29 1부 재련 items removed by 2부 — V10) + 2부 17 (docs/renewal/part2-domain.md §6.2).
-    // 23 materials (성장재료 8 + 에스더의 기운 2[거래 조건별] + 생활재료 1 + 보석 6 + 아크그리드젬 6) + 13 dealer
-    // + 7 supporter engravings. Current T4 meta — high-volatility, high-value 스펙업 picks across all 3 role groups —
-    // judgment, not a dump.
+    // WATCHLIST = CURATED 43 + scrolls() 45 = 88. CURATED는 스파이크로 확인해 선별한 43종이다: 1부 유지
+    // 24종(12-/17.1-/21-/22b-/quick-260714-/quick-260811-SPIKE-FINDINGS, 2부에서 제거된 1부 재련 품목 29종 제외 —
+    // V10) + 2부 17종(docs/renewal/part2-domain.md §6.2).
+    // 재료 23종(성장재료 8 + 에스더의 기운 2[거래 조건별] + 생활재료 1 + 보석 6 + 아크그리드젬 6) + 딜러 각인서
+    // 13종 + 서포터 각인서 7종. 현재 T4 메타에서 변동성과 가치가 높은 스펙업 품목을 세 역할군에 걸쳐 골랐다. 전부
+    // 쏟아 넣은 것이 아니라 판단해서 고른 목록이다.
     private static final List<SeedItem> CURATED = List.of(
             // 2부(2026-12-23) 개편으로 1부 재련 계열 29품목(재련재료 11 · 상급재련 8 · 재련보조 10)은 게임에서
             //   제거·교체돼 시더에서 뺐다. 기존 DB 행은 V10이 active=false로 비활성화(삭제 아님 — 1부 시세 기록 아카이브용).
@@ -169,8 +171,8 @@ public class WatchlistSeeder implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         for (SeedItem seed : WATCHLIST) {
-            // Idempotent upsert by (external_item_id, trade_remain_count) — V11: insert when absent, otherwise
-            // leave existing (Phase 4 admin CRUD owns later edits — the seeder must not clobber manual changes).
+            // (external_item_id, trade_remain_count) 기준 멱등 upsert(V11): 없으면 삽입하고, 있으면 그대로
+            // 둔다(이후 수정은 Phase 4 관리자 CRUD의 몫이므로 시더가 수동 변경을 덮어쓰면 안 된다).
             trackedItemRepository.findByExternalItemIdAndTradeRemainCount(seed.externalItemId(), seed.tradeRemainCount())
                     .orElseGet(() -> trackedItemRepository.save(new TrackedItem(
                             seed.externalItemId(), seed.displayName(), seed.category(),

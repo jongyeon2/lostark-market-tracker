@@ -12,17 +12,17 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Read API for 아바타·모험의 서 실시간 시세 검색 (거래소 카테고리 확장). Thin passthrough to
- * {@link MarketSearchService}; no persistence. Category codes and the avatar part set are pinned server-side
- * so a client cannot point the search at an arbitrary category.
+ * 아바타·모험의 서 실시간 시세 검색 조회 API(거래소 카테고리 확장). {@link MarketSearchService}로 넘기는 얇은
+ * 계층이며 저장하지 않는다. 카테고리 코드와 아바타 부위 집합은 서버에 고정되어 있어 클라이언트가 임의의 카테고리를
+ * 검색할 수 없다.
  */
 @RestController
 @RequestMapping("/api/market")
 public class MarketController {
 
-    /** 아바타 상위 — a CharacterClass filter against this returns all parts for that class. */
+    /** 아바타 상위 카테고리 — 여기에 CharacterClass 필터를 걸면 그 직업의 모든 부위가 나온다. */
     private static final String AVATAR_ROOT = "20000";
-    /** The 10 avatar part categories (전체 제외). A {@code part} outside this set is a 400 — never forwarded. */
+    /** 아바타 부위 카테고리 10종(전체 제외). 이 집합 밖의 {@code part}는 400이며 업스트림으로 절대 넘기지 않는다. */
     private static final Set<String> AVATAR_PARTS = Set.of(
             "20005", "20010", "20020", "20030", "20050", "20060", "20070", "21400", "21500", "21600");
 
@@ -32,20 +32,19 @@ public class MarketController {
         this.service = service;
     }
 
-    /** The 30 playable classes for the avatar 직업 드롭다운. */
+    /** 아바타 직업 드롭다운에 쓰는 플레이 가능 직업 30종. */
     @GetMapping("/classes")
     public List<String> classes() {
         return service.getClasses();
     }
 
     /**
-     * 모험의 서 전량 (~140). No paging, no sort, no query params.
+     * 모험의 서 전량(약 140개). 페이지, 정렬, 쿼리 파라미터가 없다.
      *
-     * <p>Was a paged passthrough until 2026-07-20. The 대륙별 분류 view needs one 대륙's 7 collectibles,
-     * which are scattered across all ~14 pages (the upstream category has no sub-categories and no
-     * continent filter — 실측), so a page-at-a-time contract cannot serve it. The client holds the
-     * 대륙 map and does 검색·정렬 locally over these rows; see {@link MarketSearchService#getAdventureAll()}
-     * for why that is also cheaper in API calls than the old contract.
+     * <p>2026-07-20 전에는 페이지 단위로 그대로 넘겼다. 대륙별 분류 화면에는 한 대륙의 수집품 7개가 필요한데,
+     * 이들이 약 14페이지 전체에 흩어져 있어(업스트림 카테고리에는 하위 카테고리도 대륙 필터도 없다 — 실측) 페이지
+     * 단위 계약으로는 제공할 수 없다. 클라이언트가 대륙 매핑을 갖고 이 행들에서 검색·정렬을 직접 한다. 이 방식이
+     * 이전 계약보다 API 호출도 적은 이유는 {@link MarketSearchService#getAdventureAll()} 참고.
      */
     @GetMapping("/adventure")
     public MarketSearchResponse adventure() {
@@ -53,9 +52,9 @@ public class MarketController {
     }
 
     /**
-     * 아바타 검색 — {@code class} is REQUIRED (사용자 결정: without it a single part is ~2,100 items).
-     * {@code part} optionally narrows to one of the 10 body parts; omitted, it searches all parts of the
-     * class via the root category. {@code q}/sort/page as usual.
+     * 아바타 검색 — {@code class}는 필수다(사용자 결정: 없으면 부위 하나만 해도 약 2,100개다). {@code part}는
+     * 선택값으로 부위 10종 중 하나로 좁히며, 생략하면 상위 카테고리로 그 직업의 모든 부위를 검색한다.
+     * {@code q}/정렬/페이지는 평소와 같다.
      */
     @GetMapping("/avatar")
     public MarketSearchResponse avatar(

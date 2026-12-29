@@ -1,12 +1,11 @@
-# Seed profile: fills the database with synthetic demo history (SyntheticDemoData / SeedDataRunner)
-# so a freshly cloned reviewer sees a non-empty timeline + event-impact WITHOUT a LOSTARK_API_KEY.
+# Seed 프로파일: DB를 합성 데모 이력(SyntheticDemoData / SeedDataRunner)으로 채워, 저장소를 막 클론한
+# 리뷰어가 LOSTARK_API_KEY 없이도 비어 있지 않은 타임라인과 이벤트 영향을 볼 수 있게 한다.
 #
-# Datasource and Redis inherit application.yml's localhost docker-compose defaults — run this profile
-# against `docker compose up` (Postgres 16 + Redis 7).
+# Datasource와 Redis는 application.yml의 localhost docker-compose 기본값을 그대로 쓴다. `docker compose up`
+# (Postgres 16 + Redis 7)을 띄운 상태에서 이 프로파일을 실행한다.
 #
-# The @Scheduled collector is pushed out of the way: a large initial-delay (mirrors
-# application-test.yml's 3600000 = 1h) means the live collector never fires during a demo, so the
-# synthetic data is the sole source and no outbound API call / API key is needed.
+# @Scheduled 수집기는 비켜 둔다. initial-delay를 크게 잡아(application-test.yml의 3600000 = 1시간과 동일)
+# 데모 중에는 실제 수집기가 실행되지 않으므로, 합성 데이터가 유일한 소스이고 외부 API 호출과 API 키가 필요 없다.
 collection:
   initial-delay-ms: 3600000
 

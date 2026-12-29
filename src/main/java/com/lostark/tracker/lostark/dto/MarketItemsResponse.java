@@ -6,9 +6,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 
 /**
- * The {@code POST /markets/items} list envelope (Task 0): paged {@code Items} plus paging
- * metadata. The collector resolves a watchlisted item by matching {@code Items[].Id} against the
- * stored external_item_id (D-05) — {@code ItemName} is only a partial-match filter.
+ * {@code POST /markets/items} 목록 응답 전체(Task 0): 페이지로 나뉜 {@code Items}와 페이지 메타데이터.
+ * {@code ItemName}은 부분 일치 필터일 뿐이므로, 수집기는 {@code Items[].Id}를 저장된 external_item_id와 맞춰
+ * 워치리스트 품목을 찾는다(D-05).
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MarketItemsResponse(

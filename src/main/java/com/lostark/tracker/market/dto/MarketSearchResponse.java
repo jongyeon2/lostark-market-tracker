@@ -6,13 +6,12 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.List;
 
 /**
- * The {@code POST /markets/items} list envelope for the market-search feature: paged {@link MarketSearchItem}
- * rows plus paging metadata. PageSize is fixed at 10 by the upstream API; the frontend derives total pages
- * from {@code totalCount} for its 이전/다음 + 페이지 번호 control.
+ * 거래소 검색 기능용 {@code POST /markets/items} 목록 응답 전체: 페이지로 나뉜 {@link MarketSearchItem} 행과 페이지
+ * 메타데이터. PageSize는 업스트림 API가 10으로 고정하며, 프론트는 {@code totalCount}로 전체 페이지 수를 구해
+ * 이전/다음 + 페이지 번호를 그린다.
  *
- * <p>Camelcase fields + {@link JsonAlias} for the same input/output reason as {@link MarketSearchItem}:
- * this DTO is serialized to the frontend (which expects camelCase), so {@code @JsonProperty} would wrongly
- * emit PascalCase.
+ * <p>camelCase 필드와 {@link JsonAlias}를 쓰는 이유는 {@link MarketSearchItem}과 같다. 이 DTO는 (camelCase를
+ * 기대하는) 프론트로 직렬화되므로 {@code @JsonProperty}를 쓰면 PascalCase가 잘못 나간다.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MarketSearchResponse(

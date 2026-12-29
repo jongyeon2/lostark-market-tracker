@@ -26,9 +26,9 @@ public interface TrackedItemRepository extends JpaRepository<TrackedItem, Long> 
     }
 
     /**
-     * Active watchlist items the collector polls each tick — also the Phase 17.4 detail-Stats backfill
-     * target set (all items, materials and engraving books alike; {@code quick 260707-tzj} corrected the
-     * earlier material-only scope once engravings' real detail element was found).
+     * 수집기가 틱마다 조회하는 활성 워치리스트 품목. Phase 17.4 상세 Stats 백필의 대상 집합이기도 하다(재료와
+     * 각인서를 포함한 모든 품목. 처음에는 재료만 대상이었으나, 각인서의 실제 상세 원소를 찾은 뒤
+     * {@code quick 260707-tzj}에서 바로잡았다).
      */
     List<TrackedItem> findByActiveTrue();
 }

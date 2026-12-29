@@ -27,21 +27,19 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Backfills every active item's past daily-average gaps from the detail API {@code Stats[]} (Phase
- * 17.4, D-01 source ②, BACKFILL-02). Runs on startup ({@link ApplicationRunner}) AND once a day
- * ({@link Scheduled} cron) so a restart re-fills the last ~14 days and long-running servers refresh
- * daily — both idempotent (D-03). Covers materials AND engraving books: {@code getItemDetail} selects
- * each item's real-trade detail element (an engraving's bound trade-once variant has all-zero Stats;
- * the freely traded variant carries the real series), and the {@code AvgPrice > 0} guard below drops
- * any residual empty day. YDayAvgPrice (17.4-02) still supplies the going-forward series in parallel.
+ * 상세 API의 {@code Stats[]}로 모든 활성 품목의 과거 일별 평균가 공백을 채운다(Phase 17.4, D-01 소스 ②,
+ * BACKFILL-02). 기동 시({@link ApplicationRunner})와 하루 한 번({@link Scheduled} cron) 실행하므로, 재시작하면 최근
+ * 약 14일을 다시 채우고 오래 떠 있는 서버는 매일 갱신된다. 둘 다 멱등이다(D-03). 재료와 각인서를 모두 다룬다.
+ * {@code getItemDetail}이 품목마다 실제로 거래된 상세 원소를 고르고(각인서의 귀속·1회 거래 원소는 Stats가 모두
+ * 0이고, 자유 거래 원소에 실제 시계열이 있다), 아래의 {@code AvgPrice > 0} 가드가 남은 빈 날을 걸러 낸다.
+ * YDayAvgPrice(17.4-02)는 앞으로의 시계열을 계속 함께 공급한다.
  *
- * <p>Respects the shared {@link RedisTokenBucket} budget: when the bucket is momentarily empty it waits for a
- * refill (bounded — {@link #MAX_TOKEN_WAIT_SECONDS} per call) before skipping, because at startup it competes
- * with the first collection tick (2부: 57 search calls + 57 detail calls &gt; the 90-token bucket), and a plain
- * skip would silently drop items' backfill until the next daily run. It is
- * per-item fail-open, with a fatal-auth short-circuit. Only the item id is logged (never the key).
- * Excluded from the {@code test} profile (like {@code WatchlistSeeder}) so it never auto-fires real API
- * calls during integration tests; {@code DetailStatsBackfillRunnerIT} drives {@link #backfill()} directly.
+ * <p>공용 {@link RedisTokenBucket} 예산을 지킨다. 버킷이 잠시 비어 있으면 바로 건너뛰지 않고 토큰이 다시 찰 때까지
+ * 기다린다(호출당 최대 {@link #MAX_TOKEN_WAIT_SECONDS}). 기동 시에는 첫 수집 틱과 경쟁하는데(2부: 검색 57회 + 상세
+ * 57회 &gt; 버킷 90토큰), 그냥 건너뛰면 해당 품목의 백필이 다음 일일 실행까지 조용히 누락되기 때문이다. 품목별로
+ * fail-open이며, 치명적 인증 오류에서는 전체를 즉시 중단한다. 품목 id만 기록하고 키는 절대 기록하지 않는다.
+ * ({@code WatchlistSeeder}처럼) {@code test} 프로필에서 제외해 통합 테스트 중 실제 API 호출이 자동으로 나가지 않게
+ * 한다. {@code DetailStatsBackfillRunnerIT}는 {@link #backfill()}을 직접 호출한다.
  */
 @Component
 @Profile("!test")
@@ -86,7 +84,7 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
         this(apiClient, trackedItemRepo, dailyStatRepo, rateLimiter, 0);
     }
 
-    /** Startup trigger (D-03): re-fill the last ~14 days on every boot. */
+    /** 기동 트리거(D-03): 부팅할 때마다 최근 약 14일을 다시 채운다. */
     @Override
     public void run(ApplicationArguments args) {
         // 별도 스레드에서 지연 후 실행: 기동(ApplicationReady)을 막지 않고, 첫 수집 틱과 토큰을 다투지 않는다.
@@ -101,7 +99,7 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
         });
     }
 
-    /** Once-a-day trigger (D-03): @EnableScheduling is app-wide (CollectionConfig). */
+    /** 하루 한 번 트리거(D-03): @EnableScheduling은 앱 전체에 적용된다(CollectionConfig). */
     @Scheduled(cron = "${backfill.detail-cron:0 30 4 * * *}")
     public void scheduledBackfill() {
         backfill();
@@ -129,11 +127,11 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
                     upsertStats(item, byTradeCondition ? select(details, item.getTradeRemainCount()) : details.get(0));
                 }
             } catch (AuthApiException e) {
-                // Fatal auth: stop the whole run (no key in the message).
+                // 치명적 인증 오류: 실행 전체를 중단한다(메시지에 키 없음).
                 log.warn("detail backfill stopped — fatal auth");
                 break;
             } catch (RuntimeException e) {
-                // Per-item fail-open: one bad item never aborts the run; next trigger retries.
+                // 품목별 fail-open: 한 품목의 문제로 실행을 중단하지 않는다. 다음 트리거에서 다시 시도한다.
                 log.warn("detail backfill failed for item {}", first.getId(), e);
             }
         }
@@ -169,7 +167,7 @@ public class DetailStatsBackfillRunner implements ApplicationRunner {
 
     private void upsertStats(TrackedItem item, ItemDetailResponse detail) {
         for (MarketStat stat : detail.stats()) {
-            // Defensive skip: any unfilled day (AvgPrice 0) — no trades that day for this element.
+            // 방어적 건너뛰기: 값이 없는 날(AvgPrice 0)은 이 원소의 거래가 없던 날이다.
             if (stat.avgPrice() == null || stat.avgPrice() <= 0) {
                 continue;
             }

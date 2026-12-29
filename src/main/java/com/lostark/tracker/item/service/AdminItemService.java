@@ -11,11 +11,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Admin write service for watchlist items (ADMIN-02). {@code create} branches on
- * {@code findByExternalItemId} (D-05): active duplicate -> 409, soft-deleted -> reactivate (200),
- * absent -> fresh insert (201). {@code delete} is a SOFT delete ({@code active=false}, D-03) that is
- * idempotent and preserves the row + its {@code price_snapshot} history (the FK has no ON DELETE
- * CASCADE); a missing id raises {@link ResourceNotFoundException} -> 404 (D-09).
+ * 워치리스트 품목 관리자 쓰기 서비스(ADMIN-02). {@code create}는 {@code findByExternalItemId} 결과로 갈린다(D-05):
+ * 활성 중복 -> 409, 소프트 삭제됨 -> 재활성화(200), 없음 -> 새로 삽입(201). {@code delete}는 소프트
+ * 삭제({@code active=false}, D-03)로 멱등이며 행과 {@code price_snapshot} 이력을 보존한다(FK에 ON DELETE CASCADE
+ * 없음). id가 없으면 {@link ResourceNotFoundException} -> 404 (D-09).
  */
 @Service
 public class AdminItemService {
@@ -26,17 +25,16 @@ public class AdminItemService {
         this.trackedItemRepository = trackedItemRepository;
     }
 
-    /** Outcome of an item create: the persisted item plus whether it was a fresh insert (201) or a reactivation (200). */
+    /** 품목 생성 결과: 저장된 품목과, 새로 삽입(201)인지 재활성화(200)인지. */
     public record UpsertResult(TrackedItem item, boolean created) {
     }
 
     /**
-     * Read-only source of truth for the admin console watchlist (ADMINUI-04, D-13): EVERY tracked item,
-     * active AND soft-deleted (inactive), unlike the public {@code findByActiveTrue} (active-only, D-12).
-     * Returned in a deterministic order — active items first, then by {@code displayName} ascending — so
-     * the console renders a stable list across refreshes rather than JPA's incidental insertion order.
-     * Reuses the inherited {@code findAll()} + an in-memory sort: no write, no new query, no cache/
-     * collection/event-impact touch (Core Value guard, D-14).
+     * 관리자 콘솔 워치리스트의 읽기 전용 기준 목록(ADMINUI-04, D-13): 활성 품목만 주는 공개용
+     * {@code findByActiveTrue}(D-12)와 달리, 활성과 소프트 삭제(비활성)를 포함한 모든 추적 품목을 반환한다. 활성
+     * 품목 먼저, 그다음 {@code displayName} 오름차순의 정해진 순서로 반환해, 새로고침할 때마다 JPA의 우연한 삽입
+     * 순서가 아니라 안정된 목록이 보이게 한다. 상속받은 {@code findAll()}과 메모리 정렬을 재사용하므로 쓰기도 새
+     * 쿼리도 없고, 캐시·수집·이벤트 영향도 건드리지 않는다(Core Value 보호, D-14).
      */
     public List<TrackedItem> listAll() {
         return trackedItemRepository.findAll().stream()
@@ -54,7 +52,7 @@ public class AdminItemService {
                         throw new DuplicateResourceException(
                                 "Item with externalItemId " + request.externalItemId() + " already exists");
                     }
-                    // Soft-deleted -> reactivate and refresh the human-facing fields (D-05).
+                    // 소프트 삭제됨 -> 재활성화하고 사람이 보는 필드를 갱신한다(D-05).
                     existing.setActive(true);
                     existing.setDisplayName(request.displayName());
                     existing.setCategory(request.category());
@@ -82,8 +80,8 @@ public class AdminItemService {
         TrackedItem item = trackedItemRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Item " + id + " not found"));
         if (item.isActive()) {
-            // Soft delete: drop it from findByActiveTrue + GET /api/items while keeping the row and
-            // all price_snapshot history. Idempotent — an already-inactive item is a no-op (D-03).
+            // 소프트 삭제: 행과 모든 price_snapshot 이력은 남기고 findByActiveTrue와 GET /api/items에서만 뺀다.
+            // 멱등이라 이미 비활성인 품목에는 아무 일도 하지 않는다(D-03).
             item.setActive(false);
             trackedItemRepository.save(item);
         }

@@ -1,5 +1,5 @@
-# Base configuration. Connection values come from environment placeholders only
-# (no real secrets committed). Profile-specific overrides live in application-{dev,test}.yml.
+# 기본 설정. 연결 값은 환경 변수 플레이스홀더로만 받는다(실제 비밀값은 커밋하지 않는다).
+# 프로파일별 재정의는 application-{dev,test}.yml에 있다.
 spring:
   application:
     name: lostark-price-tracker
@@ -18,7 +18,7 @@ spring:
       password: ${REDIS_PASSWORD:}
 
   jpa:
-    # Flyway owns the schema (D-02); JPA only validates entity<->schema agreement, never creates/alters.
+    # 스키마는 Flyway가 관리한다(D-02). JPA는 엔티티와 스키마가 맞는지 검증만 하고 생성·변경하지 않는다.
     hibernate:
       ddl-auto: validate
     open-in-view: false
@@ -30,23 +30,23 @@ spring:
   flyway:
     enabled: true
 
-# Lostark developer-portal markets API. Key from env only (never committed); base-url defaults
-# to the portal host confirmed in Task 0. Auth/normalization handled in LostarkApiClient.
+# 로스트아크 개발자 포털 거래소 API. 키는 환경 변수로만 받고(절대 커밋하지 않음), base-url 기본값은
+# Task 0에서 확인한 포털 호스트다. 인증과 키 정규화는 LostarkApiClient가 처리한다.
 lostark:
   api:
     base-url: ${LOSTARK_API_BASE_URL:https://developer-lostark.game.onstove.com}
     key: ${LOSTARK_API_KEY:}
 
-# Lostark official news (events + notices) — independent low-frequency poller feeding the dashboard
-# panel (D-01/D-06). Its own schedule + Redis key (news:latest, TTL fixed at 12h in NewsService);
-# ~2 requests / 6h, so it never competes with the market collection rate-limit budget.
+# 로스트아크 공식 소식(이벤트 + 공지). 대시보드 패널에 쓰는 독립 저빈도 폴러다(D-01/D-06). 일정과 Redis 키가
+# 별도이고(news:latest, TTL은 NewsService에서 12시간 고정) 6시간에 요청 약 2회라, 거래소 수집의
+# 호출 예산과 경쟁하지 않는다.
 news:
-  poll-interval-ms: ${NEWS_POLL_INTERVAL_MS:21600000}   # 6h between refreshes (fixedDelay)
-  initial-delay-ms: ${NEWS_INITIAL_DELAY_MS:0}          # boot-time refresh; tests push this out
+  poll-interval-ms: ${NEWS_POLL_INTERVAL_MS:21600000}   # 갱신 간격 6시간(fixedDelay)
+  initial-delay-ms: ${NEWS_INITIAL_DELAY_MS:0}          # 부팅 시 갱신. 테스트는 이 값을 멀리 미룬다
 
-# Shared secret guarding /api/admin/** (X-Admin-Secret header). From env only, never committed
-# (mirrors lostark.api.key). Blank/unset => the admin gate fails CLOSED (every /api/admin/** is 401)
-# while the public read surface and the collection pipeline keep running.
+# /api/admin/**를 지키는 공유 비밀값(X-Admin-Secret 헤더). lostark.api.key처럼 환경 변수로만 받고 절대 커밋하지
+# 않는다. 비어 있거나 없으면 관리자 게이트는 fail-closed로 동작해 모든 /api/admin/**가 401이 되고, 공개 조회와
+# 수집 파이프라인은 계속 동작한다.
 admin:
   api:
     secret: ${ADMIN_API_SECRET:}

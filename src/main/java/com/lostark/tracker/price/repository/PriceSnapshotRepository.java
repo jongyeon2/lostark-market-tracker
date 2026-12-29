@@ -11,29 +11,28 @@ import java.util.Optional;
 
 public interface PriceSnapshotRepository extends JpaRepository<PriceSnapshot, Long> {
 
-    /** Idempotency guard: has this item already been snapshotted at this tick's collected_at? (D-16) */
+    /** 멱등성 가드: 이 틱의 collected_at으로 이 품목의 스냅샷이 이미 있는가? (D-16) */
     boolean existsByTrackedItem_IdAndCollectedAt(Long trackedItemId, OffsetDateTime collectedAt);
 
     /**
-     * Read-only: the newest snapshot for an item (max collected_at) — the latest-price source on a
-     * cache miss. Added alongside the insert-path guard above; the Phase 2 write path is untouched.
+     * 읽기 전용: 품목의 가장 최근 스냅샷(collected_at 최대값). 캐시 미스 때 최신가를 읽는 곳이다. 위의 삽입 경로
+     * 가드 옆에 추가했으며 Phase 2의 쓰기 경로는 건드리지 않는다.
      */
     Optional<PriceSnapshot> findTopByTrackedItem_IdOrderByCollectedAtDesc(Long trackedItemId);
 
     /**
-     * Read-only window finder (4A): an item's snapshots within {@code from <= collected_at <= to}
-     * (inclusive {@code Between}), ascending by {@code collected_at} for direct chart consumption
-     * (D-04). Boundaries are UTC instants. Backs {@link com.lostark.tracker.price.service.WindowQueryService}.
+     * 읽기 전용 기간 조회(4A): {@code from <= collected_at <= to}(양 끝을 포함하는 {@code Between})인 품목의
+     * 스냅샷을, 차트에서 바로 쓰도록 {@code collected_at} 오름차순으로 반환한다(D-04). 경계는 UTC 시각이다.
+     * {@link com.lostark.tracker.price.service.WindowQueryService}가 사용한다.
      */
     List<PriceSnapshot> findByTrackedItem_IdAndCollectedAtBetweenOrderByCollectedAtAsc(
             Long trackedItemId, OffsetDateTime from, OffsetDateTime to);
 
     /**
-     * Server-side downsample (D-07): bucket an item's window by {@code date_trunc} and return
-     * {@code avg(min_price)} + {@code count(*)} per bucket, ascending. Aggregation runs in
-     * PostgreSQL, not Java. {@code unit} is a server-chosen whitelist value ({@code 'hour'}/{@code 'day'},
-     * D-09) — never client input — so binding it as a parameter has no injection surface. Read-only;
-     * the Phase 2 insert path is untouched.
+     * 서버 측 다운샘플링(D-07): 품목의 기간을 {@code date_trunc}로 버킷에 나눠 버킷별 {@code avg(min_price)} +
+     * {@code count(*)}를 오름차순으로 반환한다. 집계는 Java가 아니라 PostgreSQL에서 실행된다. {@code unit}은 서버가
+     * 고르는 화이트리스트 값({@code 'hour'}/{@code 'day'}, D-09)이며 클라이언트 입력이 아니므로, 파라미터로
+     * 바인딩해도 인젝션 여지가 없다. 읽기 전용이며 Phase 2의 삽입 경로는 건드리지 않는다.
      */
     @Query(value = """
             SELECT date_trunc(:unit, collected_at) AS "bucketStart",

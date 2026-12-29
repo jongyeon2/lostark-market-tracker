@@ -18,11 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * Admin CRUD for coupons behind the shared-secret gate (COUPON-01): POST 201 + created resource,
- * GET 200 (expires_at asc, includes expired), PUT 200 full replace, DELETE 204 empty body. Binds
- * {@link CouponRequest} (never the entity) to block mass-assignment of id/timestamps. The
- * X-Admin-Secret gate is already applied by SecurityConfig ({@code /api/admin/**} authenticated) —
- * SecurityConfig is unchanged. Never logs request bodies or any header.
+ * 공유 비밀값 게이트 뒤의 쿠폰 관리자 CRUD(COUPON-01): POST는 201 + 생성된 리소스, GET은 200(expires_at 오름차순,
+ * 만료 포함), PUT은 200 전체 교체, DELETE는 204 빈 본문. 엔티티가 아니라 {@link CouponRequest}를 바인딩해
+ * id·타임스탬프의 mass-assignment를 막는다. X-Admin-Secret 게이트는 SecurityConfig가 이미 적용하고
+ * 있어({@code /api/admin/**} 인증 필요) SecurityConfig는 바꾸지 않았다. 요청 본문이나 헤더는 절대 로그에 남기지
+ * 않는다.
  */
 @RestController
 @RequestMapping("/api/admin/coupons")
