@@ -365,7 +365,7 @@ main push
  → changes  (이미지 버전 계산: 그 이미지에 들어가는 파일을 마지막으로 바꾼 커밋)
  → images   (arm64 app·web 중 아직 없는 버전만 빌드 → GHCR push)
  → deploy   (DEPLOY_ENABLED=true 일 때):
-      Tailscale 접속(tag:ci) → VM SSH → compose(.new) · 스크립트 scp
+      Tailscale 접속(tag:ci) → VM SSH → 새 구성 파일 · 스크립트 scp
       → scripts/deploy.sh <앱 태그> <화면 태그>  (VM에서 실행)
            이미지 pull → worker 교체·헬스 대기(마이그레이션 포함) → api · caddy 교체 → 확인
            성공: 새 버전을 "정상 버전"으로 기록, VM의 latest를 옮김

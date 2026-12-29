@@ -52,7 +52,7 @@ flock -n 9 || die "다른 배포가 진행 중이다. 진행 상황은 ${PWD}/de
 trap '' HUP
 exec > >(tee -p deploy.log) 2>&1
 
-if [ "$source_compose" = "$COMPOSE" ]; then
+if [ "$source_compose" -ef "$COMPOSE" ]; then
 	cp "$COMPOSE" "$NEW_COMPOSE"
 else
 	mv -f "$source_compose" "$NEW_COMPOSE"
@@ -95,10 +95,10 @@ switch_to_new() {
 }
 
 # 되돌릴 때는 새로 적용할 DB 변경이 없으므로 worker를 기다리지 않고 끊긴 조회부터 살린다. 하나가 실패해도 나머지는
-# 끝까지 되돌린다.
+# 끝까지 되돌린다. 첫 줄의 실패는 세지 않는다. 다음 줄이 api와 caddy까지 다시 확인한다.
 switch_back() {
 	local result=0
-	compose "$COMPOSE" "$TAGS" up -d --wait --wait-timeout 120 --no-deps api caddy || result=1
+	compose "$COMPOSE" "$TAGS" up -d --wait --wait-timeout 120 --no-deps api caddy || true
 	compose "$COMPOSE" "$TAGS" up -d --wait --wait-timeout 300 --remove-orphans || result=1
 	site_works || result=1
 	return "$result"
