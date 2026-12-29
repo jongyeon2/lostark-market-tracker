@@ -36,7 +36,7 @@ function last30Days(): [string, string] {
 const OTHER_CATEGORY_ID = 'other'
 
 /*
-  ChartArea: 차트 범위. 자체 오류 경계에 두어 차트가 실패해도 LatestPriceCard를 가리지 않고, 그
+  ChartArea: 차트 영역. 자체 오류 경계에 두어 차트가 실패해도 LatestPriceCard를 가리지 않고, 그
   반대도 마찬가지다(Phase-7 D-08 / Phase-8 D-07). 모든 결과를 정직하게 알린다(D-09, TIME-05).
   뭉뚱그린 오류 하나 대신 ApiError.status를 읽어 400(to≤from) / 404(모르는 품목) / 200인데 빈
   결과(기간에 데이터 없음)에 서로 다른 문구와 각각의 다음 행동을 보여준다.
@@ -53,9 +53,10 @@ function ChartArea({
   onResetRange: () => void
 }) {
   const timeline = useTimeline(itemId, from, to)
-  // 17-01(D-04 Timeline): 공유 상태 훅(queryKey가 같아 추가 요청 없음)이, 200인데 빈 기간을 '이
-  // 품목 시계열 수집 중'(파이프라인이 살아 있음)으로 볼지 데이터 없음으로 볼지 정한다. 아래의 기간
-  // 되돌리기 버튼과 400/404/네트워크 분기는 손대지 않았다(스냅샷이 빈 경우의 문구만 바꿨다).
+  // 17-01(D-04 Timeline): 공유 상태 훅(queryKey를 공유해 캐시가 있으면 다시 요청하지 않는다)이,
+  // 200인데 빈 기간을 '이 품목 시계열 수집 중'(파이프라인이 살아 있음)으로 볼지 데이터 없음으로
+  // 볼지 정한다. 아래의 기간 되돌리기 버튼과 400/404/네트워크 분기는 손대지 않았다(스냅샷이 빈
+  // 경우의 문구만 바꿨다).
   const { data: health } = useCollectionHealth()
 
   if (timeline.status === 'pending') {

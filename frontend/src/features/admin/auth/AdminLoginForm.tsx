@@ -24,7 +24,7 @@ export function AdminLoginForm() {
           <p className="text-muted-foreground text-base">관리자 시크릿을 입력해 로그인하세요.</p>
         </CardHeader>
         <CardContent>
-          {/* Enter로 제출된다(기본 form 동작). 입력란: 라벨↔입력 sm/8px, 요소 사이 md/16px. */}
+          {/* Enter로 제출된다(네이티브 form 동작). 입력란: 라벨↔입력 sm/8px, 요소 사이 md/16px. */}
           <form
             className="space-y-4"
             onSubmit={(event) => {

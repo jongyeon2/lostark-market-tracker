@@ -5,8 +5,8 @@ import { z } from 'zod'
   어긋나지 않는다. 스키마는 REQUIREMENTS의 "실제 API 계약" 표와 1:1로 직접 작성했다(백엔드 변경
   없음, OpenAPI 코드 생성 없음).
 
-  시각은 모두 UTC ISO-8601 문자열("...Z")이고 KST 표기는 formatKst()가 맡는다(소식과 쿠폰의 날짜는
-  예외이며 아래 해당 스키마에 적었다).
+  시각은 모두 UTC ISO-8601 문자열("...Z")이고 KST 표기는 formatKst()가 맡는다(소식·쿠폰의 날짜와
+  백필 statDate는 예외이며 아래 해당 스키마에 적었다).
   백엔드에서 null이 될 수 있는 필드는 .nullable()로 나타낸다. 데이터가 부족해 생긴 null이 나중에
   차트를 조용히 망치는 대신 경계에서 분명하게 실패한다(D-06).
   .strict()는 쓰지 않는다. 모르는 키는 버리므로 나중에 백엔드 필드가 늘어도 호환된다.
@@ -25,7 +25,7 @@ export const eventTypeSchema = z.enum([
 ])
 export type EventType = z.infer<typeof eventTypeSchema>
 
-// RoleGroup enum: 품목의 역할 구분. 조회 DTO의 보강 필드가 함께 쓴다.
+// RoleGroup enum: 품목의 역할 구분. 조회 DTO의 부가 정보 필드가 함께 쓴다.
 // 백엔드 타입은 자유 String이지만 실제로는 DEALER/SUPPORT/MATERIAL 또는 null만 채운다(13-02).
 // z.enum으로 두면 모르는 값이 잘못된 구분으로 배지/정렬에 조용히 흘러가지 않고 .parse 경계에서
 // 분명하게 실패한다(D-06).
@@ -39,7 +39,7 @@ export const collectionHealthSchema = z.object({
   itemsAttempted: z.number(),
   itemsSucceeded: z.number(),
   itemsFailed: z.number(),
-  status: z.string(), // NO_RUNS | PARTIAL_SUCCESS | (그 외 정상)
+  status: z.string(), // NO_RUNS | RUNNING | SUCCESS | PARTIAL_SUCCESS | FAILED
   summaryMessage: z.string().nullable(), // AUTH_ERROR | RATE_LIMITED | null
 })
 export type CollectionHealth = z.infer<typeof collectionHealthSchema>
@@ -51,7 +51,7 @@ export const trackedItemSchema = z.object({
   displayName: z.string(),
   category: z.string(),
   active: z.boolean(),
-  // 정적 보강 정보(Phase 13, 최상위): CDN 아이콘 URL, 자유 형식 itemGroup("각인서"…), 역할 구분.
+  // 정적 부가 정보(Phase 13, 최상위): CDN 아이콘 URL, 자유 형식 itemGroup("각인서"…), 역할 구분.
   // 시드가 채우지 않았으면 null이고, roleGroup은 모르는 값이면 분명하게 실패한다.
   iconUrl: z.string().nullable(),
   itemGroup: z.string().nullable(),
@@ -70,7 +70,7 @@ export const latestPriceSchema = z.object({
   itemId: z.number(),
   minPrice: z.number(),
   collectedAt: z.string(),
-  // 캐시 MISS 때 보강 정보를 가격과 함께 캐시에 넣어 두므로, HIT이면 추가 DB 조회 없이
+  // 캐시 MISS 때 부가 정보를 가격과 함께 캐시에 넣어 두므로, HIT이면 추가 DB 조회 없이
   // 반환된다(API-02의 DB 조회 0회를 유지한다).
   iconUrl: z.string().nullable(),
   itemGroup: z.string().nullable(),
@@ -111,7 +111,7 @@ export const timelineSchema = z.object({
   bucketWidth: z.string().nullable(), // 다운샘플했으면 "hour" 또는 "day", 원본이면 null
   snapshots: z.array(pricePointSchema),
   events: z.array(eventPointSchema),
-  // 최상위 메타데이터로 붙는 품목 보강 정보(컨트롤러가 findById로 채운다. 기간 조회는 캐시하지
+  // 최상위 메타데이터로 붙는 품목 부가 정보(컨트롤러가 findById로 채운다. 기간 조회는 캐시하지
   // 않는다).
   iconUrl: z.string().nullable(),
   itemGroup: z.string().nullable(),
@@ -132,9 +132,11 @@ export const eventImpactItemSchema = z.object({
   title: z.string(),
   occurredAt: z.string(),
   status: eventImpactStatusSchema,
-  // status가 insufficient_data면 기준점/가격/changeRate 필드가 모두 null이다. 명시적으로 나타내
-  // null이 뒤에서 진짜 숫자인 척할 수 없게 한다.
-  // 기준점 시각은 DAILY_AVG 행에서도 null이다. 일평균은 시점이 아니라 날짜에 속하기 때문이다.
+  // status가 insufficient_data면 가격/changeRate가 null이다. 명시적으로 나타내 null이 뒤에서 진짜
+  // 숫자인 척할 수 없게 한다.
+  // 이때 기준점 시각은 기간 안에 스냅샷이 없는 쪽만 null이고, 있으면 그대로 온다(희소와 stale을
+  // 이것으로 구분한다). DAILY_AVG 행에서는 둘 다 null이다. 일평균은 시점이 아니라 날짜에 속하기
+  // 때문이다.
   preAnchorAt: z.string().nullable(),
   postAnchorAt: z.string().nullable(),
   prePrice: z.number().nullable(),
@@ -147,10 +149,10 @@ export const eventImpactItemSchema = z.object({
 })
 export type EventImpactItem = z.infer<typeof eventImpactItemSchema>
 
-// 평평한 모양이다. 실제 백엔드 레코드 EnrichedEventImpactResponse({ itemId, window, iconUrl,
-// itemGroup, roleGroup, events })에 맞췄다. 컨트롤러가 바뀌지 않은 EventImpactResponse를 최상위
-// 보강 정보로 감싼다. 중첩된 `enrichment` 객체가 아니다(CONTEXT/UI-SPEC의 중첩이라는 표현은 틀렸고,
-// 백엔드 레코드가 기준이다).
+// 평평한 모양이다. 실제 백엔드 레코드 EnrichedEventImpactResponse({ itemId, window, totalCount,
+// iconUrl, itemGroup, roleGroup, events })에 맞췄다. 컨트롤러가 EventImpactResponse에 부가 정보를
+// 최상위 필드로 붙인다. 중첩된 `enrichment` 객체가 아니다(CONTEXT/UI-SPEC의 중첩이라는 표현은
+// 틀렸고, 백엔드 레코드가 기준이다).
 export const eventImpactSchema = z.object({
   itemId: z.number(),
   window: z.number(),
@@ -191,10 +193,10 @@ export type AdminEventRequest = {
   description?: string
 }
 
-// POST /api/admin/items 본문(ADMINUI-04). 생성 또는 재활성이다. 백엔드가 externalItemId로
-// 나눈다(같은 id → 소프트 삭제된 행을 재활성, D-13). id/active는 엔티티가 관리한다(엔티티가 아니라
-// TrackedItemRequest로 바인딩한다). 응답은 trackedItemSchema/trackedItemsSchema를 다시 쓰며 새 응답
-// 스키마는 없다.
+// POST /api/admin/items 본문(ADMINUI-04). 생성 또는 재활성이다. 백엔드가 externalItemId와
+// tradeRemainCount로 기존 행을 찾는다(소프트 삭제된 행이 있으면 재활성, D-13, V11). id/active는
+// 엔티티가 관리한다(엔티티가 아니라 TrackedItemRequest로 바인딩한다). 응답은
+// trackedItemSchema/trackedItemsSchema를 다시 쓰며 새 응답 스키마는 없다.
 export type AdminItemRequest = {
   externalItemId: string
   displayName: string
@@ -216,7 +218,7 @@ export const newsEventSchema = z.object({
   link: z.string(),
   startDate: z.string(),
   endDate: z.string(),
-  thumbnail: z.string().nullable().optional(), // display-only; 1차 텍스트 표 미사용
+  thumbnail: z.string().nullable().optional(), // 표시 전용: NewsPanel 이벤트 카드의 배너 이미지
 })
 export type NewsEvent = z.infer<typeof newsEventSchema>
 
@@ -270,7 +272,7 @@ export type AdminCouponRequest = {
 
 // ---- 거래소 검색 (아바타·모험의 서 실시간 조회) ----
 // 백엔드 /api/market/{adventure,avatar}의 응답. 저장하지 않는 온디맨드 조회라 시계열 필드가 없다.
-// currentMinPrice는 즉시구매 매물이 없으면 null — 값을 지어내지 않는다(gemPrice.minBuyPrice 선례).
+// currentMinPrice는 즉시구매 매물이 없으면 null — 값을 지어내지 않는다.
 export const marketSearchItemSchema = z.object({
   id: z.number(),
   name: z.string(),
@@ -284,7 +286,7 @@ export type MarketSearchItem = z.infer<typeof marketSearchItemSchema>
 
 export const marketSearchResponseSchema = z.object({
   pageNo: z.number(),
-  pageSize: z.number(), // 업스트림 고정 10
+  pageSize: z.number(), // 아바타는 업스트림 고정 10, 모험의 서는 모아 온 전체 행 수
   totalCount: z.number(), // 총 페이지 계산용(이전/다음 + 번호)
   items: z.array(marketSearchItemSchema),
 })

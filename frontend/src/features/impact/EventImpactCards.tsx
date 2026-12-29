@@ -13,11 +13,11 @@ import type { EventImpactItem } from '@/lib/schemas'
 
 // EventImpactCards: md 미만용 카드 목록(D-04, `md:hidden`, 한 행 = 카드 하나). EventImpactTable과
 // 같은 데이터, 같은 impactFormat / 배지 컴포넌트를 써서 표와 카드가 절대 달라지지 않는다.
-// 백엔드의 occurred_at 내림차순을 그대로 그리고(재정렬 없음) ok와 insufficient_data를 섞어
+// 백엔드가 준 순서(최신순/오래된순)를 그대로 그리고(재정렬 없음) ok와 insufficient_data를 섞어
 // 보여준다.
 // 중요한 항목(eventType 배지, 제목, 상태, occurredAt, changeRate)이 먼저 오고, 가격과 데이터 부족
-// 설명·기준점 근거(D-08)는 보조 영역에 둔다. 30분 기준은 여기서 언급하지 않는다. 희소/stale 판단은
-// insufficientReason이 한다.
+// 설명·기준점 근거(D-08)는 보조 영역에 둔다. 이 코드는 30분 기준값을 참조하지 않는다. 희소/stale
+// 판단은 insufficientReason이 한다.
 export function EventImpactCards({ events }: { events: EventImpactItem[] }) {
   return (
     <div className="space-y-4 md:hidden">

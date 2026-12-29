@@ -128,8 +128,8 @@ export function useDeleteEvent() {
 
 /*
   관리자 워치리스트 품목 쿼리 + mutation(ADMINUI-04). 15-01의 GET /api/admin/items(활성+비활성,
-  D-13)를 쓴다. 재활성 전용 엔드포인트는 없다. 품목의 externalItemId를 다시 POST하면 백엔드가
-  소프트 삭제된 행을 되살린다(200, D-13). 각 mutation은 성공하면 ['admin-items']를
+  D-13)를 쓴다. 재활성 전용 엔드포인트는 없다. 품목의 externalItemId와 거래 조건을 다시 POST하면
+  백엔드가 소프트 삭제된 행을 되살린다(200, D-13). 각 mutation은 성공하면 ['admin-items']를
   무효화한다(D-10).
 */
 const ADMIN_ITEMS_KEY = ['admin-items'] as const
@@ -158,7 +158,8 @@ export function useDeactivateItem() {
 
 export function useReactivateItem() {
   return useMutation({
-    // 재활성 = 같은 externalItemId를 다시 POST → 백엔드가 소프트 삭제된 행을 되살린다(D-13).
+    // 재활성 = 같은 externalItemId와 거래 조건을 다시 POST → 백엔드가 소프트 삭제된 행을
+    //   되살린다(D-13).
     mutationFn: (item: TrackedItem) =>
       addAdminItem({
         externalItemId: item.externalItemId,

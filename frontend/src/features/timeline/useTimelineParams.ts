@@ -28,8 +28,7 @@ export function useTimelineParams(): TimelineParams {
 
   // D-03: URL에 from이나 to가 없으면 최근 30일을 기본값으로 쓴다. 이 기간은 시드의 8일 구간을
   // 포함하므로, 시드 데이터로 띄워도 들어가자마자 차트와 데모 마커 2개가 비어 보이지 않는다.
-  // 기본값은 반환만 하고 URL에 미리 쓰지 않는다. 그냥 /timeline은 깨끗하게 남고, 직접 바꿨을 때만
-  // 쓴다.
+  // 기본값은 반환만 하고 URL에 미리 쓰지 않는다. from/to는 직접 바꿨을 때만 URL에 들어간다.
   let from: string
   let to: string
   if (fromParam && toParam) {

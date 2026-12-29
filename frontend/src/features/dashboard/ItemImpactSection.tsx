@@ -61,7 +61,8 @@ export function ItemImpactSection({ itemId }: { itemId: number }) {
   /*
     필터·정렬이 바뀌면 limit을 되돌린다. 거래소 검색이 검색어·정렬 변경 시 1페이지로 가는 것과 같은
     이유 — 좁아진 결과에 이전의 늘어난 limit을 들고 가면 "더 보기"를 몇 번 눌렀는지가 화면에 남는다.
-    itemId가 바뀔 때도 마찬가지라 함께 리셋한다.
+    단, itemId가 바뀔 때는 아직 되돌리지 않는다. limit은 이 컴포넌트에 있고 key={itemId}는 자식
+    ImpactResults에만 걸려 있다.
   */
   function pickTypes(next: EventType[]) {
     setTypes(next)
@@ -178,12 +179,12 @@ function ImpactFilters({
 /*
   ImpactResults: 자체 오류 범위를 가지며 모든 결과를 정직하게 알린다(D-03/D-09). ApiError.status를
   읽어 404(모르는 품목) / 200인데 빈 결과(이벤트 없음, D-11)에 서로 다른 문구와 각각의 다음 행동을
-  보여준다. 문구는 10-UI-SPEC 그대로이고, 백엔드의 occurred_at 내림차순을 유지한다.
+  보여준다. 문구는 10-UI-SPEC 그대로이고, 백엔드가 준 순서(최신순/오래된순)를 유지한다.
 
   여기 있던 400 분기(window ≤0 또는 >168, "24시간으로 보기" 초기화 버튼 포함)는 기간 선택기와 함께
-  없앴다. window는 이제 상수 24이고 백엔드가 항상 받아들이므로 400에 닿을 수 없다. 남겨 두면 일어날
-  수 없는 결과를 주장하는 죽은 코드가 되고, 버튼은 24를 24로 "초기화"하게 된다. 진짜 400(계약
-  변경)은 여전히 아래 ErrorState로 드러난다.
+  없앴다. window는 이제 상수 24라 window 때문에 400이 나지는 않는다. 남겨 두면 일어날 수 없는
+  결과를 주장하는 죽은 코드가 되고, 버튼은 24를 24로 "초기화"하게 된다. 다른 이유의 400은 아래
+  ErrorState로 드러난다. (limit은 백엔드 상한이 200이라, 더 보기로 이를 넘기면 400이 난다.)
 */
 function ImpactResults({
   itemId,
@@ -230,8 +231,9 @@ function ImpactResults({
 
   const { events, totalCount } = impact.data
 
-  // D-11 / 17-01 D-04 Impact: 200 + 빈 events(관리자가 등록한 이벤트 0건). 행 단위의
-  // insufficient_data와는 다르다(그쪽은 EventImpactTable/Cards가 처리하며 손대지 않았다).
+  // D-11 / 17-01 D-04 Impact: 200 + 빈 events(등록된 이벤트가 없거나, 고른 종류에 맞는 이벤트가
+  // 없음). 행 단위의 insufficient_data와는 다르다(그쪽은 EventImpactTable/Cards가 처리하며 손대지
+  // 않았다).
   if (events.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 py-16 text-center">

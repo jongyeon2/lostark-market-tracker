@@ -5,12 +5,12 @@ import { cn } from '@/lib/utils'
 
 /*
   StatusBadge: DASH-02 상태 계약을 배지 하나로 보여준다(의미색 + 한글 라벨 + lucide 아이콘).
-  백엔드의 네 가지 `status` 값(실측: PriceCollector.java / CollectionHealthResponse.java)을
-  08-UI-SPEC Status Badge Mapping에 연결한다(D-05). FAILED는 별도의 '위험' 등급이며
-  PARTIAL_SUCCESS에 합치지 않는다. 모르는 값은 원래 status 문자열을 라벨로 쓴 중립 배지가 된다.
-  값을 숨기지도, 그 때문에 죽지도 않는다(정직한 데이터 원칙). 색은 의미를 나타내는 '연한 배경 +
-  진한 텍스트' 유틸리티(index.css의 --up/--down/--warning/--neutral)이며 blue-600 강조색이
-  아니다(강조색 ≠ 의미색).
+  백엔드의 `status` 값 네 가지(SUCCESS / PARTIAL_SUCCESS / FAILED / NO_RUNS. PriceCollector.java /
+  CollectionHealthResponse.java)를 08-UI-SPEC Status Badge Mapping에 연결한다(D-05). FAILED는
+  별도의 '위험' 등급이며 PARTIAL_SUCCESS에 합치지 않는다. 그 밖의 값은 원래 status 문자열을 라벨로
+  쓴 중립 배지가 된다(수집이 도는 동안의 RUNNING도 그렇다). 값을 숨기지도, 그 때문에 죽지도
+  않는다(정직한 데이터 원칙). 색은 의미를 나타내는 '연한 배경 + 진한 텍스트' 유틸리티(index.css의
+  --up/--down/--warning/--neutral)이며 blue-600 강조색이 아니다(강조색 ≠ 의미색).
   표시만 한다. status 문자열은 호출하는 쪽(HealthCard)이 넘긴다.
 */
 

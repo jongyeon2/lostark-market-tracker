@@ -62,8 +62,8 @@ tasks.named('test') {
 }
 
 tasks.named('bootRun') {
-    // 로컬 개발 편의: gitignore된 .env를 bootRun JVM에 넣어, `./gradlew bootRun`도 docker-compose처럼
-    // LOSTARK_API_KEY / ADMIN_API_SECRET을 받게 한다(.env.example에 적은 대로). 이것이 없으면 bootRun이 띄운
+    // 로컬 개발 편의: gitignore된 .env를 bootRun JVM에 넣어, `./gradlew bootRun`이
+    // LOSTARK_API_KEY / ADMIN_API_SECRET을 받게 한다(운영에서는 docker-compose.prod.yml이 넣어 준다). 이것이 없으면 bootRun이 띄운
     // JVM에 두 변수가 모두 없어, dev 수집이 AUTH_ERROR로 실패하고 관리자 게이트가 모두 막는다(/api/admin/**가
     // 전부 401). 셸에 설정된 환경 변수가 우선하고(CI/운영은 직접 주입한다), .env가 없으면 아무 일도 하지 않는다.
     // bootRun에만 적용되고 test에는 적용되지 않는다.

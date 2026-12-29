@@ -20,7 +20,7 @@ const SIZE: Record<IconSize, { slot: string; px: number; glyph: string }> = {
   sm: { slot: 'size-5', px: 20, glyph: 'size-3' },
 }
 
-// 역할별 대체 글리프 + 타일(D-02): 각인서(딜러/서포터)=ScrollText, 융화재료=FlaskConical, 미상=중립
+// 역할별 대체 글리프 + 타일(D-02): 각인서(딜러/서포터)=ScrollText, 재료=FlaskConical, 미상=중립
 // 배경의 Package. 역할 타일은 흰 글리프를, 중립 타일은 muted 글자색을 쓴다.
 type FallbackMeta = { Icon: LucideIcon; tile: string; glyphColor: string }
 const FALLBACK: Record<RoleGroup | 'null', FallbackMeta> = {

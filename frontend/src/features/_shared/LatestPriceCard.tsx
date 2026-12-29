@@ -35,7 +35,7 @@ export function LatestPriceCard({
     <Card className="w-fit">
       <CardContent className="flex items-center gap-6">
         {/* 식별 정보(아이콘/이름/역할 배지)는 가격 영역의 상태와 관계없이 항상 보인다. 선택된
-            품목의 보강 정보는 이미 로드된 채로 전달받는다(ICON-04·D-04). */}
+            품목의 부가 정보는 이미 로드된 채로 전달받는다(ICON-04·D-04). */}
         <div className="flex items-center gap-2">
           <ItemIcon iconUrl={iconUrl ?? null} roleGroup={roleGroup ?? null} size="md" />
           <span className="text-base font-semibold whitespace-nowrap">{displayName}</span>

@@ -47,7 +47,7 @@ export function CategoryNav({
     // sticky 블록으로 묶어야 본문 스크롤 시 공지가 고정된 필터 "뒤로" 겹치지 않기 때문. 여기선 순수
     // 콘텐츠만 렌더한다(top-20 산정 근거는 DashboardPage 래퍼 주석 참조).
     <nav aria-label="카테고리">
-      {/* 데스크톱(lg+) — 2단계 그룹 세로 nav + 그룹 없는 단독 leaf. */}
+      {/* 데스크톱(lg+) — 2단계 그룹 세로 nav. */}
       <div className="hidden lg:block">
         <div className="space-y-4">
           {GROUP_ORDER.map((group) => {

@@ -16,8 +16,8 @@ import { EVENT_MARKERS, MARKER_DASH, MARKER_STROKE_WIDTH } from '@/features/time
 
 // 대표 시각화(TIME-02/03/04): 선택한 품목의 시간별 가격 위에 이벤트 마커를 겹쳐 그린다. 9시간
 // 어긋남 방지(Phase-7 D-09): x축 위치는 원래 UTC epoch ms이고 라벨만 KST다. 시점을 손으로 옮기지
-// 않는다. 인과가 아니라 상관이다. 문구는 이벤트가 가격을 움직였다고 말하지 않는다(그 안내는 Phase
-// 10이 맡는다).
+// 않는다. 인과가 아니라 상관이다. 문구는 이벤트가 가격을 움직였다고 말하지 않는다(그 안내는
+// 대시보드의 CorrelationBanner가 맡는다).
 //
 // 서로 다른 두 측정값을 별개의 시리즈로 그리고, 절대 한 선으로 잇지 않는다(Phase 17.4 D-02).
 //   • 백필 일평균(거래가): 이어지는 바탕선(connectNulls). 체결 일평균이며 서버가 꺼져 있던 공백을
@@ -86,7 +86,7 @@ function PriceTooltip({ active, payload }: PriceTooltipProps) {
   )
 }
 
-// 마커 hover 표시(D-02): 마커 높이만큼의 투명한 SVG 영역에 기본 <title> 자식을 넣어, 올리면
+// 마커 hover 표시(D-02): 마커 높이만큼의 투명한 SVG 영역에 네이티브 <title> 자식을 넣어, 올리면
 // 브라우저가 "{이벤트 제목} · {KST}"를 보여준다. Recharts의 Tooltip이 하나뿐인 제약(가격 선이
 // 쓴다)을 피하면서 차트에 글자를 늘어놓지 않는다.
 function MarkerLabel({

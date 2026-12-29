@@ -110,8 +110,8 @@ export async function getNews(): Promise<NewsResponse> {
 /*
   관리자 쓰기 기능(Phase 15). 위의 공개 조회용 `request`와 달리 관리자 호출에는 모두 X-Admin-Secret
   헤더가 붙는다. sessionStorage(adminSecret.ts, D-01)에서 읽어 여기서 붙이므로 호출하는 쪽은 헤더를
-  다루지 않는다. 로그인한 뒤 어디서든 401이 나면 비밀값이 낡았거나 바뀌었다는 뜻이다. 등록된
-  onAdminUnauthorized 핸들러가 오류를 전파하기 전에 전역 자동 로그아웃을 실행한다(D-03). 비밀값은
+  다루지 않는다. 로그인한 뒤 어디서든 401이 나면 비밀값이 낡았거나 바뀌었다는 뜻이다. 오류가
+  전파되기 전에, 등록된 onAdminUnauthorized 핸들러가 전역 자동 로그아웃을 실행한다(D-03). 비밀값은
   로그로 남기거나 예외 메시지에 넣지 않는다. ApiError에는 상태 코드 + 경로만 담긴다.
 */
 let onAdminUnauthorized: () => void = () => {}
@@ -207,7 +207,8 @@ export async function getAdminItems(): Promise<TrackedItems> {
 }
 
 export async function addAdminItem(body: AdminItemRequest): Promise<TrackedItem> {
-  // POST는 생성(201)과 재활성(200)을 겸한다. 백엔드가 externalItemId로 나눈다(D-13).
+  // POST는 생성(201)과 재활성(200)을 겸한다. 백엔드가 externalItemId와 tradeRemainCount로 기존 행을
+  // 찾아 나눈다(D-13, V11).
   return trackedItemSchema.parse(await adminRequest('/api/admin/items', { method: 'POST', body }))
 }
 

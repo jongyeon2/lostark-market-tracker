@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 
-// 제어되는 기간 선택기(D-04, TIME-05): 프리셋 버튼 + KST 기준의 기본 날짜 입력.
+// 제어되는 기간 선택기(D-04, TIME-05): 프리셋 버튼 + KST 기준의 네이티브 날짜 입력.
 // 라우터나 쿼리 상태를 갖지 않는다. TimelinePage가 useTimelineParams에 연결한다.
 // 9시간 어긋남 방지 원칙(Phase-7 D-09)을 입력 경계에서 지킨다. 사용자는 KST 달력 날짜를 보고
 // 고치지만 내보내는 from/to는 UTC 시점이다.

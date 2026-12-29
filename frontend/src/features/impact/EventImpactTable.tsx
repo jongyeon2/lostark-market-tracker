@@ -18,11 +18,11 @@ import { formatKst } from '@/lib/formatKst'
 import { cn } from '@/lib/utils'
 import type { EventImpactItem } from '@/lib/schemas'
 
-// EventImpactTable: md 이상용 결과 표(D-04, `hidden md:block`). 백엔드의 occurred_at 내림차순을
+// EventImpactTable: md 이상용 결과 표(D-04, `hidden md:block`). 백엔드가 준 순서(최신순/오래된순)를
 // 그대로 그리고(프론트 재정렬 없음, D-09) ok와 insufficient_data를 한 표에 섞되 배지로만 구분한다.
 // 정직한 데이터의 핵심: changeRate가 null이면 0이나 빈칸으로 보여주지 않는다. 데이터가 부족한 행은
-// 숫자 대신 이유(inlineLabel)를 보여주고, "왜"의 근거로 기준점 시각(D-08)을 드러낸다. 30분 기준은
-// 여기서 언급하지 않는다. 희소/stale 판단은 전적으로 insufficientReason이 한다.
+// 숫자 대신 이유(inlineLabel)를 보여주고, "왜"의 근거로 기준점 시각(D-08)을 드러낸다. 이 코드는
+// 30분 기준값을 참조하지 않는다. 희소/stale 판단은 전적으로 insufficientReason이 한다.
 export function EventImpactTable({ events }: { events: EventImpactItem[] }) {
   return (
     <div className="hidden md:block">

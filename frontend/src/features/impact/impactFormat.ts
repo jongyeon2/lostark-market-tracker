@@ -51,8 +51,8 @@ export function anchorSourceLabel(item: EventImpactItem): string | null {
   return item.anchorSource === 'DAILY_AVG' ? '일별 평균 기준' : null
 }
 
-// 희소(sparse)와 stale을 기준점이 null인지만으로 구분한다(D-08). 30분 노후 기준은 일부러 여기서
-// 언급하지 않는다. 프론트가 백엔드 상수에 묶이지 않게 하려는 것이다(가장 정직한 태도다).
+// 희소(sparse)와 stale을 기준점이 null인지만으로 구분한다(D-08). 이 코드는 30분 노후 기준값을
+// 일부러 참조하지 않는다. 프론트가 백엔드 상수에 묶이지 않게 하려는 것이다(가장 정직한 태도다).
 // EventImpactService.toImpactItem과 일치한다: 기간 안에 스냅샷이 0개인 쪽은 기준점이 null이고(=
 // 희소), 두 기준점이 모두 있는데도 데이터 부족이면 백엔드가 이벤트에서 너무 멀다고 판단한 것이다(=
 // stale).

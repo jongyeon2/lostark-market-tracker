@@ -12,9 +12,9 @@ interface DayAccumulator {
 
 /**
  * 품목의 기간 스냅샷을 KST 달력 하루에 점 하나로 합친다. 타임라인의 "일별 평균 최저가"
- * 화면이다(quick 260630-h16). 하루 값은 그날 min_price 점들의 가중 평균이다(가중치 = sampleCount ??
- * 1). 백엔드가 10분 단위 원본을 주든(sampleCount null → 가중치 1) 이미 버킷 평균을 주든(sampleCount
- * = N) 똑같이 동작한다.
+ * 화면이다(quick 260630-h16). 하루 값은 그날 min_price 점들의 가중 평균이다(가중치 =
+ * `sampleCount ?? 1`). 백엔드가 10분 단위 원본을 주든(sampleCount null → 가중치 1) 이미 버킷 평균을
+ * 주든(`sampleCount = N`) 똑같이 동작한다.
  *
  * 버킷의 collectedAt은 그날 KST 자정을 UTC 시점으로 나타낸 값이라 9시간 어긋남이 없다(차트 위치는
  * UTC 시점이고 라벨만 KST다). 함께 넘기는 sampleCount는 그날 점의 총수이며 차트의 "N개 평균" 툴팁에

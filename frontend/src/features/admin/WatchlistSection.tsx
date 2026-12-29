@@ -26,8 +26,8 @@ import { itemLabel } from '@/features/_shared/itemLabel'
   품목만 주는 공개 GET으로는 볼 수 없는 비활성 품목도 관리자가 본다(D-12). 인라인 추가 폼(D-07)이
   POST로 생성한다(201). 각 행은 활성(up/초록) / 비활성(neutral/slate) 배지(StatusBadge 선례)를
   보여준다. 비활성 버튼(destructive)은 인라인 2단계 확인을 거치고(D-09, 소프트 삭제 204), 재활성
-  버튼(강조색)은 externalItemId를 다시 POST한다(200, D-13). 모든 변경은 ['admin-items']를 무효화해
-  다시 조회하고(D-10) 결과를 인라인으로 알린다. 추가할 때 409면 중복 전용 경고를 보여주고, 401이면
+  버튼(강조색)은 그 품목을 다시 POST한다(200, D-13). 모든 변경은 ['admin-items']를 무효화해 다시
+  조회하고(D-10) 결과를 인라인으로 알린다. 추가할 때 409면 중복 전용 경고를 보여주고, 401이면
   15-02의 전역 자동 로그아웃이 실행된다(D-03).
 */
 const MUTATION_FAIL = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
@@ -246,8 +246,8 @@ export function WatchlistSection() {
                           </Button>
                         )
                       ) : (
-                        // 재활성 = externalItemId를 다시 POST(강조색/주 버튼이며 destructive가
-                        //   아니다, D-13).
+                        // 재활성 = 그 품목을 다시 POST(강조색/주 버튼이며 destructive가 아니다,
+                        //   D-13).
                         <Button size="sm" onClick={() => reactivate(item)} disabled={reactivating}>
                           {reactivating ? '재활성 중…' : '재활성'}
                         </Button>
