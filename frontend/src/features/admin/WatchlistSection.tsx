@@ -247,7 +247,7 @@ export function WatchlistSection() {
                         )
                       ) : (
                         // 재활성 = 그 품목을 다시 POST(강조색/주 버튼이며 destructive가 아니다,
-                        //   D-13).
+                        // D-13).
                         <Button size="sm" onClick={() => reactivate(item)} disabled={reactivating}>
                           {reactivating ? '재활성 중…' : '재활성'}
                         </Button>

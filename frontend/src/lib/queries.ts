@@ -159,7 +159,7 @@ export function useDeactivateItem() {
 export function useReactivateItem() {
   return useMutation({
     // 재활성 = 같은 externalItemId와 거래 조건을 다시 POST → 백엔드가 소프트 삭제된 행을
-    //   되살린다(D-13).
+    // 되살린다(D-13).
     mutationFn: (item: TrackedItem) =>
       addAdminItem({
         externalItemId: item.externalItemId,

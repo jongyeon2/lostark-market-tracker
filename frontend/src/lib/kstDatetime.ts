@@ -14,7 +14,7 @@ export function kstLocalToUtcIso(local: string): string {
   const [year, month, day] = datePart.split('-').map(Number)
   const [hour, minute] = timePart.split(':').map(Number)
   // KST = UTC+9 ⇒ UTC 시점은 KST 현지 시각에서 9시간을 뺀 값이다. 시가 음수가 되면 Date.UTC가
-  //   알아서 맞춘다.
+  // 알아서 맞춘다.
   return new Date(Date.UTC(year, month - 1, day, hour - 9, minute)).toISOString()
 }
 
