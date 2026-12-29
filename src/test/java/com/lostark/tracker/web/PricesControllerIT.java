@@ -71,7 +71,7 @@ class PricesControllerIT extends PostgresRedisContainers {
         itemDailyStatRepository.upsertDailyStat(itemId, LocalDate.of(2026, 6, 21),
                 new BigDecimal("1050.5"), DailyStatSource.YDAY_AVG.name());
         itemDailyStatRepository.upsertDailyStat(itemId, LocalDate.of(2026, 6, 22),
-                new BigDecimal("1075.0"), DailyStatSource.DETAIL_STATS.name());
+                new BigDecimal("1075.0"), 725L, DailyStatSource.DETAIL_STATS.name());
         itemDailyStatRepository.upsertDailyStat(itemId, LocalDate.of(2026, 6, 30),
                 new BigDecimal("9999.0"), DailyStatSource.YDAY_AVG.name());
     }
@@ -101,6 +101,8 @@ class PricesControllerIT extends PostgresRedisContainers {
         assertThat(body.backfill()).extracting(DailyStatPoint::statDate).containsExactly("2026-06-21", "2026-06-22");
         assertThat(body.backfill()).extracting(DailyStatPoint::source).containsExactly("YDAY_AVG", "DETAIL_STATS");
         assertThat(body.backfill()).extracting(DailyStatPoint::avgPrice).containsExactly(1050.5, 1075.0);
+        // 거래량은 DETAIL_STATS에만 있고 YDAY_AVG는 null(V12).
+        assertThat(body.backfill()).extracting(DailyStatPoint::tradeCount).containsExactly(null, 725L);
     }
 
     @Test

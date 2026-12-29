@@ -16,6 +16,7 @@ public record ItemFetchResult(
         Long trackedItemId,
         Outcome outcome,
         Long minPrice,
+        Long recentPrice,
         Double yDayAvgPrice,
         OffsetDateTime fetchedAt,
         String failureReason) {
@@ -23,17 +24,17 @@ public record ItemFetchResult(
     /** NO_LISTING: 거래 조건이 지정된 품목에 지금 매물이 없음 — 실패가 아닌 정상 답(스냅샷 없이 건너뜀). */
     public enum Outcome {SUCCESS, FAILED, NO_LISTING}
 
-    public static ItemFetchResult success(Long trackedItemId, Long minPrice, Double yDayAvgPrice,
-                                          OffsetDateTime fetchedAt) {
-        return new ItemFetchResult(trackedItemId, Outcome.SUCCESS, minPrice, yDayAvgPrice, fetchedAt, null);
+    public static ItemFetchResult success(Long trackedItemId, Long minPrice, Long recentPrice,
+                                          Double yDayAvgPrice, OffsetDateTime fetchedAt) {
+        return new ItemFetchResult(trackedItemId, Outcome.SUCCESS, minPrice, recentPrice, yDayAvgPrice, fetchedAt, null);
     }
 
     public static ItemFetchResult failed(Long trackedItemId, String failureReason) {
-        return new ItemFetchResult(trackedItemId, Outcome.FAILED, null, null, null, failureReason);
+        return new ItemFetchResult(trackedItemId, Outcome.FAILED, null, null, null, null, failureReason);
     }
 
     public static ItemFetchResult noListing(Long trackedItemId) {
-        return new ItemFetchResult(trackedItemId, Outcome.NO_LISTING, null, null, null, null);
+        return new ItemFetchResult(trackedItemId, Outcome.NO_LISTING, null, null, null, null, null);
     }
 
     public boolean isNoListing() {

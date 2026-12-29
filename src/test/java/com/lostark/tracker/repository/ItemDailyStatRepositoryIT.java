@@ -67,6 +67,22 @@ class ItemDailyStatRepositoryIT extends PostgresRedisContainers {
     }
 
     @Test
+    void tradeCountFillsExistingRowAndIsNeverErasedByNull() {
+        String source = DailyStatSource.DETAIL_STATS.name();
+        // V12 이전에 저장된 행(거래량 없음) → 재백필이 채운다 → 거래량을 모르는 갱신이 와도 지워지지 않는다.
+        itemDailyStatRepository.upsertDailyStat(itemId, TODAY, new BigDecimal("100"), source);
+        assertThat(itemDailyStatRepository.findAll().get(0).getTradeCount()).isNull();
+
+        itemDailyStatRepository.upsertDailyStat(itemId, TODAY, new BigDecimal("110"), 725L, source);
+        assertThat(itemDailyStatRepository.findAll().get(0).getTradeCount()).isEqualTo(725L);
+
+        itemDailyStatRepository.upsertDailyStat(itemId, TODAY, new BigDecimal("120"), source);
+        assertThat(itemDailyStatRepository.findAll()).hasSize(1);
+        assertThat(itemDailyStatRepository.findAll().get(0).getTradeCount()).isEqualTo(725L);
+        assertThat(itemDailyStatRepository.findAll().get(0).getAvgPrice()).isEqualByComparingTo("120");
+    }
+
+    @Test
     void sameItemAndDate_differentSource_coexistAsTwoRows() {
         // The source column disambiguates provenance: YDAY_AVG and DETAIL_STATS are distinct rows.
         itemDailyStatRepository.upsertDailyStat(itemId, TODAY, new BigDecimal("147007.4000"),

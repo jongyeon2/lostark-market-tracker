@@ -158,7 +158,7 @@ public class LostarkApiClient {
     /**
      * Search 거래소 for the market-search feature (아바타·모험의 서 실시간 조회) — a paged, sorted,
      * optionally class-filtered {@code POST /markets/items}. Unlike {@link #searchMarketItems} (which
-     * hardcodes CURRENT_MIN_PRICE/ASC/PageNo1 for the collector and drops Grade/RecentPrice/Icon), this
+     * hardcodes CURRENT_MIN_PRICE/ASC/PageNo1 for the collector and drops Grade/Icon), this
      * passes every knob through and returns {@link MarketSearchResponse} with those fields kept.
      *
      * <p>The body is a {@link Map} serialized by RestClient's Jackson converter — NOT hand-built text —

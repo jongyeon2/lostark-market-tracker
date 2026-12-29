@@ -204,7 +204,8 @@ public class PriceCollector {
         }
         try {
             priceSnapshotRepository.save(
-                    new PriceSnapshot(item, collectedAt, result.minPrice(), result.fetchedAt()));
+                    new PriceSnapshot(item, collectedAt, result.minPrice(), result.recentPrice(),
+                            result.fetchedAt()));
             // Evict-on-write (D-01): a new price landed, so drop the item's stale latest cache key so
             // the next GET /latest re-fills from the DB. Only on a real write — the idempotent
             // existsBy/duplicate skip paths leave the cache alone. evict is fail-open (Redis errors

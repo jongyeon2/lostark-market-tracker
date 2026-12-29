@@ -104,6 +104,7 @@ class DetailStatsBackfillRunnerIT extends PostgresRedisContainers {
                 .findByTrackedItemIdAndStatDateBetweenOrderByStatDateAsc(material.getId(), BASE.minusDays(13), BASE);
         assertThat(rows).hasSize(13); // 14 days minus the single AvgPrice=0 entry
         assertThat(rows).allMatch(r -> r.getSource() == DailyStatSource.DETAIL_STATS);
+        assertThat(rows).allMatch(r -> r.getTradeCount() == 10L); // Stats[]의 TradeCount가 그대로 저장된다(V12)
         assertThat(rows).noneMatch(r -> r.getStatDate().equals(BASE)); // the AvgPrice=0 day (i==0) skipped
     }
 
