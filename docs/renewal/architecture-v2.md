@@ -7,7 +7,7 @@
 
 수집 파이프라인의 기본 성질은 그대로 둔다. 멱등 수집, 품목별 장애 격리, 레이트리밋, 캐시가 그것이다. 그 위에 **세 가지를 바꾼다.**
 1. **받은 데이터를 더 남긴다:** 거래량과 원본 응답을 저장한다.
-2. **수집 목록을 정답지 하나로 관리한다:** 목록이 바뀔 때마다 SQL을 따로 쓰지 않아도 되게 한다.
+2. **수집 목록을 명단 파일 하나로 관리한다:** 목록이 바뀔 때마다 SQL을 따로 쓰지 않아도 되게 한다.
 3. **수집과 서빙을 다른 프로세스로 띄운다:** 같은 코드, 같은 이미지를 쓴다.
 
 ② 패키지 개편도 이 구조에 맞춰 한 번에 나눈다. 그래서 코드는 한 번만 옮긴다.
@@ -137,22 +137,26 @@
 - **⏰ 시간 민감:** Stats[]는 약 2주치만 준다. **먼저 배포할수록 과거 거래량을 더 많이 채울 수 있다.** 지금 배포하면 2부 출시일(12/23)부터의 거래량도 아직 받을 수 있다(2027-01-05 전후까지). 그래서 실행 순서상 **가장 먼저** 한다(§6 P1).
 - **기각한 대안:** 거래량을 원본(D2)에서만 꺼내 쓰기. 원본은 30일 보존이고, 분석 쿼리마다 JSON을 파싱해야 한다.
 
-### D4. 선언적 카탈로그 — 정답지 하나로 수집 목록 관리
+### D4. 선언적 카탈로그 — 명단 파일 하나로 수집 목록 관리
 - **결정:**
-  - 수집 목록을 `src/main/resources/catalog/watchlist.yml`(가칭)에 선언한다. 키는 `(external_item_id, trade_remain_count)`이고, 메타는 이름, 카테고리, 아이콘, 그룹, 역할군이다.
-  - worker가 기동할 때 `CatalogReconciler`가 DB와 맞춘다.
-    - 목록에 있고 DB에 없으면 insert한다.
-    - 둘 다 있으면 메타를 갱신한다.
-    - **목록에서 빠지면 `active=false`로 둔다**(삭제 없음, 아카이브 보존).
-  - `tracked_item.managed BOOLEAN`을 추가한다. 카탈로그가 만든 행은 `true`, 관리자 화면에서 만든 행은 `false`다. 정합 작업은 `managed=true` 행만 만진다.
+  - 수집할 품목은 `src/main/resources/catalog/watchlist.yml` **한 곳에서만** 정한다. 키는 `(external_item_id, trade_remain_count)`이고, 메타는 이름, 카테고리, 아이콘, 그룹, 역할군이다.
+  - worker가 기동할 때 `CatalogReconciler`가 DB를 명단에 맞춘다. 규칙은 하나다: **명단에 있으면 수집하고, 없으면 멈춘다.**
+    - 명단에만 있으면 insert한다.
+    - 둘 다 있으면 메타를 갱신하고 `active=true`로 둔다. 뺐던 품목을 다시 넣으면 같은 행이 켜져 시세가 이어진다.
+    - 명단에 없으면 `active=false`로 둔다. 행과 시세는 지우지 않는다(1부 품목도 이 상태로 보관).
+  - 관리자 화면의 품목 등록, 중단, 재활성(`POST`, `DELETE /api/admin/items`)을 없애고 목록은 읽기 전용으로 남긴다. 이벤트와 쿠폰 관리는 그대로 둔다.
+  - 안전장치 두 개: ① 명단이 비었거나 한 줄이라도 잘못되면 아무것도 바꾸지 않는다. ② 한 번에 `catalog.max-deactivations`(10)개보다 많이 멈추게 되면 적용하지 않는다. 두 경우 모두 오류 로그를 남기고, 수집은 DB에 있는 품목으로 계속한다.
+  - 처음 배포할 때는 `catalog.apply=false`로 비교만 한다. 바뀔 것이 0건임을 운영 로그로 확인한 뒤 켠다.
 - **이유:**
   - 3부 같은 개편에서 **YAML diff 하나**로 리뷰와 반영이 끝난다.
   - V7, V10, V11 같은 데이터 마이그레이션이 필요 없어진다. 스키마 변경은 계속 마이그레이션으로 한다.
+  - 써 보니 공식 API에 있는 품목 말고 관리자가 손으로 등록할 일이 없었다. 쓰는 곳이 하나면 "누가 바꾼 값이 우선인가"를 정할 필요도 없다.
 - **기각한 대안:**
   - (a) 지금처럼 Java 리스트 + insert-only: 문제 D의 원인이다.
   - (b) API 카테고리 전체 크롤링으로 자동 발견: 페이지당 10건이라 호출 비용이 크다. 추적 대상은 사람의 큐레이션(인터뷰 결정)이다.
   - (c) 관리자 화면만 원본으로 삼기: 리뷰할 수 없고, 새 환경(dev, seed, 테스트)을 재현하기 어렵다.
-- **주의:** 관리자가 카탈로그 품목을 비활성화하면 다음 기동 때 다시 켜지면 안 된다. 정책은 "**카탈로그는 메타만 덮어쓰고, active는 목록에서 빠질 때만 끈다. 다시 켜지는 않는다**"로 정한다(§7 Q4).
+  - (d) 명단과 관리자 등록을 함께 두고 `managed` 컬럼으로 구분하기(이 문서의 처음 결정): 쓰지 않는 기능 때문에 컬럼과 우선순위 규칙이 늘어난다. 2026-12-29에 사용자와 다시 정했다.
+- **나중에:** 읽기 전용 목록은 UI 개편 때 `collection_item_result`(D2)로 "어떤 품목이 언제, 왜 비었는지" 보여주는 수집 현황 화면으로 바꾼다.
 
 ### D5. API 호출 게이트 — 예산 규칙 한 곳에
 - **결정:** `ApiCallGate.acquire(Priority)`를 만들고, 로스트아크 호출은 모두 이 게이트를 거친다(뉴스 포함).
@@ -186,10 +190,10 @@
 com.lostark.tracker
 ├── item/          수집 대상(카탈로그)
 │   ├── controller/   ItemController, admin/AdminItemController
-│   ├── service/      AdminItemService, CatalogReconciler(D4, 現 WatchlistSeeder)
+│   ├── service/      AdminItemService, CatalogReconciler · WatchlistCatalog · CatalogItem(D4)
 │   ├── repository/   TrackedItemRepository
 │   ├── domain/       TrackedItem
-│   └── dto/          TrackedItemRequest, TrackedItemResponse
+│   └── dto/          TrackedItemResponse
 ├── price/         시계열 저장·조회
 │   ├── controller/   PricesController
 │   ├── service/      LatestPriceService, LatestPriceCache, WindowQueryService, DownsampleService
@@ -225,7 +229,7 @@ com.lostark.tracker
 │   │                 NonRetryableApiException
 │   └── ratelimit/    RedisTokenBucket, RateLimiterConfig, ApiCallGate(D5)
 ├── common/        security(SecurityConfig, AdminSecretFilter, AdminAuthenticationEntryPoint)
-│                  · web/error(ApiExceptionHandler, ApiErrorResponse, DuplicateResourceException, InvalidRequestException,
+│                  · web/error(ApiExceptionHandler, ApiErrorResponse, InvalidRequestException,
 │                    ItemNotFoundException, ResourceNotFoundException) · config(CacheConfig, 역할 조건)
 ├── seed/          로컬 데모용 합성 데이터 (seed 프로필) — SeedDataRunner, SyntheticDemoData
 ├── spike/         API 검증용 (spike 프로필) — LostarkSpikeClient
@@ -246,7 +250,7 @@ com.lostark.tracker
 | P2 | 패키지 이동 (동작 보존) | §5 구조로 **이동만** 한다. 로직 변경 금지, import만 바뀜 | 없음 | 중간(범위가 넓음) | 전체 테스트 무수정 통과 + 운영 응답 비교 |
 | P3 | 역할 분리 (D1) | `app.role` 조건, compose `api`/`worker`, 서비스별 `mem_limit`, Flyway는 worker | 없음 | 중간(배포 구조 변경) | 로컬 compose로 두 역할 기동, 수집 중 api 재시작 테스트 |
 | P4 | 원본 적재 + 품목별 결과 (D2) | 테이블 2개, 기록기, 30일 정리 작업 | V13 expand | 낮음 | IT + 용량 1주 관찰 |
-| P5 | 선언적 카탈로그 (D4) | YAML 정답지, `CatalogReconciler`, `managed` 컬럼, 시더 대체 | V14 expand | 중간(운영 목록 정합) | 기존 88행과 YAML의 diff가 0인지 dry-run 로그로 확인 후 적용 |
+| P5 | 선언적 카탈로그 (D4) | YAML 명단, `CatalogReconciler`가 시더를 대체, 관리자 품목 등록·중단 제거. 배포 두 번: ① 비교만 ② 적용 | 없음 | 중간(운영 목록 정합) | ①의 운영 로그에서 바뀔 것이 0건인지 확인한 뒤 ② |
 | P6 | 호출 게이트 (D5) | `ApiCallGate`, Lua `minRemaining`, 뉴스도 게이트 경유 | 없음 | 낮음 | 단위 테스트(우선순위·예약) + 배포 후 RATE_LIMITED 0 확인 |
 | P7 | 배포 안전장치 (D6) | 자동 롤백(새 worker가 못 뜨면 이전 worker 복구 포함), 화면만 바뀐 배포는 caddy만 교체, `caddy validate`, PR 템플릿 | 없음 | 낮음 | 일부러 스모크를 실패시켜 롤백 리허설(로컬 또는 수동 실행) |
 
@@ -263,7 +267,7 @@ com.lostark.tracker
 | Q1 | VM 실제 RAM | **4GB, OCPU 1개**(VM.Standard.A1.Flex, OCI 콘솔에서 확인). P3을 진행한다. 메모리 상한은 api 768MB / worker 768MB로 시작하고, P3에서 실사용량을 재서 조정한다. OCPU가 1개라 두 JVM을 동시에 기동하면 느려질 수 있으므로 기동 시간도 함께 잰다 |
 | Q2 | 원본과 품목별 결과의 보존 기간 | 30일 |
 | Q3 | 카탈로그 파일 형식 | YAML |
-| Q4 | 관리자가 끈 카탈로그 품목을 정합 작업이 다시 켜는가 | 켜지 않는다. 메타만 갱신한다 |
+| Q4 | 관리자가 끈 카탈로그 품목을 정합 작업이 다시 켜는가 | 해당 없음. 관리자 화면의 품목 등록·중단을 없애고 명단 파일만 쓴다(2026-12-29 변경, D4) |
 | Q5 | `recent_price` 저장 | 거래량과 함께 추가한다 |
 
 ---
@@ -272,5 +276,5 @@ com.lostark.tracker
 
 - **"수집은 서빙과 운명을 같이하지 않는다":** 같은 코드를 역할로 분리했다. 공유 상태는 전부 Redis와 DB에 있어서 가능했다. MSA를 택하지 않은 이유도 함께 설명한다.
 - **"외부 API는 언젠가 바뀐다":** 원본을 30일 보존해 재해석할 수 있게 했다. 실제로 2부 개편 때 겪은 문제다.
-- **"설정이 아니라 선언":** 수집 목록을 정답지로 두고 기동 시 정합한다. 데이터 마이그레이션 3번(V7, V10, V11)을 겪은 뒤 내린 결정이다.
+- **"설정이 아니라 선언":** 수집 목록을 명단 파일로 두고 기동 시 DB를 맞춘다. 데이터 마이그레이션 3번(V7, V10, V11)을 겪은 뒤 내린 결정이다.
 - **"예산은 한 곳에서":** 키당 분당 100회를 우선순위와 예약분으로 나눴다. Redis Lua로 원자성을 지키고 두 프로세스가 공유한다.

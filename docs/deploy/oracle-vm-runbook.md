@@ -335,6 +335,24 @@ SELECT pg_size_pretty(pg_total_relation_size('api_raw_response')) AS 원본,
 
 > 401 응답은 상태 코드만 남고 본문은 비어 있을 수 있다(Java HTTP 클라이언트가 본문을 버린다).
 
+### 9.2 수집 품목 바꾸기
+
+VM이나 관리자 화면이 아니라 **`src/main/resources/catalog/watchlist.yml`을 고치는 PR**로 한다. 줄을 더하면 수집을 시작하고, 지우면 멈춘다(쌓인 시세는 남는다). 배포할 때 `worker`가 DB를 명단에 맞추고 결과를 로그로 남긴다.
+
+```bash
+docker logs lostark-price-tracker-worker-1 2>&1 | grep watchlist
+```
+
+| 로그 | 뜻 |
+|---|---|
+| `watchlist applying: 88 items (add 0, update 0, stop 0)` | 적용함. 바뀐 것이 있으면 다음 줄에 품목 이름이 나온다 |
+| `watchlist compared, not applied: …` | `catalog.apply=false`라 비교만 했다. DB는 그대로다 |
+| `watchlist not applied — it would stop N items at once` | 한 번에 멈출 수 있는 수(`catalog.max-deactivations`)를 넘어 적용하지 않았다. 일부러 뺀 것이면 같은 PR에서 이 값을 올린다 |
+| `watchlist not applied — collection continues …` | 명단을 읽지 못했거나 DB 오류다. 이어지는 예외 내용을 본다 |
+
+- 뒤의 두 경우에도 수집은 DB에 있던 품목으로 계속된다.
+- 이전 이미지로 롤백하면(§10.4) 그 이미지에 든 명단이 다시 적용된다.
+
 ## 10. 자동 배포 (CI/CD 파이프라인) · 운영 Runbook
 
 `main` push 한 번으로 빌드→배포→검증이 무인 처리된다. **첫 실배포 성공: 2026-07-14, GitHub Actions run #30(커밋 `916bd3a`)** — `ghcr.io/jongyeon2/lostark-app:sha-916bd3a`·`lostark-web:sha-916bd3a`가 VM에 떠서 4컨테이너 Up(postgres·redis healthy), 공개 HTTPS `/actuator/health`={"status":"UP"} 확인.
