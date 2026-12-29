@@ -308,6 +308,7 @@ main push
       → IMAGE_TAG=sha-<커밋> docker compose pull
          && up -d --wait worker        (worker만 교체하고 헬스 통과까지 대기, 마이그레이션 포함)
          && up -d --remove-orphans     (api · caddy 교체)
+         && docker tag sha-<커밋> → latest (VM 로컬. 재부팅 때 쓸 버전)
       → 공개 HTTPS 스모크(/actuator/health=UP · /api/health/collection=200)
 ```
 
@@ -316,7 +317,8 @@ main push
 - **배포 직후 수집**: 이전 `worker`가 1분 안에 수집을 성공으로 끝냈으면 새 `worker`는 첫 수집을 건너뛴다. 두 번의 수집이 1분 안에 겹치면 API 한도를 넘기 때문이다. 로그에 `collection tick skipped`가 남고, 다음 수집은 10분 뒤다.
 
 - **접근**: runner는 공개 SSH(22)가 아니라 **Tailscale tailnet 경유**로 VM에 SSH한다. 앱/레지스트리 시크릿은 CI에 넣지 않는다 — VM이 1회 `docker login ghcr.io`로 private 이미지를 pull한다.
-- **불변 이미지**: `sha-<커밋>` 태그로 배포·롤백. `latest`도 함께 갱신(부팅 시 systemd가 사용).
+- **불변 이미지**: `sha-<커밋>` 태그로 배포·롤백. 재부팅(systemd)과 `IMAGE_TAG` 없는 수동 명령은 VM의 `latest`를 쓴다. `compose up`은 로컬에 이미 있는 `latest`를 새로 받지 않으므로, 배포가 끝날 때마다 CI가 VM의 `latest`를 방금 배포한 이미지로 옮긴다.
+- **마이그레이션은 추가만 한다(expand-only)**: 새 `worker`가 마이그레이션을 적용한 뒤 `api`가 교체될 때까지 **이전 `api`가 새 스키마 위에서 돈다**(첫 단계가 실패하면 고칠 때까지 계속). 이전 코드가 쓰는 컬럼을 지우거나 이름을 바꾸면 그동안 조회가 깨진다. 삭제는 그 컬럼을 쓰지 않는 버전이 배포된 뒤 따로 한다.
 
 ### 10.1 정상 배포
 
@@ -361,7 +363,7 @@ curl -fsS https://loaket.kr/actuator/health   # {"status":"UP"} 확인
 ```
 
 - ⚠️ **역할 분리(2026-12-29, P3) 이전 이미지로는 이 방법을 쓰지 않는다.** 옛 앱 이미지는 `APP_ROLE`을 몰라 두 컨테이너가 모두 수집하고, 옛 web 이미지는 없어진 `app` 서비스를 찾는다. 그 이전으로 되돌리려면 아래 (a)처럼 `git revert`로 compose까지 함께 되돌린다.
-- 위 수동 롤백은 **일시적**이다 — 다음 `main` 배포나 재부팅(systemd `:latest`)이 다시 최신을 띄운다.
+- 위 수동 롤백은 **일시적**이다 — 다음 `main` 배포나 재부팅이 다시 최신을 띄운다(재부팅은 VM의 `latest`, 즉 CI가 마지막으로 배포한 버전을 쓴다).
 - **지속 롤백**은 둘 중 하나: (a) 문제 커밋을 `git revert`해서 `main`에 push → CI가 깨끗한 forward 배포로 되돌림(권장), 또는 (b) `.env.prod`에 `IMAGE_TAG=sha-<이전정상커밋>`을 고정.
 
 ### 10.5 배포 실패 진단 순서
@@ -670,7 +672,7 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --no-deps -
 
 ### 12.3 사이트 · TLS (UptimeRobot)
 
-Spring은 DB·Redis 컴포넌트가 죽으면 `/actuator/health`에서 **HTTP 503**을 내므로, 상태코드 감시만으로 Caddy·TLS·앱·DB·Redis를 한 번에 덮는다(`show-details: never`라 본문은 `{"status":"UP"}`만).
+Spring은 DB·Redis 컴포넌트가 죽으면 `/actuator/health`에서 **HTTP 503**을 내므로, 상태코드 감시만으로 Caddy·TLS·`api`·DB·Redis를 한 번에 덮는다. `worker`가 죽은 것은 여기서 보이지 않고 수집 하트비트(§12.2)가 잡는다(`show-details: never`라 본문은 `{"status":"UP"}`만).
 
 - Monitor type: **HTTP(s)** / URL `https://loaket.kr/actuator/health` / Interval **5분**
 - Tags: `loaket`, `production`, `health`

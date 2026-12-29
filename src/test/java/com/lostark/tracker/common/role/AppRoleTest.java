@@ -4,6 +4,7 @@ import com.lostark.tracker.collection.service.DetailStatsBackfillRunner;
 import com.lostark.tracker.collection.service.PriceCollector;
 import com.lostark.tracker.item.service.WatchlistSeeder;
 import com.lostark.tracker.news.service.NewsPoller;
+import com.lostark.tracker.seed.SeedDataRunner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -15,6 +16,7 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.ClassUtils;
+import org.springframework.util.ReflectionUtils;
 
 import java.util.Arrays;
 import java.util.Set;
@@ -25,10 +27,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 역할마다 어떤 빈이 등록되는지 검증한다. 운영과 같은 {@code prod} 프로필로 컴포넌트를 훑기만 하므로 DB가 필요 없다.
+ * 역할마다 어떤 빈이 등록되는지 검증한다. 컴포넌트를 훑기만 하므로 DB가 필요 없다.
  *
  * <p>이름이 아니라 종류(컨트롤러 / 예약 작업·기동 러너)로 검사한다. 그래서 새 컨트롤러나 새 예약 작업에
- * {@link RunsOn}을 빠뜨려도 여기서 걸린다.
+ * {@link RunsOn}을 빠뜨려도 여기서 걸린다. 다만 컴포넌트 클래스만 보므로, {@code @Bean} 메서드로 만든 러너와
+ * {@code @EventListener}로 시작하는 작업은 잡지 못한다.
  */
 class AppRoleTest {
 
@@ -38,8 +41,8 @@ class AppRoleTest {
     private static final Predicate<Class<?>> STARTS_WORK =
             type -> ApplicationRunner.class.isAssignableFrom(type)
                     || CommandLineRunner.class.isAssignableFrom(type)
-                    || Arrays.stream(type.getDeclaredMethods())
-                            .anyMatch(method -> AnnotatedElementUtils.hasAnnotation(method, Scheduled.class));
+                    || Arrays.stream(ReflectionUtils.getAllDeclaredMethods(type)).anyMatch(method ->
+                            !AnnotatedElementUtils.getMergedRepeatableAnnotations(method, Scheduled.class).isEmpty());
 
     @Test
     void apiServesRequestsAndStartsNoWork() {
@@ -55,7 +58,8 @@ class AppRoleTest {
 
         assertThat(components).filteredOn(IS_CONTROLLER).isEmpty();
         assertThat(components).filteredOn(STARTS_WORK).containsExactlyInAnyOrder(
-                PriceCollector.class, DetailStatsBackfillRunner.class, NewsPoller.class, WatchlistSeeder.class);
+                PriceCollector.class, DetailStatsBackfillRunner.class, NewsPoller.class, WatchlistSeeder.class,
+                SeedDataRunner.class);
     }
 
     @ParameterizedTest
@@ -79,7 +83,7 @@ class AppRoleTest {
 
     private static Set<Class<?>> componentsFor(String role) {
         MockEnvironment environment = new MockEnvironment();
-        environment.setActiveProfiles("prod");
+        environment.setActiveProfiles("prod", "seed"); // 프로필로 갈리는 러너까지 모두 본다
         if (role != null) {
             environment.setProperty(AppRole.PROPERTY, role);
         }

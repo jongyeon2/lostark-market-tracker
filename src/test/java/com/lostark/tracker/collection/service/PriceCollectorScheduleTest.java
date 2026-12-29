@@ -56,6 +56,16 @@ class PriceCollectorScheduleTest {
         verifyCollected(collects);
     }
 
+    /** 품목이 하나도 없던 수집은 SUCCESS로 남지만 가져온 시세가 없다. */
+    @Test
+    void collectsWhenThePreviousRunHadNoItems() {
+        givenLatestRun(new CollectionRun(NOW.minusSeconds(11), NOW.minusSeconds(10), 0, 0, 0, "SUCCESS"));
+
+        collector.scheduledTick();
+
+        verifyCollected(true);
+    }
+
     @Test
     void collectsWhenThePreviousRunWasInterrupted() {
         givenLatestRun(new CollectionRun(NOW.minusSeconds(30), null, 88, 0, 0, "RUNNING"));

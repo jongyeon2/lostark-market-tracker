@@ -109,13 +109,16 @@ public class PriceCollector {
 
     /**
      * 방금 수집했는지 DB의 실행 기록으로 판단한다. 평소 틱은 10분 간격이라 걸리지 않고, 배포로 프로세스가 바뀐 직후의
-     * 첫 틱만 걸린다(이전 프로세스가 막 수집을 끝낸 경우). 실패했거나 중간에 끊긴 수집은 데이터가 비어 있으므로 바로
-     * 다시 수집한다.
+     * 첫 틱만 걸린다(이전 프로세스가 막 수집을 끝낸 경우).
+     *
+     * <p>일부라도 실패했거나, 중간에 끊겼거나, 품목이 없어 빈손으로 끝난 수집은 데이터가 비어 있으므로 바로 다시
+     * 수집한다. 이때는 두 수집이 겹쳐 429가 날 수 있지만 다음 틱에서 회복된다.
      */
     private boolean justCollected() {
         OffsetDateTime now = OffsetDateTime.now(clock);
         return collectionRunRepository.findTopByOrderByStartedAtDesc()
-                .filter(run -> "SUCCESS".equals(run.getStatus()) && run.getFinishedAt() != null)
+                .filter(run -> "SUCCESS".equals(run.getStatus()) && run.getItemsSucceeded() > 0
+                        && run.getFinishedAt() != null)
                 .map(CollectionRun::getFinishedAt)
                 // 미래 시각이면(시계가 뒤로 조정된 경우) 무시한다. 안 그러면 그 시각이 될 때까지 수집이 멈춘다.
                 .filter(finishedAt -> !finishedAt.isAfter(now))

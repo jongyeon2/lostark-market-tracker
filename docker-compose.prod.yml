@@ -1,6 +1,6 @@
 # Prod 스택(Phase 18) — Oracle Always Free VM 단일 박스. 운영은 GHCR 이미지 pull 기반으로 기동한다
-# (Phase 19 CI/CD): `IMAGE_TAG=sha-<커밋> docker compose -f docker-compose.prod.yml --env-file .env.prod
-# pull && up -d`. VM에서 소스 빌드하지 않는다(`--build` 없음). 아래 `build:` 블록은 오프라인 폴백.
+# (Phase 19 CI/CD). 배포 명령은 ci.yml의 deploy job에 있고 두 단계다(worker 먼저, 그다음 나머지 — 런북 §10).
+# VM에서 소스 빌드하지 않는다(`--build` 없음). 아래 `build:` 블록은 오프라인 폴백.
 #
 # 보안 네트워킹(DEPLOY-03): worker·api·postgres·redis는 host 포트를 열지 않고(내부 `internal` 네트워크
 # 전용), 오직 caddy만 80/443을 publish한다 → DB/Redis/앱은 인터넷에서 도달 불가.
@@ -15,10 +15,10 @@ x-app: &app
   build:
     context: .
     dockerfile: Dockerfile
-  # CI(GitHub Actions)가 이 이미지를 GHCR에 push한다. VM은 `IMAGE_TAG=sha-xxx ... pull && up -d`로
-  # 완성 이미지만 받아 실행(4GB ARM에서 빌드 안 함). build: 는 로컬 폴백. IMAGE_TAG 미설정 시 latest.
+  # CI(GitHub Actions)가 이 이미지를 GHCR에 push한다. VM은 완성 이미지만 받아 실행한다
+  # (4GB ARM에서 빌드 안 함). build: 는 로컬 폴백. IMAGE_TAG가 없으면 VM의 latest = 마지막으로 배포한 이미지.
   image: ghcr.io/jongyeon2/lostark-app:${IMAGE_TAG:-latest}
-  # 상한이 없으면 JVM 두 개가 각자 VM 메모리의 75%(Dockerfile의 MaxRAMPercentage)까지 힙을 잡으려 한다.
+  # 상한이 없으면 JVM 두 개가 각자 VM 전체 메모리를 기준으로 힙을 잡는다(Dockerfile의 MaxRAMPercentage).
   mem_limit: 768m
   depends_on:
     postgres:
