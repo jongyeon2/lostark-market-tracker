@@ -1,8 +1,7 @@
 import type { PriceRow } from '@/features/_shared/priceRows'
+import { cheapestOf } from '@/features/_shared/variants'
 import { formatKstShort } from '@/lib/formatKst'
 import { cn } from '@/lib/utils'
-
-import { cheapestOf } from './variants'
 
 /** 거래 조건 바꾸기. 조건마다 가격이 다르므로 가장 싼 것과의 차이를 함께 보여 준다. */
 export function VariantButtons({

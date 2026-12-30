@@ -6,9 +6,8 @@ import { categoryIdOf, deriveCategories } from '@/features/_shared/categories'
 import { itemLabel, labelInCategory } from '@/features/_shared/itemLabel'
 import { searchRows, type PriceRow } from '@/features/_shared/priceRows'
 import { fitsGrid, parseScroll, SCROLL_CATEGORY_ID, SCROLL_PARTS, scrollGrades } from '@/features/_shared/scrollGrid'
+import { cheapestOf, groupByName } from '@/features/_shared/variants'
 import { cn } from '@/lib/utils'
-
-import { cheapestOf, groupByName } from './variants'
 
 /** 품목 고르기: 검색, 분류, 이름 목록. 주문서는 이름 대신 등급 × 부위 표로 고른다. */
 export function ItemPicker({

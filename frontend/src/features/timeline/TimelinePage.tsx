@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/state/ErrorState'
 import { Skeleton } from '@/components/ui/skeleton'
 import { categoryIdOf, deriveCategories, firstCategoryId } from '@/features/_shared/categories'
 import { buildPriceRows } from '@/features/_shared/priceRows'
+import { groupByName, variantsOf } from '@/features/_shared/variants'
 import { useItems, usePriceSummaries } from '@/lib/queries'
 import { useIsWide } from '@/lib/useIsWide'
 import { cn } from '@/lib/utils'
@@ -14,7 +15,6 @@ import { cn } from '@/lib/utils'
 import { ItemPicker } from './ItemPicker'
 import { ItemTimeline } from './ItemTimeline'
 import { useTimelineParams } from './useTimelineParams'
-import { groupByName, variantsOf } from './variants'
 
 /*
   품목 타임라인: 왼쪽에서 품목을 고르고 오른쪽에서 기간별 시세를 본다. 휴대폰에서는 품목 고르기를 접어 두었다가 누르면 편다.

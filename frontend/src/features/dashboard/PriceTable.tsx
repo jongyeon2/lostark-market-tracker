@@ -39,11 +39,10 @@ export function PriceTable({
   onSelectedHidden: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
-  const firstRows = rows.slice(0, COLLAPSED_ROWS)
-  const visible = expanded ? rows : firstRows
+  const visible = expanded ? rows : rows.slice(0, COLLAPSED_ROWS)
 
   function toggleExpanded() {
-    if (expanded && selectedId !== null && !firstRows.some((r) => r.item.id === selectedId)) onSelectedHidden()
+    if (expanded && rows.slice(COLLAPSED_ROWS).some((r) => r.item.id === selectedId)) onSelectedHidden()
     setExpanded(!expanded)
   }
 
