@@ -8,4 +8,5 @@
 # 데모 중에는 실제 수집기가 실행되지 않으므로, 합성 데이터가 유일한 소스이고 외부 API 호출과 API 키가 필요 없다.
 collection:
   initial-delay-ms: 3600000
+  after-midnight-cron: "-"
 

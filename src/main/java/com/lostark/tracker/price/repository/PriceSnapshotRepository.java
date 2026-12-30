@@ -32,7 +32,8 @@ public interface PriceSnapshotRepository extends JpaRepository<PriceSnapshot, Lo
      * 서버 측 다운샘플링(D-07): 품목의 기간을 {@code date_trunc}로 버킷에 나눠 버킷별 {@code avg(min_price)} +
      * {@code count(*)}를 오름차순으로 반환한다. 집계는 Java가 아니라 PostgreSQL에서 실행된다. {@code unit}은 서버가
      * 고르는 화이트리스트 값({@code 'hour'}/{@code 'day'}, D-09)이며 클라이언트 입력이 아니므로, 파라미터로
-     * 바인딩해도 인젝션 여지가 없다. 읽기 전용이며 Phase 2의 삽입 경로는 건드리지 않는다.
+     * 바인딩해도 인젝션 여지가 없다. 읽기 전용이며 Phase 2의 삽입 경로는 건드리지 않는다. 가격이 없는 스냅샷은 뺀다.
+     * 넣으면 전부 빈 버킷의 평균이 null이 되어 조회가 실패한다.
      */
     @Query(value = """
             SELECT date_trunc(:unit, collected_at) AS "bucketStart",
@@ -40,6 +41,7 @@ public interface PriceSnapshotRepository extends JpaRepository<PriceSnapshot, Lo
                    count(*)                        AS "sampleCount"
             FROM price_snapshot
             WHERE tracked_item_id = :id AND collected_at BETWEEN :from AND :to
+              AND min_price IS NOT NULL
             GROUP BY 1
             ORDER BY 1
             """, nativeQuery = true)
