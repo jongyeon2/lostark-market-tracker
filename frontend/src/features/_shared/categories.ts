@@ -9,7 +9,7 @@ import type { TrackedItem } from '@/lib/schemas'
   목록에는 그런 품목이 없다). 순수 함수만 있다: 조회도 React도 없다.
 
   🔑 _shared에 있는 이유는 이제 두 화면이 읽기 때문이다(quick-260723-jx1, quick-260811): 대시보드의
-  CategoryNav와 타임라인의 카테고리 트리. 예전에는 features/dashboard/에 있었는데, 그것을
+  분류 버튼과 타임라인의 카테고리 트리. 예전에는 features/dashboard/에 있었는데, 그것을
   features/timeline/에서 import하면 이 코드베이스가 ItemSelect 때 이미 정한 계층 규칙을 깨게
   된다(D-07: '_shared로 빼서 계층 의존이 impact→timeline으로 흐르지 않게 한다').
 */
@@ -71,29 +71,12 @@ export function filterByCategory(items: readonly TrackedItem[], id: string): Tra
   return def ? items.filter(def.match) : []
 }
 
+/** 품목이 속한 리프의 id. 어느 리프에도 없으면 null. */
+export function categoryIdOf(item: TrackedItem): string | null {
+  return CATEGORY_DEFS.find((d) => d.match(item))?.id ?? null
+}
+
 /** 비어 있지 않은 첫 리프의 id. 기본·대체 선택 값이며, 아직 데이터가 없으면 null. */
 export function firstCategoryId(categories: readonly Category[]): string | null {
   return categories[0]?.id ?? null
-}
-
-/*
-  구성원이 아이콘 하나를 공유하는 그룹. 실제 게임 아이콘이 그룹 전체를 대표할 수 있다. 각인서만
-  해당한다: 유물 각인서 20종이 모두 같은 use_9_25.png를 쓴다(각인마다 다른 그림이 아니라 등급
-  그림이다). 그래서 "각인서 아이콘"으로 읽힌다. 재료 그룹은 모두 반대다. 재료마다 아이콘이 달라
-  어느 하나가 나머지를 대표할 수 없으므로, 재료에는 그려 넣은 글리프(CategoryNav의 Hammer)를 쓴다.
-*/
-const ICONIC_GROUPS: readonly CategoryGroup[] = ['각인서']
-
-/**
- * 그룹 헤더를 대표하는 게임 아이콘. 대표할 수 있는 구성원이 없으면 null.
- * CDN URL을 하드코딩하지 않고 로드된 데이터(첫 구성원의 iconUrl)에서 구하므로, 게임 아이콘이 바뀌면
- * 시드를 따라 자동으로 바뀐다.
- */
-export function groupIconUrl(
-  items: readonly TrackedItem[],
-  group: CategoryGroup,
-): string | null {
-  if (!ICONIC_GROUPS.includes(group)) return null
-  const defs = CATEGORY_DEFS.filter((d) => d.group === group)
-  return items.find((i) => defs.some((d) => d.match(i)))?.iconUrl ?? null
 }

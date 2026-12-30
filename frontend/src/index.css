@@ -1,8 +1,5 @@
-/* Inter 가변 폰트(번들에 포함, 실행 중 네트워크 요청 없음)와 UI-SPEC의 대체 폰트 목록. */
-@import '@fontsource-variable/inter';
-/* Fredoka — Loaket 워드마크 전용(둥근 무료 폰트, OFL). 번들 self-host라 CSP font-src 'self' 통과. */
-@import '@fontsource/fredoka/500.css';
-@import '@fontsource/fredoka/600.css';
+/* 본문 글꼴. 글자 묶음별로 파일이 나뉘어 있어 화면에 쓰인 묶음만 내려받는다. 우리 서버에서 주므로 CSP에 걸리지 않는다. */
+@import '@fontsource-variable/noto-sans-kr';
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
@@ -14,29 +11,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
-  Loaket 브랜드 워드마크 — Fredoka + 그라데이션 초록. 로고 색(연두→진초록)에서 뽑았다.
-  background-clip:text로 글자에 그라데이션을 입히므로 color는 transparent가 되어야 한다.
-  @supports 미지원 브라우저(사실상 없음)에서는 fallback으로 단색 초록이 보이도록 color를 먼저 준다.
-*/
-.brand-wordmark {
-  font-family: 'Fredoka', var(--font-sans);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: #16a34a;
-  background-image: linear-gradient(135deg, #4ade80 0%, #16a34a 55%, #15803d 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-/*
-  UI-SPEC 디자인 토큰. 모든 화면의 단일 출처다(화면은 이 토큰만 쓰고 hex를 직접 쓰지 않는다).
-  여기는 라이트 값이고, 다크 값은 아래 .dark에 있다.
-
-  shadcn 의미 역할(slate 기반)을 UI-SPEC 팔레트에 연결한다:
-    주 배경  #F8FAFC (slate-50)   | card #FFFFFF | border #E2E8F0 (slate-200)
-    글자     #0F172A (slate-900)  | muted #64748B (slate-500)
-    강조색   #2563EB (blue-600)   | destructive #DC2626 (red-600)
+  디자인 토큰. 모든 화면은 이 토큰만 쓰고 색을 직접 적지 않는다. 여기는 라이트 값이고 다크 값은 아래 .dark에 있다.
+  배경, 글자, 테두리, 강조색, 등락 색은 홈 시안(2026-12)에서 그대로 뽑은 값이다.
 */
 :root {
   /*
@@ -47,38 +23,38 @@
 
   --radius: 0.625rem;
 
-  --background: #f8fafc; /* slate-50  — 앱 배경 / 주 표면 */
-  --foreground: #0f172a; /* slate-900 — 기본 글자 */
+  --background: #ffffff;
+  --foreground: #14201a;
 
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #14201a;
 
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
+  --popover-foreground: #14201a;
 
-  --primary: #2563eb; /* blue-600 — 브랜드 강조색 (활성 메뉴 / 주 버튼 / 포커스) */
+  --primary: #15803d; /* 강조색: 고른 메뉴, 버튼, 포커스 */
   --primary-foreground: #ffffff;
 
-  --secondary: #f1f5f9; /* slate-100 — 은은한 보조 표면 */
-  --secondary-foreground: #0f172a;
+  --secondary: #f3f6f4;
+  --secondary-foreground: #14201a;
 
-  --muted: #f1f5f9; /* slate-100 */
-  --muted-foreground: #64748b; /* slate-500 — 보조 글자 */
+  --muted: #f3f6f4;
+  --muted-foreground: #56655c; /* 보조 글자 */
 
-  /* shadcn 컴포넌트의 hover/활성 표면. 일부러 브랜드 파랑 강조색을 쓰지 않는다 */
-  --accent: #f1f5f9; /* slate-100 */
-  --accent-foreground: #0f172a;
+  --accent: #f3f6f4; /* 마우스를 올렸을 때의 면 */
+  --accent-foreground: #14201a;
+
+  --selected: #e9f7ee; /* 고른 줄과 탭의 면. 시안(#e3f4e9)보다 조금 밝게 해야 초록 글자의 대비가 4.5를 넘는다 */
 
   --destructive: #dc2626; /* red-600 — 오류 표시 */
   --destructive-foreground: #ffffff;
 
-  --border: #e2e8f0; /* slate-200 */
-  --input: #e2e8f0;
-  --ring: #2563eb; /* blue-600 — focus-visible 링 (강조색 역할) */
+  --border: #dfe6e1;
+  --input: #dfe6e1;
+  --ring: #15803d;
 
   /*
-    의미색: 꾸밈이 아니라 의미를 나타낸다. 하나뿐인 파랑 강조색과 구분해, "가격 상승" 초록이
-    강조색과 부딪히지 않게 한다(UI-SPEC Color 근거).
+    의미색: 꾸밈이 아니라 상태를 나타낸다. 초록은 강조색과 비슷하므로 항상 글자나 아이콘과 함께 쓴다.
   */
   --up: #16a34a; /* green-600 — 가격 상승 / 상태 정상 */
   --down: #dc2626; /* red-600  — 가격 하락 / AUTH_ERROR */
@@ -86,7 +62,7 @@
   --neutral: #64748b; /* slate-500 — NO_RUNS / 빈 상태 / 다운샘플됨 */
 
   /*
-    역할 구분 색: 의미색 묶음이며(blue-600 강조색이 아니다) 흰 글자 뒤의 단색 알약으로 쓴다. 모두
+    역할 구분 색: 의미색 묶음이며 흰 글자 뒤의 단색 알약으로 쓴다. 모두
     흰 글자 대비가 4.7:1 이상(AA)이 되도록 충분히 어둡다.
   */
   --role-dealer: #e11d48; /* rose-600    — 딜러 = 공격 */
@@ -118,12 +94,10 @@
     등락 색 — 국내 거래소/MTS 관례(**상승=빨강 · 하락=파랑**). `--up`/`--down`과 **의미 축이 정반대**라
     (그쪽은 일반적인 가격 상승=초록) 절대 공유하면 안 된다. 원래 impactFormat.ts에 hex로 박혀 있었고
     그 이유가 주석에 적혀 있었는데, 다크모드를 붙이며 토큰으로 끌어올리면서 그 구분을 그대로 옮겼다.
-    하락의 파랑은 accent(blue-600)와 일부러 다른 blue-700 — accent는 구조(버튼·포커스·선택) 전용이고
-    이건 본문 숫자 색이다.
   */
-  --change-up: #dc2626; /* red-600  — 상승 */
-  --change-down: #1d4ed8; /* blue-700 — 하락 */
-  --change-flat: #64748b; /* slate-500 — 보합 */
+  --change-up: #c92a2a; /* 상승 */
+  --change-down: #1d5fc4; /* 하락 */
+  --change-flat: #56655c; /* 보합 */
 
   /*
     타임라인 차트 — Recharts가 SVG 속성으로 받는 색. 두 지표를 색으로 구분한다(백필 vs 실측).
@@ -145,48 +119,41 @@
 }
 
 /*
-  다크 테마 (사용자 결정 2026-07-20: shadcn 표준 slate 계열). 라이트 토큰은 **한 값도 바꾸지 않는다** —
-  라이트 화면이 한 픽셀도 안 변하는 것이 이 작업의 제약이었다.
-
-  면 관계를 라이트와 동일하게 유지한다: 라이트가 bg=slate-50 / card=흰색으로 **카드가 배경보다 밝다**.
-  다크도 bg=slate-950 / card=slate-900으로 카드가 더 밝다. 반대로 뒤집으면 같은 컴포넌트가 테마마다
-  다른 깊이로 읽힌다.
-
-  대비는 전부 계산해서 넣었다(배경 #020617 · 카드 #0f172a 양쪽 기준, 텍스트 AA 4.5:1 / 차트·마커 3:1):
-  본문 19.3 · muted 7.9 · primary 4.9 · 등급 6.8~10.3 · 등락 6.5~7.0 · 이벤트 6.6~9.6 — 전부 통과.
-  전반적으로 라이트보다 여유가 큰데, 다크에서는 400번대 색을 쓰기 때문이다(라이트는 700번대라
-  4.8:1 언저리가 여럿이었다).
+  다크 테마. 라이트처럼 카드가 배경보다 밝다. 반대로 뒤집으면 같은 화면이 테마마다 다른 깊이로 읽힌다.
+  색이 있는 글자는 어두운 배경에서 잘 보이도록 라이트보다 밝은 단계를 쓴다.
 */
 .dark {
   color-scheme: dark; /* 네이티브 스크롤바·달력·팝업까지 어둡게 (위 :root 주석 참고) */
 
-  --background: #020617; /* slate-950 */
-  --foreground: #f8fafc; /* slate-50   19.28:1 */
+  --background: #0b1120;
+  --foreground: #eef2f8;
 
-  --card: #0f172a; /* slate-900 — 배경보다 밝게(라이트와 같은 관계) */
-  --card-foreground: #f8fafc;
+  --card: #121b2d;
+  --card-foreground: #eef2f8;
 
-  --popover: #0f172a;
-  --popover-foreground: #f8fafc;
+  --popover: #121b2d;
+  --popover-foreground: #eef2f8;
 
-  --primary: #3b82f6; /* blue-500 — blue-600은 어두운 배경에서 가라앉는다  4.85:1 */
-  --primary-foreground: #ffffff;
+  --primary: #4ade80;
+  --primary-foreground: #0b1120; /* 밝은 초록 위에는 어두운 글자 */
 
-  --secondary: #1e293b; /* slate-800 */
-  --secondary-foreground: #f8fafc;
+  --secondary: #1a253a;
+  --secondary-foreground: #eef2f8;
 
-  --muted: #1e293b; /* slate-800 */
-  --muted-foreground: #94a3b8; /* slate-400   6.96:1 */
+  --muted: #1a253a;
+  --muted-foreground: #a3b0c4;
 
-  --accent: #1e293b;
-  --accent-foreground: #f8fafc;
+  --accent: #1a253a;
+  --accent-foreground: #eef2f8;
+
+  --selected: #16382b;
 
   --destructive: #f87171; /* red-400   6.45:1 */
   --destructive-foreground: #0f172a; /* 밝은 빨강 위엔 어두운 글자 */
 
-  --border: #1e293b; /* slate-800 */
-  --input: #1e293b;
-  --ring: #3b82f6;
+  --border: #28354d;
+  --input: #28354d;
+  --ring: #4ade80;
 
   --up: #4ade80; /* green-400  10.25:1 */
   --down: #f87171; /* red-400     6.45:1 */
@@ -211,9 +178,9 @@
   --grade-legendary: #fb923c; /* orange-400   7.89:1 */
 
   /* 등락 — 관례(상승=빨강·하락=파랑)는 그대로, 밝기만 다크용으로. */
-  --change-up: #f87171; /* red-400    6.45:1 */
-  --change-down: #60a5fa; /* blue-400   7.02:1 */
-  --change-flat: #94a3b8; /* slate-400  6.96:1 */
+  --change-up: #ff8a80;
+  --change-down: #8ab8ff;
+  --change-flat: #a3b0c4;
 
   --chart-min: #60a5fa; /* blue-400   7.02:1 */
   --chart-backfill: #fbbf24; /* amber-400 10.69:1 */
@@ -242,6 +209,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-selected: var(--selected);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -271,7 +239,7 @@
   --color-change-down: var(--change-down);
   --color-change-flat: var(--change-flat);
 
-  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
+  --font-sans: 'Noto Sans KR Variable', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -293,11 +261,39 @@
     scrollbar-gutter: stable;
   }
 
+  /*
+    큰 모니터에서는 글자와 간격을 함께 키운다. 모든 치수가 rem이라 기준 글자 크기만 바꾸면 비율이 그대로 유지된다.
+    1920px 화면은 1.125배, 2560px 화면은 1.25배다. %로 적어 브라우저의 글자 크기 설정도 따른다.
+  */
+  @media (min-width: 1800px) {
+    html {
+      font-size: 112.5%;
+    }
+  }
+  @media (min-width: 2400px) {
+    html {
+      font-size: 125%;
+    }
+  }
+
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
-    /* 숫자/가격은 자릿수를 맞춘다. 자릿수가 맞아야 하는 곳(가격 표, 건수)에서 요소마다 Tailwind
-       내장 `tabular-nums` 유틸리티를 켠다. */
-    font-feature-settings: 'cv11', 'ss01';
+  }
+}
+
+/* 헤더와 본문이 함께 쓰는 폭. 둘의 좌우 끝이 맞아야 하므로 한 곳에서 정한다. */
+@utility page-container {
+  width: min(100% - 2.5rem, 84rem);
+  margin-inline: auto;
+
+  @media (width >= 48rem) {
+    width: min(100% - 5rem, 84rem);
+  }
+  @media (width >= 80rem) {
+    width: min(100% - 12.5rem, 84rem);
+  }
+  @media (width >= 2400px) {
+    width: min(100% - 12.5rem, 92rem);
   }
 }

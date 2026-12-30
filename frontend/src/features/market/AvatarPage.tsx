@@ -25,7 +25,7 @@ import { useDebouncedValue } from './useDebouncedValue'
   직업군·아이콘 매핑의 출처와 근거는 classes.ts에 있다.
 
   부위 사이드바는 "전체" 없이 10개만(사용자 결정: 전체 빼고 전부). 기본은 무기 — 직업을 고르면 무기 부위가
-  바로 뜬다. 대시보드 CategoryNav처럼 lg에선 좌측 세로 목록, 모바일에선 가로 스크롤 칩이다.
+  바로 뜬다. lg에선 좌측 세로 목록, 모바일에선 가로 스크롤 칩이다.
 */
 
 const PARTS: { code: string; label: string }[] = [
@@ -120,7 +120,7 @@ export function AvatarPage() {
                     넓은 화면에서 이름은 왼쪽 끝, 가격은 오른쪽 끝으로 벌어져 시선이 멀리 뛴다. */}
                 <MarketResultList
                   items={result.data.items}
-                  className="grid gap-2 lg:grid-cols-2"
+                  className="grid grid-cols-1 gap-2 lg:grid-cols-2"
                 />
                 <Pagination
                   page={result.data.pageNo}

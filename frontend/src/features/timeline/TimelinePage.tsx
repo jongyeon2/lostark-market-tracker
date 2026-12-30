@@ -93,7 +93,7 @@ function ChartArea({
         </Alert>
       )
     }
-    // 네트워크 등 그 밖의 오류. 공용 오류 문구를 그대로 쓴다('백엔드에 연결하지 못했어요…').
+    // 네트워크 등 그 밖의 오류. 공용 오류 문구를 그대로 쓴다.
     return <ErrorState onRetry={() => timeline.refetch()} />
   }
 
@@ -148,7 +148,7 @@ function ChartArea({
   TimelinePage: 대표 화면인 타임라인(TIME-01/05). quick-260811: 품목 선택기를 좌측 세로 아코디언
   트리로 바꿨다(사용자 피드백). 좌(lg) TimelineItemTree — 그룹→리프 카테고리 토글→펼치면 품목
   목록에서 직접 선택. 우 [기간] + [LatestPriceCard] + [차트](우측 품목 칩은 제거). 모바일은 1열
-  stack(트리 → 차트). 대시보드 CategoryNav와 taxonomy(_shared/categories)만 공유하고 컴포넌트는
+  stack(트리 → 차트). 홈의 분류 버튼과 taxonomy(_shared/categories)만 공유하고 컴포넌트는
   분리한다.
 
   URL searchParams가 단일 출처(useTimelineParams, D-04). D-06 기본 선택: ?item=이 있으면 그것이

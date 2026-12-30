@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 // onRetry에 연결된 "다시 불러오기" 주 버튼으로 이루어진다(D-02 사용자 재시도 흐름을 완성한다).
 // 사용자용 문구만 있고 예외나 스택 원문은 렌더링하지 않는다(T-0703-03).
 const DEFAULT_MESSAGE =
-  '백엔드에 연결하지 못했어요. seed 백엔드(:8080)가 켜져 있는지 확인하고 다시 불러오세요.'
+  '서버에 연결하지 못했어요. 잠시 뒤에 다시 불러와 주세요.'
 
 export function ErrorState({
   onRetry,

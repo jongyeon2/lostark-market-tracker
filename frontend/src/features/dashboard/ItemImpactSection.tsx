@@ -12,28 +12,17 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import type { EventType } from '@/lib/schemas'
+import { itemLabel } from '@/features/_shared/itemLabel'
+import type { EventType, TrackedItem } from '@/lib/schemas'
 
 /*
-  ItemImpactSection: 대시보드 가운데 열에서 선택한 품목의 이벤트 영향 결과(Phase 28, DASH-02).
-  /impact 페이지는 없어졌다. 이미 보고 있던 품목을 두고 다른 화면으로 옮겨 가 선택기로 다시 고르게
-  했기 때문이다.
-
-  옮긴 것은 조합뿐이다. 숫자의 의미를 정하는 부분은 모두 그대로 다시 쓴다. EventImpactTable /
-  EventImpactCards / impactFormat / ImpactStatusBadge / CorrelationBanner는 손대지 않았다. 이 중
-  하나라도 다시 구현하면 10-UI-SPEC의 문구 계약이 갈라지고(아래 404/빈 상태 문구는 거기 적힌
-  그대로다) 표와 카드가 서로 달라질 수 있다. 함께 오지 않은 것은 WindowControls 하나다. 기간
-  선택기를 뺐고(사용자 결정 2026-07-15) 이 컴포넌트를 쓰는 곳이 더 없어서, 남겨 두지 않고 삭제했다.
-
-  반응형 뷰 둘을 모두 렌더링하고 CSS(md 중단점)가 어느 쪽을 보일지 정한다(D-04/D-09). 이전과 같다.
-  LatestPriceCard는 일부러 넣지 않았다. 선택한 품목의 카드가 바로 위에서 이미 최저가를 보여주므로,
-  다시 넣으면 이벤트만 더 아래로 밀린다. 품목 이름도 넣지 않았다. 방금 클릭한 카드가 바로 위에
-  선택된 상태로 남아 있다.
+  고른 품목의 이벤트 전후 가격 변화. "이벤트 전후 변화 보기"를 누르면 시세 표 아래에 열린다.
+  화면 폭에 따라 표(EventImpactTable)와 카드(EventImpactCards) 가운데 하나가 보인다.
 */
 
 /*
   이벤트 전후 비교 창(시간). 사용자가 고르던 6/24/72 프리셋을 제거하고 기본값으로 고정했다
-  (사용자 결정 2026-07-15) — 대시보드에서 카드를 눌러 바로 보는 흐름에서는 창 조절이 화면만 차지했다.
+  (사용자 결정 2026-07-15) — 홈에서 바로 보는 흐름에서는 창 조절이 화면만 차지했다.
   백엔드는 1~168을 받으므로 이 상수는 항상 유효하다.
 */
 const IMPACT_WINDOW_HOURS = 24
@@ -61,15 +50,16 @@ function formatKoreanDate(date: string): string {
   return `${year}년 ${month}월 ${day}일`
 }
 
-export function ItemImpactSection({ itemId }: { itemId: number }) {
+export function ItemImpactSection({ item, onClose }: { item: TrackedItem; onClose: () => void }) {
+  const itemId = item.id
   const [types, setTypes] = useState<EventType[]>([])
   const [sort, setSort] = useState<EventImpactSort>('occurred_desc')
   const [limit, setLimit] = useState(INITIAL_LIMIT)
 
   /*
     품목이 바뀌어도 limit을 되돌린다. effect가 아니라 렌더링 중에 되돌려야, 늘어난 limit으로 새 품목을
-    한 번 요청하는 일이 없다. 종류·정렬은 같은 카테고리 안에서 품목을 바꾸는 동안 유지한다(카테고리를
-    바꾸면 선택이 풀려 이 컴포넌트가 언마운트되므로 함께 초기화된다).
+    한 번 요청하는 일이 없다. 종류·정렬은 같은 목록 안에서 품목을 바꾸는 동안 유지한다(분류나 검색어를
+    바꾸면 이 구역이 닫히므로 함께 초기화된다).
   */
   const [limitItemId, setLimitItemId] = useState(itemId)
   if (limitItemId !== itemId) {
@@ -91,8 +81,13 @@ export function ItemImpactSection({ itemId }: { itemId: number }) {
   }
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-base font-semibold">이벤트 영향</h2>
+    <section className="bg-card space-y-4 rounded-2xl border p-4 md:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-lg font-bold break-keep md:text-xl">{itemLabel(item)} 이벤트 전후 변화</h2>
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          닫기
+        </Button>
+      </div>
       {/* 상관 ≠ 인과 — 표보다 먼저 읽히도록 위에(D-10). changeRate는 시점 상관이지 인과가 아니다. */}
       <CorrelationBanner />
       <ImpactFilters types={types} sort={sort} onTypes={pickTypes} onSort={pickSort} />
@@ -242,7 +237,7 @@ function ImpactResults({
         </Alert>
       )
     }
-    // 네트워크 등 그 밖의 오류. 공용 오류 문구를 그대로 쓴다('백엔드에 연결하지 못했어요…').
+    // 네트워크 등 그 밖의 오류. 공용 오류 문구를 그대로 쓴다.
     return <ErrorState onRetry={() => impact.refetch()} />
   }
 

@@ -14,7 +14,7 @@ import { formatKst } from '@/lib/formatKst'
 // 가로 한 줄 레이아웃(quick 260630-gct): 식별 정보 [아이콘 · 이름 · 배지] → 골드 → 시간이 하나의
 // flex 행이다. 성공 시 children은 래퍼 없는 fragment이고 AsyncBoundary도 `<>{children}</>`를
 // 반환하므로, 골드/시간이 식별 정보 블록과 나란한 직계 flex 자식이 된다. 그래서 모든 간격이
-// 같다(gap-6으로 균일). w-fit은 카드를 내용 크기에 맞춘다(CardContent에는 @container가 없어 고유
+// 같다(gap-6으로 균일). 휴대폰처럼 좁으면 다음 줄로 넘긴다. w-fit은 카드를 내용 크기에 맞춘다(CardContent에는 @container가 없어 고유
 // 너비가 그대로 전달된다. 예전 CardHeader의 @container와 다른 점이다).
 export function LatestPriceCard({
   itemId,
@@ -32,13 +32,13 @@ export function LatestPriceCard({
   const { status, data, refetch } = useLatestPrice(itemId)
 
   return (
-    <Card className="w-fit">
-      <CardContent className="flex items-center gap-6">
+    <Card className="w-fit max-w-full">
+      <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2">
         {/* 식별 정보(아이콘/이름/역할 배지)는 가격 영역의 상태와 관계없이 항상 보인다. 선택된
             품목의 부가 정보는 이미 로드된 채로 전달받는다(ICON-04·D-04). */}
         <div className="flex items-center gap-2">
           <ItemIcon iconUrl={iconUrl ?? null} roleGroup={roleGroup ?? null} size="md" />
-          <span className="text-base font-semibold whitespace-nowrap">{displayName}</span>
+          <span className="text-base font-semibold break-keep">{displayName}</span>
           <RoleBadge roleGroup={roleGroup ?? null} />
         </div>
         {/* 골드 · 시간: fragment의 자식이 직계 flex 형제가 되므로, 둘 사이의 간격이 식별 정보↔가격
