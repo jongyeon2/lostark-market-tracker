@@ -19,9 +19,11 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -36,7 +38,7 @@ import java.util.Map;
  * {@code pre}는 {@code [occurredAt - Nh, occurredAt]}의 마지막 스냅샷, {@code post}는
  * {@code [occurredAt, occurredAt + Nh]}의 첫 스냅샷이다. 기간 평균이 아니라 기준점 스냅샷의 가격이다(D-01).
  *
- * <p>핵심 엔지니어링 특성은 N+1 회피다(D-09 / 설계 T7). 이벤트는 한 번만 조회하고({@code findByEventTypeIn}), 전체
+ * <p>핵심 엔지니어링 특성은 N+1 회피다(D-09 / 설계 T7). 이벤트는 한 번만 조회하고, 전체
  * 구간 {@code [min(occurredAt) - Nh, max(occurredAt) + Nh]}의 품목 스냅샷도 범위 조회 한 번으로 가져온 뒤, 모든
  * 이벤트의 기준점을 메모리에서 구한다. 스냅샷 조회는 이벤트 수와 관계없이 정확히 한 번 실행되며 이벤트마다 호출하지
  * 않는다.
@@ -63,6 +65,9 @@ import java.util.Map;
  * {@code ok} 행의 값은 바뀌지 않는다. 한 날짜에 둘 다 있으면 {@code DETAIL_STATS}가 {@code YDAY_AVG}보다 우선한다.
  * 수집 시작 이전까지 거슬러 올라가는 소스이므로(이 대체가 메우려는 공백이 바로 그 구간이다) {@code pre}와
  * {@code post}를 같은 기준으로 유지할 수 있다.
+ *
+ * <p><b>시세가 시작되기 전의 이벤트는 뺀다 (2026-12-30).</b> 2부에서 새로 나온 품목은 그 전 이벤트와 비교할 가격이 있을
+ * 수 없는데도 모두 "데이터 부족"으로 나와, 수집이 고장 난 것처럼 보였다.
  */
 @Service
 public class EventImpactService {
@@ -87,6 +92,9 @@ public class EventImpactService {
      */
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
+    /** 시세가 한 번도 없던 품목은 시작 날짜를 모르므로 이벤트를 빼지 않는다. 그때 조회 시작 시각으로 쓴다. */
+    private static final OffsetDateTime BEFORE_ANY_EVENT = Instant.EPOCH.atOffset(ZoneOffset.UTC);
+
     private final GameEventRepository gameEventRepository;
     private final PriceSnapshotRepository priceSnapshotRepository;
     private final ItemDailyStatRepository itemDailyStatRepository;
@@ -110,12 +118,16 @@ public class EventImpactService {
                                            Collection<EventType> types,
                                            Sort.Direction direction,
                                            int limit) {
-        Page<GameEvent> page = gameEventRepository.findByEventTypeIn(
-                types, PageRequest.of(0, limit, Sort.by(direction, "occurredAt")));
+        LocalDate firstDataDate = priceSnapshotRepository.findFirstDataDate(itemId).orElse(null);
+        OffsetDateTime from = firstDataDate == null
+                ? BEFORE_ANY_EVENT
+                : firstDataDate.atStartOfDay(KST).toOffsetDateTime();
+        Page<GameEvent> page = gameEventRepository.findByEventTypeInAndOccurredAtGreaterThanEqual(
+                types, from, PageRequest.of(0, limit, Sort.by(direction, "occurredAt")));
         List<GameEvent> events = page.getContent();
         long totalCount = page.getTotalElements();
         if (events.isEmpty()) {
-            return new EventImpactResponse(itemId, windowHours, totalCount, List.of());
+            return new EventImpactResponse(itemId, windowHours, totalCount, firstDataDate, List.of());
         }
 
         Duration window = Duration.ofHours(windowHours);
@@ -135,7 +147,7 @@ public class EventImpactService {
         for (GameEvent event : events) {
             items.add(toImpactItem(event, window, snapshots, dailyAvg));
         }
-        return new EventImpactResponse(itemId, windowHours, totalCount, items);
+        return new EventImpactResponse(itemId, windowHours, totalCount, firstDataDate, items);
     }
 
     /**
@@ -221,6 +233,8 @@ public class EventImpactService {
      * 일 단위로 옮긴 것이다. 하루 평균에는 이미 그날의 거래가 모두 들어 있으므로, 이 해상도에서는 이벤트 당일이
      * 이벤트 이후의 첫 관측값이다.
      *
+     * <p>평균이 0이면 거래가 없던 날이지 가격이 0골드인 것이 아니다. 어느 쪽이든 0이면 비교하지 않는다.
+     *
      * <p>기준점 시각은 null로 둔다. 일별 평균은 시각이 아니라 날짜에 속하고, 시각을 지어내면(자정?) 측정 시점을
      * 잘못 나타내게 된다. {@code DAILY_AVG} 소스와 이벤트 자체의 날짜만으로 시점에 대해 사실인 내용은 모두
      * 전달된다.
@@ -230,7 +244,7 @@ public class EventImpactService {
         LocalDate eventDay = kstDay(occurredAt);
         BigDecimal preAvg = dailyAvg.get(eventDay.minusDays(1));
         BigDecimal postAvg = dailyAvg.get(eventDay);
-        if (preAvg == null || postAvg == null || preAvg.signum() <= 0) {
+        if (preAvg == null || postAvg == null || preAvg.signum() <= 0 || postAvg.signum() <= 0) {
             return null;
         }
         return new EventImpactItem(

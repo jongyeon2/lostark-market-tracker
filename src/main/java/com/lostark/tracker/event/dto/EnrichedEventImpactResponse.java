@@ -1,5 +1,6 @@
 package com.lostark.tracker.event.dto;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -16,6 +17,8 @@ public record EnrichedEventImpactResponse(
         int window,
         /** 종류 필터에 맞는, limit 적용 전의 이벤트 수. {@link EventImpactResponse#totalCount()} 참고. */
         long totalCount,
+        /** 이 품목의 시세가 시작된 날짜. {@link EventImpactResponse} 참고. */
+        LocalDate firstDataDate,
         String iconUrl,
         String itemGroup,
         String roleGroup,

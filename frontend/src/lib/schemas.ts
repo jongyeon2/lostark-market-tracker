@@ -159,6 +159,9 @@ export const eventImpactSchema = z.object({
   // 타입 필터를 통과한 전체 건수 — events.length가 아니다(서버가 limit으로 잘라 보낸다).
   // "전체 N건 중 M건"을 정직하게 쓰고 '더 보기'가 끝났는지 판단하는 근거.
   totalCount: z.number(),
+  // 이 품목의 시세가 시작된 날짜(한국 시간, "2026-12-23"). 서버가 그 전 이벤트를 빼고 보낸다. 시세가 한 번도
+  // 없었으면 null이다. default는 이 필드가 없는 이전 서버의 응답도 읽기 위해서다.
+  firstDataDate: z.string().nullable().default(null),
   iconUrl: z.string().nullable(),
   itemGroup: z.string().nullable(),
   roleGroup: roleGroupSchema.nullable(),

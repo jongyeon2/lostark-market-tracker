@@ -36,7 +36,10 @@ public interface GameEventRepository extends JpaRepository<GameEvent, Long> {
      * 하나다. {@code Page.getTotalElements()}로 필터 적용 후의 전체 건수를 함께 얻어 응답의 {@code totalCount}로
      * 알린다. 클라이언트가 "전체 N건 중 M건"을 정직하게 말하고 더 보기가 끝났는지 알려면 이 값이 필요하다.
      *
+     * <p>{@code from}보다 먼저 일어난 이벤트는 뺀다. 품목의 시세가 시작되기 전이라 비교할 가격이 없는 이벤트다.
+     *
      * <p>{@code occurredAt} 정렬 방향은 {@link Pageable}에서 오므로 최신순과 오래된순이 이 메서드 하나를 공유한다.
      */
-    Page<GameEvent> findByEventTypeIn(Collection<EventType> types, Pageable pageable);
+    Page<GameEvent> findByEventTypeInAndOccurredAtGreaterThanEqual(
+            Collection<EventType> types, OffsetDateTime from, Pageable pageable);
 }

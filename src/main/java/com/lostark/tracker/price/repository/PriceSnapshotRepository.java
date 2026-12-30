@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -49,4 +50,50 @@ public interface PriceSnapshotRepository extends JpaRepository<PriceSnapshot, Lo
                                             @Param("unit") String unit,
                                             @Param("from") OffsetDateTime from,
                                             @Param("to") OffsetDateTime to);
+
+    /**
+     * 모으고 있는 모든 품목의 가격을 24시간 간격으로 하나씩 고른다. 품목마다 가장 최근 가격(0일 전)에서 출발해
+     * {@code days}일 전까지 거슬러 간다. 그 시각에 모은 값이 없으면 {@code lookbackHours}시간 앞까지 찾고, 그래도 없으면
+     * 그날은 빠진다. 가격이 없거나 0인 기록은 보지 않는다.
+     *
+     * <p>고를 때마다 {@code (tracked_item_id, collected_at)} 인덱스로 한 행만 읽으므로 시세가 쌓여도 느려지지 않는다.
+     */
+    @Query(value = """
+            SELECT i.id AS "itemId", d.days_ago AS "daysAgo",
+                   p.min_price AS "minPrice", p.collected_at AS "collectedAt"
+            FROM tracked_item i
+            CROSS JOIN LATERAL (
+                SELECT s.collected_at
+                FROM price_snapshot s
+                WHERE s.tracked_item_id = i.id AND s.min_price > 0
+                ORDER BY s.collected_at DESC
+                LIMIT 1
+            ) latest
+            CROSS JOIN generate_series(0, :days) AS d(days_ago)
+            CROSS JOIN LATERAL (
+                SELECT s.min_price, s.collected_at
+                FROM price_snapshot s
+                WHERE s.tracked_item_id = i.id AND s.min_price > 0
+                  AND s.collected_at <= latest.collected_at - make_interval(hours => 24 * d.days_ago)
+                  AND s.collected_at > latest.collected_at - make_interval(hours => 24 * d.days_ago + :lookbackHours)
+                ORDER BY s.collected_at DESC
+                LIMIT 1
+            ) p
+            WHERE i.active
+            ORDER BY i.id, d.days_ago DESC
+            """, nativeQuery = true)
+    List<DailyPriceView> findDailyPricesOfActiveItems(@Param("days") int days,
+                                                      @Param("lookbackHours") int lookbackHours);
+
+    /**
+     * 품목의 시세가 시작된 날짜(한국 시간). 직접 모은 시세와 일별 평균 가운데 더 이른 쪽이다. 둘 다 없으면 비어 있다.
+     */
+    @Query(value = """
+            SELECT least(
+                (SELECT min(stat_date) FROM item_daily_stats WHERE tracked_item_id = :id),
+                (SELECT (min(collected_at) AT TIME ZONE 'Asia/Seoul')::date
+                 FROM price_snapshot
+                 WHERE tracked_item_id = :id AND min_price IS NOT NULL))
+            """, nativeQuery = true)
+    Optional<LocalDate> findFirstDataDate(@Param("id") long trackedItemId);
 }

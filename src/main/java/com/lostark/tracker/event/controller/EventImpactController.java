@@ -106,7 +106,7 @@ public class EventImpactController {
         // 컨트롤러가 서비스 결과를 감싸 부가 정보를 최상위 메타데이터로 붙인다(ITEM-04).
         EventImpactResponse base = eventImpactService.eventImpact(id, window, eventTypes, direction, limit);
         return new EnrichedEventImpactResponse(
-                base.itemId(), base.window(), base.totalCount(),
+                base.itemId(), base.window(), base.totalCount(), base.firstDataDate(),
                 item.getIconUrl(), item.getItemGroup(), item.getRoleGroup(),
                 base.events());
     }
