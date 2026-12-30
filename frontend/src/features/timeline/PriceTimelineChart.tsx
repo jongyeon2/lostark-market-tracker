@@ -32,7 +32,23 @@ const compactGold = new Intl.NumberFormat('ko-KR', {
 interface ChartRow extends DailyPrice {
   /** 그 날짜의 한국 자정(epoch ms). 가로축의 위치. */
   t: number
+  /** 이웃한 값이 없어 선이 그려지지 않는 날. 점으로 대신 보여 준다. */
+  minAlone: boolean
+  avgAlone: boolean
 }
+
+/*
+  혼자 남은 날에만 점을 찍는다. 기간을 바꾸는 순간 차트가 이전 기간의 점을 이 함수로 한 번 더 그리므로, 바깥의 시세
+  목록을 순서(index)로 찾지 않고 점이 가진 값(payload)만 본다.
+*/
+function loneDot(alone: 'minAlone' | 'avgAlone', color: string) {
+  return function LoneDot({ cx, cy, index, payload }: { cx?: number; cy?: number; index?: number; payload?: ChartRow }) {
+    if (!payload?.[alone]) return <g key={index} />
+    return <circle key={index} cx={cx} cy={cy} r={4} fill={color} />
+  }
+}
+const minDot = loneDot('minAlone', MIN_COLOR)
+const avgDot = loneDot('avgAlone', AVG_COLOR)
 
 /*
   하루에 점 하나인 시세 그래프. 최저가(면이 있는 실선)와 평균 거래가(점선)는 재는 방법이 달라 이어 그리지 않는다.
@@ -45,18 +61,17 @@ export function PriceTimelineChart({
   prices: DailyPrice[]
   events: EventPoint[]
 }) {
-  const rows: ChartRow[] = prices.map((p) => ({ ...p, t: kstMidnight(p.day) }))
+  const avgDays = prices.filter((p) => p.avg !== null).length
+  const rows: ChartRow[] = prices.map((p, i) => ({
+    ...p,
+    t: kstMidnight(p.day),
+    minAlone: p.min !== null && !prices[i - 1]?.min && !prices[i + 1]?.min,
+    // 평균 거래가는 빈 날을 건너 이어 그리므로, 값이 하나뿐일 때만 혼자 남는다.
+    avgAlone: p.avg !== null && avgDays === 1,
+  }))
   const first = prices[0].day
   const last = prices[prices.length - 1].day
   const goldTicks = priceTicks(Math.max(...prices.flatMap((p) => [p.min ?? 0, p.avg ?? 0])))
-  // 선은 이어진 날이 둘 이상 있어야 그려진다. 앞뒤 날이 비어 혼자 남은 값은 점으로 보여 준다.
-  const isAlone = (key: 'min' | 'avg', index: number) =>
-    prices[index][key] !== null && !prices[index - 1]?.[key] && !prices[index + 1]?.[key]
-  const dotIfAlone = (key: 'min' | 'avg', color: string) =>
-    function LoneDot({ cx, cy, index }: { cx?: number; cy?: number; index?: number }) {
-      if (index === undefined || !isAlone(key, index)) return <g key={index} />
-      return <circle key={index} cx={cx} cy={cy} r={4} fill={color} />
-    }
 
   return (
     <div className="h-72 md:h-90">
@@ -94,7 +109,7 @@ export function PriceTimelineChart({
             strokeWidth={2.5}
             fill={MIN_COLOR}
             fillOpacity={0.1}
-            dot={dotIfAlone('min', MIN_COLOR)}
+            dot={minDot}
             activeDot={{ r: 6, fill: MIN_COLOR, stroke: 'var(--card)', strokeWidth: 2 }}
             isAnimationActive={false}
           />
@@ -103,7 +118,7 @@ export function PriceTimelineChart({
             stroke={AVG_COLOR}
             strokeWidth={2}
             strokeDasharray="5 4"
-            dot={dotIfAlone('avg', AVG_COLOR)}
+            dot={avgDot}
             activeDot={{ r: 4, fill: AVG_COLOR, stroke: 'var(--card)', strokeWidth: 2 }}
             connectNulls
             isAnimationActive={false}

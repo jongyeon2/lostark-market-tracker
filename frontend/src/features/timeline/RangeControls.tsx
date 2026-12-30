@@ -90,6 +90,12 @@ function DateInput({
     치는 동안에는 여기에만 두었다가 입력이 잠깐 멈추거나 칸을 벗어나면 기간에 반영한다.
   */
   const [draft, setDraft] = useState<string | null>(null)
+  // 치던 날짜가 기간에 반영되면 비운다. 남겨 두면 뒤로 가기로 기간이 바뀌었을 때 그 날짜를 다시 넣는다.
+  const [seen, setSeen] = useState(value)
+  if (value !== seen) {
+    setSeen(value)
+    if (draft === value) setDraft(null)
+  }
   const usable = draft !== null && draft !== value && draft >= FIRST_DAY && draft <= max
 
   useEffect(() => {
