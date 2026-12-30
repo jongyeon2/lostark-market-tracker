@@ -10,6 +10,7 @@ import com.lostark.tracker.price.service.LatestPriceCache;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
@@ -108,6 +109,17 @@ class PriceCollectorScheduleTest {
 
         assertThat(next).isEqualTo(ZonedDateTime.parse("2026-12-30T00:08:00+09:00"));
         assertThat(CronExpression.parse(cron).next(next)).isEqualTo(ZonedDateTime.parse("2026-12-31T00:08:00+09:00"));
+    }
+
+    /** 자정에 비었거나 일부만 받은 뒤라면 실제로 다시 수집한다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"FAILED", "PARTIAL_SUCCESS"})
+    void theExtraTickCollectsWhenMidnightCameBackEmpty(String status) {
+        givenLatestRun(new CollectionRun(NOW.minusMinutes(5), NOW.minusMinutes(5).plusSeconds(2), 88, 0, 41, status));
+
+        collector.afterMidnightTick();
+
+        verifyCollected(true);
     }
 
     /** 정규 수집이 0시 7분대에 성공했으면 같은 시세를 곧바로 또 받지 않는다. */

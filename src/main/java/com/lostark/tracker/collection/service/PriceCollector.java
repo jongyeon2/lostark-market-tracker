@@ -128,6 +128,9 @@ public class PriceCollector {
      *
      * <p>7분이 아니라 8분인 이유는, 6분대에 일부만 받은 수집과 1분 넘게 떨어뜨려 API 한도(분당 100회)를 지키기
      * 위해서다. 예약 작업은 스레드 하나가 차례로 실행하므로 정규 틱과 동시에 돌지 않고, 방금 성공했으면 건너뛴다.
+     *
+     * <p>다음 수집 몫({@code reserveForNextCollection})은 10분 간격을 전제로 하므로 이 수집과 바로 다음 정규 틱에는
+     * 맞지 않는다. 그 직전에 이용자 검색이 몰리면 일부 품목이 호출 제한으로 빠질 수 있고, 다음 틱이 다시 받는다.
      */
     @Scheduled(cron = "${collection.after-midnight-cron:0 8 0 * * *}", zone = "Asia/Seoul")
     public void afterMidnightTick() {
