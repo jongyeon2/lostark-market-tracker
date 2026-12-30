@@ -51,7 +51,7 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
 
     private static MarketSearchResponse oneItem(long price) {
         return new MarketSearchResponse(1, 10, 1, List.of(
-                new MarketSearchItem(1L, "테스트 아바타", "영웅", "https://cdn/x.png", price, price + 1, 1.0)));
+                new MarketSearchItem(1L, "테스트 아바타", "영웅", "https://cdn/x.png", price, price + 1, 1.0, 2)));
     }
 
     @BeforeEach
@@ -142,7 +142,7 @@ class MarketSearchServiceIT extends PostgresRedisContainers {
     private static MarketSearchResponse page(int from, int size, int totalCount) {
         List<MarketSearchItem> rows = java.util.stream.IntStream.range(from, from + size)
                 .mapToObj(i -> new MarketSearchItem((long) i, "수집품" + i, "일반", "https://cdn/x.png",
-                        100L + i, 101L + i, 1.0))
+                        100L + i, 101L + i, 1.0, null))
                 .toList();
         return new MarketSearchResponse(1, 10, totalCount, rows);
     }

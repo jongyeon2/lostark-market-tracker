@@ -219,7 +219,7 @@ public class LostarkApiClient {
     }
 
     /**
-     * 아바타 직업 드롭다운에 쓰는 플레이 가능 직업 30종을 {@code GET /markets/options}로 조회한다. 목록은
+     * 아바타 화면에서 고르는 직업 이름 전체를 {@code GET /markets/options}로 조회한다. 목록은
      * 로스트아크가 새 직업을 낼 때만 바뀌므로 호출자가 오래 캐시한다. 오류 분류는 다른 경로와 같다.
      */
     public MarketOptionsResponse getMarketOptions() {

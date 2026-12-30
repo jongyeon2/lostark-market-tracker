@@ -273,6 +273,8 @@ export const marketSearchItemSchema = z.object({
   currentMinPrice: z.number().nullable(),
   recentPrice: z.number().nullable(),
   yDayAvgPrice: z.number().nullable(),
+  // 산 뒤에 다시 거래할 수 있는 횟수. 횟수를 따지지 않는 품목은 null이고, 이 값을 보내지 않던 서버의 응답에는 없다.
+  tradeRemainCount: z.number().nullish(),
 })
 export type MarketSearchItem = z.infer<typeof marketSearchItemSchema>
 
@@ -284,6 +286,6 @@ export const marketSearchResponseSchema = z.object({
 })
 export type MarketSearchResponse = z.infer<typeof marketSearchResponseSchema>
 
-// GET /api/market/classes — 직업 30개 문자열 배열
+// GET /api/market/classes — 직업 이름 배열
 export const marketClassesSchema = z.array(z.string())
 export type MarketClasses = z.infer<typeof marketClassesSchema>

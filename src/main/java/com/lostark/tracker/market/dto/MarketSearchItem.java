@@ -15,6 +15,9 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  *
  * <p>{@code currentMinPrice}는 즉시구매 매물이 없을 때(입찰 전용) null이며 그대로 null로 둔다. 가격을 절대 지어내지
  * 않는다({@code GemPrice} NO_BUYOUT 선례). 프론트는 "즉시구매 매물 없음"으로 표시한다.
+ *
+ * <p>{@code tradeRemainCount}는 사고 나서 다시 거래할 수 있는 횟수다(0 = 거래 불가). 같은 아바타도 이 횟수마다 따로
+ * 팔려서 한 목록에 같은 {@code id}가 여러 번 나온다. 아바타 상자처럼 횟수를 따지지 않는 품목은 null이다.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record MarketSearchItem(
@@ -24,5 +27,6 @@ public record MarketSearchItem(
         @JsonAlias("Icon") String iconUrl,
         @JsonAlias("CurrentMinPrice") Long currentMinPrice,
         @JsonAlias("RecentPrice") Long recentPrice,
-        @JsonAlias("YDayAvgPrice") Double yDayAvgPrice) {
+        @JsonAlias("YDayAvgPrice") Double yDayAvgPrice,
+        @JsonAlias("TradeRemainCount") Integer tradeRemainCount) {
 }

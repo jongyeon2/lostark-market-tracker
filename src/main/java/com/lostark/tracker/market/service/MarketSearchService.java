@@ -146,7 +146,7 @@ public class MarketSearchService {
         return fresh;
     }
 
-    /** 아바타 직업 드롭다운에 쓰는 플레이 가능 직업 30종. 오래 캐시한다({@link #CLASSES_TTL} 참고). */
+    /** 아바타 화면에서 고르는 직업 이름 전체. 오래 캐시한다({@link #CLASSES_TTL} 참고). */
     public List<String> getClasses() {
         List<String> cached = readClassesCache();
         if (cached != null) {

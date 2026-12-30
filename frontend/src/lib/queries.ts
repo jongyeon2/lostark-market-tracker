@@ -201,20 +201,20 @@ export function useAdventure() {
 
 export function useAvatar(params: MarketSearchParams & { characterClass: string; part: string }) {
   return useQuery({
-    // characterClass가 비면 쿼리를 실행하지 않는다 — 직업 선택이 필수이기 때문(백엔드도 400).
     queryKey: ['market-avatar', params.characterClass, params.part, params.q, params.sort, params.dir, params.page] as const,
     queryFn: () =>
       getAvatar({
         characterClass: params.characterClass,
-        part: params.part || undefined,
+        part: params.part,
         q: params.q || undefined,
         sort: params.sort,
         dir: params.dir,
         page: params.page,
       }),
-    enabled: params.characterClass.length > 0,
     staleTime: 5 * 60 * 1000,
-    placeholderData: (prev) => prev,
+    // 쪽, 정렬, 검색어만 바뀌면 새 목록이 올 때까지 앞의 목록을 남긴다. 직업이나 부위가 바뀌면 다른 아바타라 남기지 않는다.
+    placeholderData: (prev, prevQuery) =>
+      prevQuery?.queryKey[1] === params.characterClass && prevQuery.queryKey[2] === params.part ? prev : undefined,
     retry: marketRetry,
     retryDelay: marketRetryDelay,
   })

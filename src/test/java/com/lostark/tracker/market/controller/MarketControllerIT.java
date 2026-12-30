@@ -50,7 +50,7 @@ class MarketControllerIT extends PostgresRedisContainers {
         }
         when(client.searchMarket(anyString(), any(), any(), anyInt(), anyString(), anyString()))
                 .thenReturn(new MarketSearchResponse(1, 10, 1, List.of(
-                        new MarketSearchItem(1L, "x", "영웅", "https://cdn/x.png", 100L, 101L, 1.0))));
+                        new MarketSearchItem(1L, "x", "영웅", "https://cdn/x.png", 100L, 101L, 1.0, 2))));
     }
 
     /**
@@ -67,6 +67,15 @@ class MarketControllerIT extends PostgresRedisContainers {
         assertThat(res.getBody()).isNotNull();
         assertThat(res.getBody().items()).hasSize(1);
         assertThat(res.getBody().totalCount()).isEqualTo(1);
+    }
+
+    /** 같은 아바타가 거래 가능 횟수마다 따로 나오므로, 화면이 구분할 수 있게 횟수를 함께 보낸다. */
+    @Test
+    void avatarRowCarriesTradeRemainCount() {
+        ResponseEntity<String> res = rest.getForEntity("/api/market/avatar?class=바드", String.class);
+
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(res.getBody()).contains("\"tradeRemainCount\":2");
     }
 
     @Test
