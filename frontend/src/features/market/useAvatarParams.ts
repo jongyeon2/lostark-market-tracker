@@ -15,7 +15,7 @@ export function useAvatarParams(groups: readonly ClassGroup[]) {
   const part = PARTS.find((p) => p.code === params.get('part')) ?? PARTS[0]
 
   function update(key: string, value: string, current: string) {
-    // 이미 고른 것을 또 누르면 두지 않는다. 같은 화면이 방문 기록에 쌓여 뒤로 가기를 여러 번 눌러야 한다.
+    // 이미 고른 것을 또 누르면 아무것도 하지 않는다. 그러지 않으면 같은 화면이 방문 기록에 쌓여 뒤로 가기를 여러 번 눌러야 한다.
     if (value === current) return
     setParams((prev) => {
       prev.set(key, value)

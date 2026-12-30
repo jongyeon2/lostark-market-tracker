@@ -29,7 +29,7 @@ export function SortSelect({
   onChange: (value: SortValue) => void
 }) {
   return (
-    <div className="relative shrink-0">
+    <div className="relative shrink-0 max-sm:grow">
       <select
         aria-label="정렬 기준"
         value={value}
