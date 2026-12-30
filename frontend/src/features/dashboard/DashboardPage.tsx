@@ -3,20 +3,20 @@ import { flushSync } from 'react-dom'
 
 import { AsyncBoundary } from '@/components/state/AsyncBoundary'
 import { categoryIdOf, deriveCategories, firstCategoryId } from '@/features/_shared/categories'
+import { buildPriceRows, byPriceDesc, latestCollectedAt, searchRows } from '@/features/_shared/priceRows'
+import { defaultGrade, fitsGrid, SCROLL_CATEGORY_ID, scrollGrades, scrollsOfGrade } from '@/features/_shared/scrollGrid'
 import { formatKstShort } from '@/lib/formatKst'
 import { useItems, usePriceSummaries } from '@/lib/queries'
+import { useIsWide } from '@/lib/useIsWide'
 
 import { ItemImpactSection } from './ItemImpactSection'
 import { NoticeCard, NoticeStrip } from './NoticeCard'
 import { OngoingEvents } from './OngoingEvents'
 import { PillButton } from './PillButton'
-import { buildPriceRows, byPriceDesc, latestCollectedAt, searchRows } from './priceRows'
 import { PriceSearch } from './PriceSearch'
 import { PriceTable } from './PriceTable'
-import { defaultGrade, fitsGrid, SCROLL_CATEGORY_ID, scrollGrades, scrollsOfGrade } from './scrollGrid'
 import { ScrollPriceGrid } from './ScrollPriceGrid'
 import { SelectedItemCard } from './SelectedItemCard'
-import { useIsWide } from './useIsWide'
 
 /*
   홈: 검색 → 분류 → 시세 표 → 고른 품목 → 진행 중인 이벤트.

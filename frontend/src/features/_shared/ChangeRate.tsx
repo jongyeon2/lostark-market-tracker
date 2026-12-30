@@ -1,7 +1,7 @@
 import { changeRateColorClass } from '@/features/impact/impactFormat'
 import { cn } from '@/lib/utils'
 
-/** 24시간 전과 비교한 등락. 색을 구분하기 어려워도 알 수 있도록 화살표를 함께 쓴다. */
+/** 가격의 등락. 색을 구분하기 어려워도 알 수 있도록 화살표를 함께 쓴다. */
 export function ChangeRate({ rate, className }: { rate: number | null; className?: string }) {
   if (rate === null) {
     return (

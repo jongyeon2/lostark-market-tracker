@@ -2,11 +2,10 @@ import { useState, type ReactNode } from 'react'
 
 import { AsyncBoundary } from '@/components/state/AsyncBoundary'
 import { Button } from '@/components/ui/button'
+import { koreanDate, shortDate } from '@/lib/dateText'
 import { useCoupons, useNews } from '@/lib/queries'
 import type { Coupon, NewsNotice } from '@/lib/schemas'
 import { cn } from '@/lib/utils'
-
-import { koreanDate, shortDate } from './newsDate'
 
 // 옆 시세 표와 높이가 비슷해지는 개수.
 const MAX_NOTICES = 4

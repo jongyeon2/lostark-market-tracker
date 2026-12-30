@@ -3,7 +3,7 @@ import { CircleCheck, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { STATUS_BADGE_META } from '@/features/impact/impactFormat'
-import { EVENT_MARKERS } from '@/features/timeline/eventMarkers'
+import { EVENT_MARKERS } from '@/features/_shared/eventMarkers'
 import type { EventImpactStatus, EventType } from '@/lib/schemas'
 
 // ImpactStatusBadge: D-07 상태 계약을 배지 하나로 보여준다(의미색 + 한글 라벨 + lucide 아이콘).

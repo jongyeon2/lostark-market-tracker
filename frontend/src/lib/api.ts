@@ -3,7 +3,6 @@ import { z } from 'zod'
 import {
   collectionHealthSchema,
   trackedItemsSchema,
-  latestPriceSchema,
   priceSummarySchema,
   timelineSchema,
   eventImpactSchema,
@@ -18,7 +17,6 @@ import {
   type MarketClasses,
   type CollectionHealth,
   type TrackedItems,
-  type LatestPrice,
   type PriceSummary,
   type Timeline,
   type EventImpact,
@@ -71,10 +69,6 @@ export async function getItems(): Promise<TrackedItems> {
 
 export async function getPriceSummaries(): Promise<PriceSummary[]> {
   return z.array(priceSummarySchema).parse(await request('/api/items/summary'))
-}
-
-export async function getLatestPrice(id: number): Promise<LatestPrice> {
-  return latestPriceSchema.parse(await request(`/api/items/${id}/latest`))
 }
 
 export async function getTimeline(id: number, from: string, to: string): Promise<Timeline> {

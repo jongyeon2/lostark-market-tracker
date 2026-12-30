@@ -1,19 +1,19 @@
 import { useState } from 'react'
 import { PackageSearch } from 'lucide-react'
 
-import { useEventImpact } from '@/lib/queries'
-import { ApiError, type EventImpactSort } from '@/lib/api'
-import { CorrelationBanner } from '@/features/impact/CorrelationBanner'
-import { EventImpactTable } from '@/features/impact/EventImpactTable'
-import { EventImpactCards } from '@/features/impact/EventImpactCards'
-import { EVENT_MARKERS } from '@/features/timeline/eventMarkers'
 import { ErrorState } from '@/components/state/ErrorState'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
+import { EVENT_MARKERS } from '@/features/_shared/eventMarkers'
 import { itemLabel } from '@/features/_shared/itemLabel'
+import { CorrelationBanner } from '@/features/impact/CorrelationBanner'
+import { EventImpactCards } from '@/features/impact/EventImpactCards'
+import { EventImpactTable } from '@/features/impact/EventImpactTable'
+import { ApiError, type EventImpactSort } from '@/lib/api'
+import { useEventImpact } from '@/lib/queries'
 import type { EventType, TrackedItem } from '@/lib/schemas'
+import { cn } from '@/lib/utils'
 
 /*
   고른 품목의 이벤트 전후 가격 변화. "이벤트 전후 변화 보기"를 누르면 시세 표 아래에 열린다.

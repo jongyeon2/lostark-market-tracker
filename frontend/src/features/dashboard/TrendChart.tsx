@@ -1,6 +1,6 @@
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
-import { MARKER_DASH } from '@/features/timeline/eventMarkers'
+import { MARKER_DASH } from '@/features/_shared/eventMarkers'
 import { formatKstDay, formatKstShort, toEpochMs } from '@/lib/formatKst'
 import { useTimeline } from '@/lib/queries'
 import type { PriceSummary } from '@/lib/schemas'

@@ -4,7 +4,6 @@ import { ApiError } from '@/lib/api'
 import {
   getCollectionHealth,
   getItems,
-  getLatestPrice,
   getPriceSummaries,
   getTimeline,
   getEventImpact,
@@ -50,10 +49,6 @@ export function useItems() {
 /** 모든 품목의 시세 요약. 품목마다 최신가를 따로 부르지 않고 한 번에 받는다. */
 export function usePriceSummaries() {
   return useQuery({ queryKey: ['price-summaries'], queryFn: getPriceSummaries })
-}
-
-export function useLatestPrice(id: number) {
-  return useQuery({ queryKey: ['latest', id], queryFn: () => getLatestPrice(id) })
 }
 
 export function useTimeline(id: number, from: string, to: string) {
