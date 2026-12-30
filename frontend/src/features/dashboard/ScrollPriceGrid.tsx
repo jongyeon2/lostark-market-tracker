@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { shortTradeConditionLabel } from '@/features/_shared/itemLabel'
+import { itemLabel, shortTradeConditionLabel } from '@/features/_shared/itemLabel'
 import { formatKstShort } from '@/lib/formatKst'
 import { cn } from '@/lib/utils'
 
@@ -76,11 +76,12 @@ function ScrollCell({ row, selected, onSelect }: { row: PriceRow; selected: bool
       aria-pressed={selected}
       onClick={() => onSelect(item.id)}
       className={cn(
-        'focus-visible:ring-ring flex h-full min-h-18 w-full cursor-pointer flex-col items-center justify-center rounded-xl px-1 py-2 transition-colors',
+        'focus-visible:ring-ring flex h-full min-h-18 w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-1 py-2 transition-colors',
         'focus-visible:ring-2 focus-visible:outline-none',
-        selected ? 'bg-selected' : 'bg-muted hover:bg-border',
+        selected ? 'border-primary bg-selected' : 'bg-muted hover:bg-border border-transparent',
       )}
     >
+      <span className="sr-only">{itemLabel(item)}</span>
       {price === null ? (
         <span className="text-muted-foreground text-sm">가격 없음</span>
       ) : (

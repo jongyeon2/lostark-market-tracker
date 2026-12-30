@@ -21,19 +21,31 @@ export function PriceTable({
   rows,
   inCategory,
   selectedId,
+  expandable,
   detail,
   onSelect,
+  onSelectedHidden,
 }: {
   rows: PriceRow[]
   /** 한 분류만 보는 중이면 true. 여러 분류가 섞이는 검색 결과에서는 이름을 줄이지 않는다. */
   inCategory: boolean
   selectedId: number | null
-  /** 휴대폰에서 고른 줄 바로 아래에 펼칠 내용. 펼치지 않으면 null. */
+  /** 줄을 누르면 그 아래가 펼쳐지는 화면(휴대폰)이면 true. */
+  expandable: boolean
+  /** 고른 줄 바로 아래에 펼칠 내용. 펼치지 않으면 null. */
   detail: ReactNode | null
-  onSelect: (id: number) => void
+  onSelect: (id: number, line: HTMLElement) => void
+  /** 목록을 접어서 고른 줄이 보이지 않게 됐을 때. */
+  onSelectedHidden: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
-  const visible = expanded ? rows : rows.slice(0, COLLAPSED_ROWS)
+  const firstRows = rows.slice(0, COLLAPSED_ROWS)
+  const visible = expanded ? rows : firstRows
+
+  function toggleExpanded() {
+    if (expanded && selectedId !== null && !firstRows.some((r) => r.item.id === selectedId)) onSelectedHidden()
+    setExpanded(!expanded)
+  }
 
   return (
     <>
@@ -57,7 +69,7 @@ export function PriceTable({
             return (
               <Fragment key={item.id}>
                 <tr
-                  onClick={() => onSelect(item.id)}
+                  onClick={(e) => onSelect(item.id, e.currentTarget)}
                   className={cn(
                     'cursor-pointer border-b transition-colors',
                     selected ? 'md:bg-selected' : 'hover:bg-muted/60',
@@ -70,7 +82,8 @@ export function PriceTable({
                       <div className="min-w-0">
                         <button
                           type="button"
-                          aria-pressed={selected}
+                          aria-pressed={expandable ? undefined : selected}
+                          aria-expanded={expandable ? open : undefined}
                           className="focus-visible:ring-ring cursor-pointer rounded text-left font-medium break-keep focus-visible:ring-2 focus-visible:outline-none"
                         >
                           {condition !== null ? item.displayName : inCategory ? labelInCategory(item) : itemLabel(item)}
@@ -115,7 +128,7 @@ export function PriceTable({
         <button
           type="button"
           aria-expanded={expanded}
-          onClick={() => setExpanded((prev) => !prev)}
+          onClick={toggleExpanded}
           className="hover:bg-muted/60 focus-visible:ring-ring h-14 w-full text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
         >
           {expanded ? '접기' : `${rows.length}개 모두 보기`}

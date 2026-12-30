@@ -13,7 +13,7 @@ import { PillButton } from './PillButton'
 import { buildPriceRows, byPriceDesc, latestCollectedAt, searchRows } from './priceRows'
 import { PriceSearch } from './PriceSearch'
 import { PriceTable } from './PriceTable'
-import { defaultGrade, SCROLL_CATEGORY_ID, scrollGrades, scrollsOfGrade } from './scrollGrid'
+import { defaultGrade, fitsGrid, SCROLL_CATEGORY_ID, scrollGrades, scrollsOfGrade } from './scrollGrid'
 import { ScrollPriceGrid } from './ScrollPriceGrid'
 import { SelectedItemCard } from './SelectedItemCard'
 import { useIsWide } from './useIsWide'
@@ -38,15 +38,20 @@ export function DashboardPage() {
   const [detailOpen, setDetailOpen] = useState(false)
   const [impactOpen, setImpactOpen] = useState(false)
   const impactRef = useRef<HTMLDivElement>(null)
+  const impactOpenerRef = useRef<Element | null>(null)
 
-  const rows = useMemo(() => buildPriceRows(items.data ?? [], summaries.data ?? []), [items.data, summaries.data])
+  // 둘 다 받기 전에는 비워 둔다. 시세를 못 받은 것과 가격이 없는 것을 헷갈리게 보여 주지 않기 위해서다.
+  const rows = useMemo(
+    () => (items.data && summaries.data ? buildPriceRows(items.data, summaries.data) : []),
+    [items.data, summaries.data],
+  )
   const categories = useMemo(() => deriveCategories(items.data ?? []), [items.data])
 
   const searching = query.trim() !== ''
   const categoryId = categories.some((c) => c.id === pickedCategory) ? pickedCategory : firstCategoryId(categories)
   const inCategory = rows.filter((r) => categoryIdOf(r.item) === categoryId)
   const grade = pickedGrade ?? defaultGrade(inCategory)
-  const showGrid = !searching && categoryId === SCROLL_CATEGORY_ID && grade !== null
+  const showGrid = !searching && categoryId === SCROLL_CATEGORY_ID && grade !== null && fitsGrid(inCategory)
 
   const visible = showGrid
     ? scrollsOfGrade(inCategory, grade)
@@ -57,7 +62,7 @@ export function DashboardPage() {
   // 휴대폰에서는 줄을 눌러 펼쳤을 때만 고른 표시를 한다. 펼친 것이 없는데 첫 줄이 칠해져 있으면 이유를 알 수 없다.
   const markedId = selected && (wide || detailOpen) ? selected.item.id : null
 
-  const title = searching ? '검색 결과' : `${categories.find((c) => c.id === categoryId)?.label ?? ''} 시세`
+  const title = searching ? `검색 결과 ${visible.length}개` : `${categories.find((c) => c.id === categoryId)?.label ?? ''} 시세`
   const collectedAt = latestCollectedAt(visible)
 
   /** 보는 목록이 바뀌면 고른 품목과 그 아래 펼친 것을 함께 정리한다. */
@@ -83,17 +88,32 @@ export function DashboardPage() {
     resetSelection()
   }
 
-  /** 휴대폰에서 펼친 줄을 다시 누르면 접는다. */
-  function pickItem(id: number) {
-    setDetailOpen(id === selected?.item.id ? !detailOpen : true)
-    setPickedItemId(id)
+  /*
+    휴대폰에서는 누른 줄 아래에 내용을 펼치고, 다시 누르면 접는다. 위쪽에 펼쳐 둔 내용이 접히면 누른 줄이 그만큼
+    위로 밀려 화면에서 사라진다. 아이폰은 이를 스스로 바로잡지 않으므로 밀린 만큼 스크롤을 되돌린다.
+  */
+  function pickItem(id: number, line?: HTMLElement) {
+    const before = line?.getBoundingClientRect().top ?? 0
+    flushSync(() => {
+      setDetailOpen(wide || id !== selected?.item.id || !detailOpen)
+      setPickedItemId(id)
+    })
+    if (line && !wide) window.scrollBy(0, line.getBoundingClientRect().top - before)
   }
 
   function showImpact() {
     // 구역이 화면에 생긴 뒤에야 그 위치로 옮길 수 있어서 바로 그리게 한다.
+    impactOpenerRef.current = document.activeElement
     flushSync(() => setImpactOpen(true))
     impactRef.current?.focus({ preventScroll: true })
-    impactRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    impactRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+  }
+
+  /** 닫으면 키보드 초점을 열었던 버튼으로 돌려준다. 그러지 않으면 페이지 맨 앞부터 다시 찾아와야 한다. */
+  function closeImpact() {
+    setImpactOpen(false)
+    if (impactOpenerRef.current instanceof HTMLElement) impactOpenerRef.current.focus()
   }
 
   const detail =
@@ -129,7 +149,7 @@ export function DashboardPage() {
             errorMessage="시세를 불러오지 못했어요. 잠시 뒤에 다시 불러와 주세요."
           >
             <div className="flex items-baseline justify-between gap-3 pb-3 md:px-6 md:pt-6 md:pb-4">
-              <h2 className="text-lg font-bold md:text-xl">{title}</h2>
+              <h2 aria-live="polite" className="text-lg font-bold md:text-xl">{title}</h2>
               {collectedAt && (
                 <p className="text-muted-foreground shrink-0 text-sm">{formatKstShort(collectedAt)} 수집</p>
               )}
@@ -155,15 +175,18 @@ export function DashboardPage() {
                 rows={visible}
                 inCategory={!searching}
                 selectedId={markedId}
+                expandable={!wide}
                 detail={detail}
                 onSelect={pickItem}
+                onSelectedHidden={resetSelection}
               />
             )}
           </AsyncBoundary>
         </section>
 
         {wide ? (
-          <div className="space-y-6">
+          // 표를 모두 펼쳐 아래쪽 줄을 골라도 카드가 보이도록 따라 내려온다.
+          <div className="sticky top-20 space-y-6">
             {selected && <SelectedItemCard row={selected} onShowImpact={showImpact} />}
             <NoticeCard />
           </div>
@@ -174,7 +197,7 @@ export function DashboardPage() {
 
       {impactOpen && selected && (
         <div ref={impactRef} tabIndex={-1} className="scroll-mt-20 outline-none">
-          <ItemImpactSection item={selected.item} onClose={() => setImpactOpen(false)} />
+          <ItemImpactSection item={selected.item} onClose={closeImpact} />
         </div>
       )}
 

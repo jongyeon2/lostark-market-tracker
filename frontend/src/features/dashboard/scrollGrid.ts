@@ -29,6 +29,16 @@ export function isCell(row: PriceRow, grade: number, part: ScrollPart, tradeCoun
   return scroll?.grade === grade && scroll.part === part && row.item.tradeRemainCount === tradeCount
 }
 
+/*
+  모든 주문서가 표의 칸에 들어가는지. 게임에서 이름이나 거래 조건이 바뀌면 칸을 못 찾은 주문서가 조용히 빠지므로,
+  하나라도 맞지 않으면 표 대신 한 줄씩 보여 준다.
+*/
+export function fitsGrid(rows: readonly PriceRow[]): boolean {
+  return rows.every(
+    ({ item }) => parseScroll(item) !== null && SCROLL_TRADE_COUNTS.some((count) => count === item.tradeRemainCount),
+  )
+}
+
 export function scrollGrades(rows: readonly PriceRow[]): number[] {
   const grades = rows.flatMap((r) => parseScroll(r.item)?.grade ?? [])
   return [...new Set(grades)].sort((a, b) => a - b)

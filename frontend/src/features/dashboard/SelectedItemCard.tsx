@@ -9,7 +9,7 @@ import { ChangeRate } from './ChangeRate'
 import type { PriceRow } from './priceRows'
 import { TrendChart } from './TrendChart'
 
-/** 고른 품목의 가격과 7일 그래프. 넓은 화면에서는 표 옆 카드로, 휴대폰에서는 누른 줄 아래에 놓인다. */
+/** 고른 품목의 가격과 7일 그래프. 넓은 화면에서는 표 옆 카드로, 휴대폰에서는 누른 줄 아래(주문서는 표 아래)에 놓인다. */
 export function SelectedItemCard({
   row,
   onShowImpact,

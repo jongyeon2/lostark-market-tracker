@@ -122,9 +122,15 @@ function CouponText({ coupon }: { coupon: Coupon }) {
   return (
     <div className="min-w-0 flex-1">
       <p className="truncate font-semibold">{coupon.code}</p>
-      <p className="text-muted-foreground text-xs">{koreanDate(coupon.expiresAt)}까지</p>
+      <p className="text-muted-foreground text-xs">{couponPeriod(coupon)}</p>
     </div>
   )
+}
+
+/** 아직 시작하지 않은 쿠폰도 목록에 오므로 시작일을 함께 적는다. 예전에 등록한 쿠폰은 시작일이 없다. */
+function couponPeriod(coupon: Coupon): string {
+  const until = koreanDate(coupon.expiresAt)
+  return coupon.startsAt ? `${koreanDate(coupon.startsAt)} ~ ${until}` : `${until}까지`
 }
 
 function CopyButton({ code }: { code: string }) {

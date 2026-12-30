@@ -86,7 +86,8 @@ export const priceSummarySchema = z.object({
   collectedAt: z.string(),
   dayAgoPrice: z.number().nullable(),
   changeRate: z.number().nullable(), // 0.05 = 24시간 전보다 5% 오름
-  trend: z.array(z.object({ collectedAt: z.string(), minPrice: z.number() })), // 24시간 간격, 오래된 순
+  // 24시간 간격, 오래된 순. 마지막 점은 minPrice라서 항상 하나 이상 있다.
+  trend: z.array(z.object({ collectedAt: z.string(), minPrice: z.number() })).min(1),
 })
 export type PriceSummary = z.infer<typeof priceSummarySchema>
 

@@ -127,15 +127,8 @@ function ImpactFilters({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       {/*
-        칩 7개를 한 줄에 넣는다. 기본 크기(text-sm·px-3·gap-2)로는 1920px에서 21px 모자라 '일반 패치'
-        하나만 다음 줄로 떨어졌다 — 한 줄만 내려간 모양이 보기 불편하다는 피드백(2026-07-20).
-        실측(가용 862px): px-2.5 → 여유 +7 / +gap-1.5 → +19 / +text-xs → **+98**.
-        앞의 둘은 창을 조금만 줄여도 다시 접히므로 글자까지 줄여 여유를 확보했다(사용자 허용).
-
-        라벨은 손대지 않는다. koLabel은 EVENT_MARKERS에서 오고 차트 범례·이벤트 배지가 같은 문자열을
-        쓰므로, 여기서 줄이면 타임라인 범례까지 같이 바뀐다.
-        ⚠️ 그래도 ~1670px 미만에서는 두 줄이 된다. 그 아래까지 한 줄로 만들려면 공유 라벨을 줄이는
-        수밖에 없어 하지 않았다.
+        칩 7개가 되도록 한 줄에 들어가게 글자와 간격을 줄였다. 라벨은 차트 범례와 이벤트 배지가 함께 쓰는 문자열이라
+        여기서 줄이지 않는다. 자리가 모자라면 다음 줄로 넘어간다.
       */}
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="이벤트 종류 필터">
         {entries.map(([type, { color, koLabel }]) => {
