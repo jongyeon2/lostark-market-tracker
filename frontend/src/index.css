@@ -280,18 +280,23 @@
   }
 }
 
-/* 헤더와 본문이 함께 쓰는 폭. 둘의 좌우 끝이 맞아야 하므로 한 곳에서 정한다. */
+/*
+  헤더와 본문이 함께 쓰는 폭. 둘의 좌우 끝이 맞아야 하므로 한 곳에서 정한다.
+  아이폰을 가로로 돌리면 카메라 부분(safe-area)이 여백보다 넓을 수 있어 둘 중 큰 값을 비워 둔다.
+*/
 @utility page-container {
-  width: min(100% - 2.5rem, 84rem);
+  --side: 1.25rem;
+  --max: 84rem;
+  width: min(100% - 2 * max(var(--side), env(safe-area-inset-left), env(safe-area-inset-right)), var(--max));
   margin-inline: auto;
 
   @media (width >= 48rem) {
-    width: min(100% - 5rem, 84rem);
+    --side: 2.5rem;
   }
   @media (width >= 80rem) {
-    width: min(100% - 12.5rem, 84rem);
+    --side: 6.25rem;
   }
   @media (width >= 2400px) {
-    width: min(100% - 12.5rem, 92rem);
+    --max: 92rem;
   }
 }

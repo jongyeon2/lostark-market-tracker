@@ -21,7 +21,7 @@ import type { AdminCouponRequest, Coupon } from '@/lib/schemas'
   것부터)에서 수정과 삭제를 한다. 삭제는 인라인 2단계 확인을 거친다. EventSection과 달리 기간은
   날짜만 받는 <Input type="date"> 한 쌍이고, "YYYY-MM-DD" 값을 그대로 보낸다. KST↔UTC 변환이
   없다(D-01, kstLocalToUtcIso를 일부러 쓰지 않는다). 시작일은 선택 값이다(V8). 비워 두면 null로
-  보내고, 대시보드는 없는 시작일을 지어내는 대신 "~ 만료일"로 보여준다. PUT은 전체 교체이므로
+  보내고, 홈은 없는 시작일을 지어내는 대신 "3월 3일까지"처럼 보여준다. PUT은 전체 교체이므로
   수정하면서 이 칸을 비우면 실제로 지워진다. 모든 변경은 ['admin-coupons']와 ['coupons']를 함께
   무효화해 대시보드 패널도 갱신된다. 401이면 전역 자동 로그아웃이 실행된다(D-03).
 */

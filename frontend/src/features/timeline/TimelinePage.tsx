@@ -196,8 +196,8 @@ export function TimelinePage() {
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-12">
-      {/* 좌(lg)/상단(모바일) — 품목 아코디언 트리. 대시보드와 동일한 sticky 흰 카드.
-          top-20(80px)=TopNav 72px+여백8, self-start라야 셀이 행 높이로 늘지 않아 sticky가 동작한다. */}
+      {/* 좌(lg)/상단(모바일) — 품목 아코디언 트리. 스크롤해도 따라오는 카드.
+          top-20 = TopNav 높이(h-16) + 여백, self-start라야 셀이 행 높이로 늘지 않아 sticky가 동작한다. */}
       <div className="lg:sticky lg:top-20 lg:self-start">
         <div className="lg:bg-card lg:rounded-xl lg:border lg:px-6 lg:py-6 lg:shadow-sm">
           {/* 선택기 실패가 화면을 비우면 안 된다 — pending/error는 여기서 인라인 처리(ItemPicker 규칙 계승). */}

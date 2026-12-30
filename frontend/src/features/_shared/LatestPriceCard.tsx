@@ -6,8 +6,7 @@ import { RoleBadge } from '@/features/_shared/RoleBadge'
 import type { RoleGroup } from '@/features/_shared/roleGroup'
 import { formatKst } from '@/lib/formatKst'
 
-// 타임라인 전용의 가벼운 최신가 카드(D-07. 대시보드 ItemCard와는 다르다. 그쪽은 그리드에 맞춘 다른
-// 모양의 카드다). 자체 useLatestPrice + 자체 <AsyncBoundary>로 동작하므로(Phase-7 D-08 / Phase-8
+// 타임라인 전용의 가벼운 최신가 카드(D-07). 자체 useLatestPrice + 자체 <AsyncBoundary>로 동작하므로(Phase-7 D-08 / Phase-8
 // D-07 격리) 최신가 조회가 실패해도 차트를 가리지 않고, 그 반대도 마찬가지다. 읽기 전용이라 폴링도
 // 쓰기 기능도 없다.
 //

@@ -22,7 +22,7 @@ export function RootErrorBoundary() {
         </CardHeader>
         <CardContent>
           <p className="text-muted-foreground text-base">
-            화면을 새로고침해 주세요. 문제가 계속되면 seed 백엔드(:8080) 상태를 확인하세요.
+            화면을 새로고침해 주세요. 문제가 계속되면 잠시 뒤에 다시 열어 주세요.
           </p>
         </CardContent>
       </Card>
