@@ -16,7 +16,7 @@ export function SelectedItemCard({
   className,
 }: {
   row: PriceRow
-  onShowImpact: () => void
+  onShowImpact: (button: HTMLElement) => void
   className?: string
 }) {
   const { item, price, stale } = row
@@ -55,7 +55,7 @@ export function SelectedItemCard({
       )}
       <button
         type="button"
-        onClick={onShowImpact}
+        onClick={(e) => onShowImpact(e.currentTarget)}
         className="bg-muted hover:bg-border focus-visible:ring-ring mt-4 h-11 w-full rounded-xl text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none"
       >
         이벤트 전후 변화 보기

@@ -38,7 +38,8 @@ export function DashboardPage() {
   const [detailOpen, setDetailOpen] = useState(false)
   const [impactOpen, setImpactOpen] = useState(false)
   const impactRef = useRef<HTMLDivElement>(null)
-  const impactOpenerRef = useRef<Element | null>(null)
+  const impactOpenerRef = useRef<HTMLElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
 
   // 둘 다 받기 전에는 비워 둔다. 시세를 못 받은 것과 가격이 없는 것을 헷갈리게 보여 주지 않기 위해서다.
   const rows = useMemo(
@@ -101,19 +102,24 @@ export function DashboardPage() {
     if (line && !wide) window.scrollBy(0, line.getBoundingClientRect().top - before)
   }
 
-  function showImpact() {
+  function showImpact(button: HTMLElement) {
     // 구역이 화면에 생긴 뒤에야 그 위치로 옮길 수 있어서 바로 그리게 한다.
-    impactOpenerRef.current = document.activeElement
+    impactOpenerRef.current = button
     flushSync(() => setImpactOpen(true))
     impactRef.current?.focus({ preventScroll: true })
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     impactRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
   }
 
-  /** 닫으면 키보드 초점을 열었던 버튼으로 돌려준다. 그러지 않으면 페이지 맨 앞부터 다시 찾아와야 한다. */
+  /*
+    닫으면 키보드 초점을 열었던 버튼으로 돌려준다. 그러지 않으면 페이지 맨 앞부터 다시 찾아와야 한다.
+    휴대폰에서 그 줄을 접어 버튼이 사라졌으면 표 제목으로 옮긴다.
+  */
   function closeImpact() {
     setImpactOpen(false)
-    if (impactOpenerRef.current instanceof HTMLElement) impactOpenerRef.current.focus()
+    const opener = impactOpenerRef.current
+    if (opener?.isConnected) opener.focus()
+    else titleRef.current?.focus()
   }
 
   const detail =
@@ -149,7 +155,7 @@ export function DashboardPage() {
             errorMessage="시세를 불러오지 못했어요. 잠시 뒤에 다시 불러와 주세요."
           >
             <div className="flex items-baseline justify-between gap-3 pb-3 md:px-6 md:pt-6 md:pb-4">
-              <h2 aria-live="polite" className="text-lg font-bold md:text-xl">{title}</h2>
+              <h2 ref={titleRef} tabIndex={-1} aria-live="polite" className="scroll-mt-20 text-lg font-bold outline-none md:text-xl">{title}</h2>
               {collectedAt && (
                 <p className="text-muted-foreground shrink-0 text-sm">{formatKstShort(collectedAt)} 수집</p>
               )}
