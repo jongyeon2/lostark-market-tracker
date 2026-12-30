@@ -78,6 +78,19 @@ export const latestPriceSchema = z.object({
 })
 export type LatestPrice = z.infer<typeof latestPriceSchema>
 
+// GET /api/items/summary -> 시세 표의 한 줄에 필요한 값. 가격이 한 번도 없던 품목은 목록에 없다.
+// 모든 값의 기준은 지금이 아니라 collectedAt(그 품목의 마지막 가격을 모은 시각)이다.
+export const priceSummarySchema = z.object({
+  itemId: z.number(),
+  minPrice: z.number(),
+  collectedAt: z.string(),
+  dayAgoPrice: z.number().nullable(),
+  changeRate: z.number().nullable(), // 0.05 = 24시간 전보다 5% 오름
+  // 24시간 간격, 오래된 순. 마지막 점은 minPrice라서 항상 하나 이상 있다.
+  trend: z.array(z.object({ collectedAt: z.string(), minPrice: z.number() })).min(1),
+})
+export type PriceSummary = z.infer<typeof priceSummarySchema>
+
 // GET /api/items/{id}/prices?from=&to=
 export const pricePointSchema = z.object({
   collectedAt: z.string(),
@@ -210,7 +223,7 @@ export const newsEventSchema = z.object({
   link: z.string(),
   startDate: z.string(),
   endDate: z.string(),
-  thumbnail: z.string().nullable().optional(), // 표시 전용: NewsPanel 이벤트 카드의 배너 이미지
+  thumbnail: z.string().nullable().optional(), // 표시 전용: 홈 이벤트 카드의 배너 이미지
 })
 export type NewsEvent = z.infer<typeof newsEventSchema>
 

@@ -93,7 +93,7 @@ function ChartArea({
         </Alert>
       )
     }
-    // 네트워크 등 그 밖의 오류. 공용 오류 문구를 그대로 쓴다('백엔드에 연결하지 못했어요…').
+    // 네트워크 등 그 밖의 오류. 공용 오류 문구를 그대로 쓴다.
     return <ErrorState onRetry={() => timeline.refetch()} />
   }
 
@@ -148,7 +148,7 @@ function ChartArea({
   TimelinePage: 대표 화면인 타임라인(TIME-01/05). quick-260811: 품목 선택기를 좌측 세로 아코디언
   트리로 바꿨다(사용자 피드백). 좌(lg) TimelineItemTree — 그룹→리프 카테고리 토글→펼치면 품목
   목록에서 직접 선택. 우 [기간] + [LatestPriceCard] + [차트](우측 품목 칩은 제거). 모바일은 1열
-  stack(트리 → 차트). 대시보드 CategoryNav와 taxonomy(_shared/categories)만 공유하고 컴포넌트는
+  stack(트리 → 차트). 홈의 분류 버튼과 taxonomy(_shared/categories)만 공유하고 컴포넌트는
   분리한다.
 
   URL searchParams가 단일 출처(useTimelineParams, D-04). D-06 기본 선택: ?item=이 있으면 그것이
@@ -196,8 +196,8 @@ export function TimelinePage() {
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-12">
-      {/* 좌(lg)/상단(모바일) — 품목 아코디언 트리. 대시보드와 동일한 sticky 흰 카드.
-          top-20(80px)=TopNav 72px+여백8, self-start라야 셀이 행 높이로 늘지 않아 sticky가 동작한다. */}
+      {/* 좌(lg)/상단(모바일) — 품목 아코디언 트리. 스크롤해도 따라오는 카드.
+          top-20 = TopNav 높이(h-16) + 여백, self-start라야 셀이 행 높이로 늘지 않아 sticky가 동작한다. */}
       <div className="lg:sticky lg:top-20 lg:self-start">
         <div className="lg:bg-card lg:rounded-xl lg:border lg:px-6 lg:py-6 lg:shadow-sm">
           {/* 선택기 실패가 화면을 비우면 안 된다 — pending/error는 여기서 인라인 처리(ItemPicker 규칙 계승). */}

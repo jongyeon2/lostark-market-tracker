@@ -1,7 +1,10 @@
+import { z } from 'zod'
+
 import {
   collectionHealthSchema,
   trackedItemsSchema,
   latestPriceSchema,
+  priceSummarySchema,
   timelineSchema,
   eventImpactSchema,
   gameEventResponseSchema,
@@ -16,6 +19,7 @@ import {
   type CollectionHealth,
   type TrackedItems,
   type LatestPrice,
+  type PriceSummary,
   type Timeline,
   type EventImpact,
   type EventType,
@@ -63,6 +67,10 @@ export async function getCollectionHealth(): Promise<CollectionHealth> {
 
 export async function getItems(): Promise<TrackedItems> {
   return trackedItemsSchema.parse(await request('/api/items'))
+}
+
+export async function getPriceSummaries(): Promise<PriceSummary[]> {
+  return z.array(priceSummarySchema).parse(await request('/api/items/summary'))
 }
 
 export async function getLatestPrice(id: number): Promise<LatestPrice> {

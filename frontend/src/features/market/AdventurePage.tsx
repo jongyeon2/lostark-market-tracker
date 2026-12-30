@@ -80,7 +80,7 @@ export function AdventurePage() {
           emptyHeading="결과가 없어요"
           emptyBody="다른 대륙이나 이름으로 찾아보세요."
         >
-          <MarketResultList items={visible} className="grid gap-2 xl:grid-cols-2" />
+          <MarketResultList items={visible} className="grid grid-cols-1 gap-2 xl:grid-cols-2" />
         </AsyncBoundary>
       </div>
     </div>
@@ -106,7 +106,7 @@ function compareBy(sort: 'min_price' | 'recent_price', dir: 'asc' | 'desc') {
 }
 
 /*
-  대륙 네비 — 대시보드 CategoryNav와 같은 두 얼굴: lg 흰 카드 안 세로 목록 / 모바일 가로 스크롤 칩.
+  대륙 네비 — 화면 폭에 따라 두 모습: lg 흰 카드 안 세로 목록 / 모바일 가로 스크롤 칩.
   상위 그룹은 `대륙` 하나뿐이라 지도 글리프를 단다(재료의 Hammer·보석의 Gem 선례 — 그룹 구성원이
   공유하는 게임 아이콘이 없을 땐 그린 글리프를 쓴다).
 

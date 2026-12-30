@@ -25,6 +25,27 @@ export function formatKst(value: string | number): string {
   return kstFormatter.format(new Date(value))
 }
 
+const kstShortFormatter = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  month: 'long',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** "12월 29일 22:00"처럼 연도 없이 짧게 적은 한국 시각. */
+export function formatKstShort(value: string | number): string {
+  return kstShortFormatter.format(new Date(value))
+}
+
+const kstDayFormatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit' })
+
+/** "12.29"처럼 적은 한국 날짜. 좁은 차트의 눈금에 쓴다. */
+export function formatKstDay(value: string | number): string {
+  return kstDayFormatter.format(new Date(value)).replace('/', '.')
+}
+
 /**
  * 차트 x축 위치와 정렬에 쓰는 원래 UTC epoch ms. 위치 계산은 반드시 이 UTC 시점으로 해야 한다(KST로
  * 옮긴 값은 절대 쓰지 않는다). 그래야 축이 9시간 밀리지 않는다.

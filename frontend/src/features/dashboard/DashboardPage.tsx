@@ -1,145 +1,213 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
-import { useItems } from '@/lib/queries'
 import { AsyncBoundary } from '@/components/state/AsyncBoundary'
-import { sortByRole } from '@/features/_shared/roleGroup'
+import { categoryIdOf, deriveCategories, firstCategoryId } from '@/features/_shared/categories'
+import { formatKstShort } from '@/lib/formatKst'
+import { useItems, usePriceSummaries } from '@/lib/queries'
 
-import { CategoryNav } from './CategoryNav'
-import {
-  deriveCategories,
-  filterByCategory,
-  firstCategoryId,
-} from '@/features/_shared/categories'
-import { ItemCard } from './ItemCard'
 import { ItemImpactSection } from './ItemImpactSection'
-import { NewsPanel, NoticeRail } from './NewsPanel'
+import { NoticeCard, NoticeStrip } from './NoticeCard'
+import { OngoingEvents } from './OngoingEvents'
+import { PillButton } from './PillButton'
+import { buildPriceRows, byPriceDesc, latestCollectedAt, searchRows } from './priceRows'
+import { PriceSearch } from './PriceSearch'
+import { PriceTable } from './PriceTable'
+import { defaultGrade, fitsGrid, SCROLL_CATEGORY_ID, scrollGrades, scrollsOfGrade } from './scrollGrid'
+import { ScrollPriceGrid } from './ScrollPriceGrid'
+import { SelectedItemCard } from './SelectedItemCard'
+import { useIsWide } from './useIsWide'
 
 /*
-  DashboardPage: 사용자 대시보드. maplanet 스타일의 3열 레이아웃(Phase 23, UX-01/UX-02):
-  좌 CategoryNav(카테고리 필터)+공지 레일(lg) / 중앙 선택 카테고리 물품 / 우 쿠폰·진행 이벤트.
-  useItems()는 클라이언트에서 sortByRole로 역할순 정렬한다(백엔드 변경 0줄). deriveCategories가
-  정렬된 품목을 비어 있지 않은 리프로 묶는다(각인서 딜러/서포터 + 재료 itemGroup 5개.
-  categories.ts가 단일 출처다). 리프를 고르면 가운데 목록이 걸러진다. 선택은 로컬 useState에만
-  둔다(A4: YAGNI, URL/라우터 상태 없음).
+  홈: 검색 → 분류 → 시세 표 → 고른 품목 → 진행 중인 이벤트.
 
-  2부(2026-12-23): 1부 경매장 보석 leaf(useGems·GemCard)는 제거됐다 — 2부 보석은 거래소 일반
-  품목이라 재료 leaf로 들어온다.
-
-  Phase 28(DASH-02/DASH-03): /impact 페이지도 없어졌다. 품목 카드를 클릭하면 그 품목이 선택되고
-  이벤트 영향이 목록 바로 아래에 렌더링되므로, 이미 보고 있던 품목을 떠날 일이 없다. 목록은 lg
-  이상에서 높이가 제한된 스크롤 상자에 들어간다(ITEM_BOX_MAX_HEIGHT 참고). 그래서 긴 목록을 끝까지
-  스크롤하지 않아도 이벤트 영향 구역이 보이고, 짧은 카테고리는 빈 공간을 남기지 않고 내용 크기로
-  줄어든다. 새로 생긴 두 상태도 로컬 useState다(A4 YAGNI, 카테고리와 같다).
-
-  가운데 품목 목록과 소식 위젯은 각자 자기 AsyncBoundary를 가져, 한쪽이 실패해도 다른 쪽을 가리지
-  않는다(D-07, 2열 버전부터 유지). 공지사항은 좌측 레일(NoticeRail)로 옮겼고(2026-07-19), 우측
-  NewsPanel엔 제목 없이 쿠폰+진행 이벤트만 남는다.
-  모바일(lg 미만)은 소스 순서대로 한 열이 된다: 칩 탭 → 물품 → 이벤트 영향 → 쿠폰·이벤트 → 공지.
-  스크롤 상자의 높이 제한도 풀린다(휴대폰에서는 안쪽 스크롤이 페이지 스크롤과 충돌한다).
-  읽기 전용: 쓰기 UI도 폴링도 없다.
+  시세는 /api/items/summary 한 번으로 모든 품목을 받는다. 품목마다 따로 부르면 표 하나에 수십 번을 요청하게 된다.
+  표에 필요한 값이 이미 다 있으므로 분류를 바꾸거나 검색할 때는 서버를 부르지 않는다.
+  소식(공지, 쿠폰, 이벤트)은 따로 불러와서 실패해도 시세 표를 가리지 않는다.
 */
-
-/*
-  물품 카드 박스의 높이 상한 = 628px = 카드 8장 + 그 사이 간격 7개 (8×68 + 7×12, 실측 2026-07-16).
-  6장(468px)은 답답하다는 피드백으로 8장까지 늘렸다.
-
-  🔑 고정 높이(h-)가 아니라 상한(max-h-)이다 — 사용자 결정 2026-07-16. 카테고리별 물품 수가
-  1개(생활재료)부터 45개(주문서)까지라 628px로 고정하면 6개짜리(보석·아크그리드젬)는 아래 160px가 빈
-  채로 남는다.
-  상한으로 두면 8장 이상일 때만 628px에서 스크롤이 시작되고, 그 미만이면 내용만큼 줄어 빈칸이 없다.
-  대가는 카테고리를 바꿀 때 아래 이벤트 영향의 세로 위치가 움직이는 것(수용됨) — 어차피 목록 전체가
-  바뀌는 순간이다.
-
-  옆 소식 패널 높이에 맞추지 않는다: 그 지점은 관리자가 등록한 쿠폰 수에 따라 움직이지만
-  (쿠폰 1개=417px / 2개=469px 실측) 카드 높이는 고정이라 이쪽 배수가 안 흔들린다.
-  rem(39.25rem) 대신 px로 두는 건 저 계산식이 그대로 읽히기 때문이다.
-*/
-const ITEM_BOX_MAX_HEIGHT = 'lg:max-h-[628px] lg:overflow-y-auto'
 export function DashboardPage() {
-  const { status, data, refetch } = useItems()
+  const items = useItems()
+  const summaries = usePriceSummaries()
+  const wide = useIsWide()
 
-  const sorted = useMemo(() => (data ? sortByRole(data) : []), [data])
-  const categories = useMemo(() => deriveCategories(sorted), [sorted])
+  const [query, setQuery] = useState('')
+  const [pickedCategory, setPickedCategory] = useState<string | null>(null)
+  const [pickedGrade, setPickedGrade] = useState<number | null>(null)
+  const [pickedItemId, setPickedItemId] = useState<number | null>(null)
+  // 휴대폰에서 고른 줄 아래에 내용을 펼쳤는지. 넓은 화면에서는 옆 카드가 늘 보이므로 쓰지 않는다.
+  const [detailOpen, setDetailOpen] = useState(false)
+  const [impactOpen, setImpactOpen] = useState(false)
+  const impactRef = useRef<HTMLDivElement>(null)
+  const impactOpenerRef = useRef<HTMLElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
 
-  // 로컬 선택 상태. 기본·대체 값은 비어 있지 않은 첫 리프다. useEffect로 맞추지 않고 렌더링할
-  // 때마다 실제로 쓸 id를 구하므로, 데이터가 바뀌어 고른 카테고리가 사라져도 스스로 회복한다.
-  // 낡거나 빈 선택이 남을 수 없다.
-  const [picked, setPicked] = useState<string | null>(null)
-  const selectedId =
-    picked && categories.some((c) => c.id === picked) ? picked : firstCategoryId(categories)
+  // 둘 다 받기 전에는 비워 둔다. 시세를 못 받은 것과 가격이 없는 것을 헷갈리게 보여 주지 않기 위해서다.
+  const rows = useMemo(
+    () => (items.data && summaries.data ? buildPriceRows(items.data, summaries.data) : []),
+    [items.data, summaries.data],
+  )
+  const categories = useMemo(() => deriveCategories(items.data ?? []), [items.data])
 
-  // 이벤트 영향 대상. 기본은 없음 — 카드를 눌러야 뜬다.
-  const [selectedItemId, setSelectedItemId] = useState<number | null>(null)
+  const searching = query.trim() !== ''
+  const categoryId = categories.some((c) => c.id === pickedCategory) ? pickedCategory : firstCategoryId(categories)
+  const inCategory = rows.filter((r) => categoryIdOf(r.item) === categoryId)
+  const grade = pickedGrade ?? defaultGrade(inCategory)
+  const showGrid = !searching && categoryId === SCROLL_CATEGORY_ID && grade !== null && fitsGrid(inCategory)
 
-  const visible = selectedId ? filterByCategory(sorted, selectedId) : []
+  const visible = showGrid
+    ? scrollsOfGrade(inCategory, grade)
+    : [...(searching ? searchRows(rows, query) : inCategory)].sort(byPriceDesc)
+  // 고른 것이 없거나 목록에서 사라졌으면 첫 줄을 보여 준다.
+  const selected = visible.find((r) => r.item.id === pickedItemId) ?? visible[0] ?? null
 
-  /*
-    카테고리를 바꾸면 선택을 버린다. 안 그러면 재료를 보고 있는데 아래엔 각인서의 이벤트 영향이 남아
-    "무엇의 영향인지"가 화면과 어긋난다 — 선택한 카드가 목록에 보이지도 않는 채로.
-  */
-  function pickCategory(id: string) {
-    setPicked(id)
-    setSelectedItemId(null)
+  // 휴대폰에서는 줄을 눌러 펼쳤을 때만 고른 표시를 한다. 펼친 것이 없는데 첫 줄이 칠해져 있으면 이유를 알 수 없다.
+  const markedId = selected && (wide || detailOpen) ? selected.item.id : null
+
+  const title = searching ? `검색 결과 ${visible.length}개` : `${categories.find((c) => c.id === categoryId)?.label ?? ''} 시세`
+  const collectedAt = latestCollectedAt(visible)
+
+  /** 보는 목록이 바뀌면 고른 품목과 그 아래 펼친 것을 함께 정리한다. */
+  function resetSelection() {
+    setPickedItemId(null)
+    setDetailOpen(false)
+    setImpactOpen(false)
   }
 
+  function search(next: string) {
+    setQuery(next)
+    resetSelection()
+  }
+
+  function pickCategory(id: string) {
+    setPickedCategory(id)
+    setPickedGrade(null)
+    search('')
+  }
+
+  function pickGrade(next: number) {
+    setPickedGrade(next)
+    resetSelection()
+  }
+
+  /*
+    휴대폰에서는 누른 줄 아래에 내용을 펼치고, 다시 누르면 접는다. 위쪽에 펼쳐 둔 내용이 접히면 누른 줄이 그만큼
+    위로 밀려 화면에서 사라진다. 아이폰은 이를 스스로 바로잡지 않으므로 밀린 만큼 스크롤을 되돌린다.
+  */
+  function pickItem(id: number, line?: HTMLElement) {
+    const before = line?.getBoundingClientRect().top ?? 0
+    flushSync(() => {
+      setDetailOpen(wide || id !== selected?.item.id || !detailOpen)
+      setPickedItemId(id)
+    })
+    if (line && !wide) window.scrollBy(0, line.getBoundingClientRect().top - before)
+  }
+
+  function showImpact(button: HTMLElement) {
+    // 구역이 화면에 생긴 뒤에야 그 위치로 옮길 수 있어서 바로 그리게 한다.
+    impactOpenerRef.current = button
+    flushSync(() => setImpactOpen(true))
+    impactRef.current?.focus({ preventScroll: true })
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    impactRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+  }
+
+  /*
+    닫으면 키보드 초점을 열었던 버튼으로 돌려준다. 그러지 않으면 페이지 맨 앞부터 다시 찾아와야 한다.
+    휴대폰에서 그 줄을 접어 버튼이 사라졌으면 표 제목으로 옮긴다.
+  */
+  function closeImpact() {
+    setImpactOpen(false)
+    const opener = impactOpenerRef.current
+    if (opener?.isConnected) opener.focus()
+    else titleRef.current?.focus()
+  }
+
+  const detail =
+    !wide && detailOpen && selected ? <SelectedItemCard row={selected} onShowImpact={showImpact} /> : null
+
   return (
-    // 자체 max-w 없음 — 폭은 AppLayout <main>이 소유한다. 여기에도 max-w를 두면 같은 매직넘버가
-    // 두 곳이 되고, 실제로 그래서 껍데기만 넓혔을 때 그리드가 옛 값에서 다시 잘렸다(2026-07-15).
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[18rem_minmax(0,1fr)_18rem] lg:gap-12">
-      {/* 좌(lg) / 상단(모바일) — 카테고리와 공지를 각각 별개의 흰 카드로 나눈다(사용자 결정 2026-07-20:
-          둘을 한 박스에 넣으니 불편 → 박스 분리 + 구분선 제거). 폭·패딩은 우측 소식 박스와 동일(18rem·p-6).
-          카드 스타일은 lg:*로만 걸어 모바일은 카드 없이 칩 행이 노출되고, 공지는 NewsPanel 하단 카드로
-          내려간다. 두 카드를 한 sticky 블록(space-y-6)으로 묶어 긴 본문 스크롤에도 좌측이 통째로 머문다.
-          top-20(80px)=TopNav 72px+여백8, self-start라야 셀이 행 높이로 늘지 않아 sticky가 동작한다. */}
-      <div className="lg:sticky lg:top-20 lg:self-start lg:space-y-6">
-        {/* 카테고리 카드 */}
-        <div className="lg:bg-card lg:rounded-xl lg:border lg:px-6 lg:py-6 lg:shadow-sm">
-          <CategoryNav
-            categories={categories}
-            items={sorted}
-            selectedId={selectedId}
-            onSelect={pickCategory}
-          />
-        </div>
-        {/* 공지 카드 — 카테고리와 별개 박스. lg 전용(모바일은 NewsPanel 하단 카드). */}
-        <div className="hidden lg:block lg:bg-card lg:rounded-xl lg:border lg:px-6 lg:py-6 lg:shadow-sm">
-          <NoticeRail />
-        </div>
+    <div className="flex flex-col gap-6 md:gap-8">
+      <PriceSearch query={query} onQuery={search} />
+
+      <div
+        role="group"
+        aria-label="분류"
+        className="-mx-5 flex gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0"
+      >
+        {categories.map((c) => (
+          <PillButton key={c.id} active={!searching && c.id === categoryId} onClick={() => pickCategory(c.id)}>
+            {c.label}
+            <span className="font-normal tabular-nums max-md:hidden">{c.count}</span>
+          </PillButton>
+        ))}
       </div>
 
-      {/* 중앙 — [물품 스크롤 박스] + [선택 물품의 이벤트 영향]. */}
-      <div className="flex min-w-0 flex-col gap-6">
-        <div className={ITEM_BOX_MAX_HEIGHT}>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
+        <section className="md:bg-card md:overflow-hidden md:rounded-2xl md:border">
           <AsyncBoundary
-            status={status}
-            isEmpty={(data?.length ?? 0) === 0}
-            onRetry={() => refetch()}
+            // 받아 둔 시세가 있으면 다시 받기에 실패해도(배포 중 등) 그대로 보여 준다. 언제 값인지는 수집 시각으로 알 수 있다.
+            status={items.data && summaries.data ? 'success' : items.isError || summaries.isError ? 'error' : 'pending'}
+            onRetry={() => {
+              if (items.isError) void items.refetch()
+              if (summaries.isError) void summaries.refetch()
+            }}
+            isEmpty={rows.length === 0}
+            errorMessage="시세를 불러오지 못했어요. 잠시 뒤에 다시 불러와 주세요."
           >
-            <div className="space-y-3">
-              {visible.map((item) => (
-                <ItemCard
-                  key={item.id}
-                  item={item}
-                  selected={item.id === selectedItemId}
-                  onSelect={setSelectedItemId}
-                />
-              ))}
+            <div className="flex items-baseline justify-between gap-3 pb-3 md:px-6 md:pt-6 md:pb-4">
+              <h2 ref={titleRef} tabIndex={-1} aria-live="polite" className="scroll-mt-20 text-lg font-bold outline-none md:text-xl">{title}</h2>
+              {collectedAt && (
+                <p className="text-muted-foreground shrink-0 text-sm">{formatKstShort(collectedAt)} 수집</p>
+              )}
             </div>
+            {visible.length === 0 ? (
+              <p className="text-muted-foreground px-6 py-16 text-center">
+                ‘{query.trim()}’에 맞는 품목이 없어요. 이름의 일부만 입력해 보세요.
+              </p>
+            ) : showGrid ? (
+              <ScrollPriceGrid
+                rows={visible}
+                grades={scrollGrades(inCategory)}
+                grade={grade}
+                selectedId={markedId}
+                detail={detail}
+                onGrade={pickGrade}
+                onSelect={pickItem}
+              />
+            ) : (
+              // key: 분류나 검색어가 바뀌면 "모두 보기"를 다시 접는다.
+              <PriceTable
+                key={searching ? `검색:${query}` : categoryId}
+                rows={visible}
+                inCategory={!searching}
+                selectedId={markedId}
+                expandable={!wide}
+                detail={detail}
+                onSelect={pickItem}
+                onSelectedHidden={resetSelection}
+              />
+            )}
           </AsyncBoundary>
-        </div>
+        </section>
 
-        {selectedItemId != null ? (
-          <ItemImpactSection itemId={selectedItemId} />
+        {wide ? (
+          // 표를 모두 펼쳐 아래쪽 줄을 골라도 카드가 보이도록 따라 내려온다.
+          <div className="sticky top-20 space-y-6">
+            {selected && <SelectedItemCard row={selected} onShowImpact={showImpact} />}
+            <NoticeCard />
+          </div>
         ) : (
-          <p className="text-muted-foreground text-sm">
-            물품을 선택하면 이벤트 전후 시세 변화가 여기에 표시됩니다.
-          </p>
+          <NoticeStrip />
         )}
       </div>
 
-      {/* 우(lg) / 하단(모바일) — 로아 소식. 물품과 독립 boundary(한쪽 실패가 다른 쪽 안 가림, D-07). */}
-      <NewsPanel />
+      {impactOpen && selected && (
+        <div ref={impactRef} tabIndex={-1} className="scroll-mt-20 outline-none">
+          <ItemImpactSection item={selected.item} onClose={closeImpact} />
+        </div>
+      )}
+
+      <OngoingEvents />
     </div>
   )
 }
-

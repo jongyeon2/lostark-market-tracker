@@ -18,8 +18,6 @@ export function formatChangeRate(rate: number): string {
 // index.css의 --up(green-600) / --down(red-600) 토큰은 일부러 쓰지 않는다. 그 토큰은 다른 의미
 // 축(일반적인 가격 상승/하락)을 나타내며 이 화면과 정반대다. 이 화면을 보는 사람(로아 유저 · 국내
 // 면접관)은 국내 거래소/MTS 관례(상승=빨강 · 하락=파랑)로 읽는다.
-// 하락은 blue-700(#1D4ED8)으로, 강조색 blue-600(#2563EB)과 일부러 다르게 했다. 강조색은
-// 구조(버튼/포커스/선택) 전용이고, 이 파랑은 글 속 숫자에만 쓴다.
 // 값은 --change-* 토큰으로 올라갔다(다크모드, 2026-07-20). hex를 여기 박아두면 테마별 값을 가질 수
 // 없다. 토큰 이름을 --up/--down과 따로 둔 이유는 index.css의 --change-* 주석에 그대로 옮겨 적었다.
 export function changeRateColorClass(rate: number): string {

@@ -5,6 +5,7 @@ import {
   getCollectionHealth,
   getItems,
   getLatestPrice,
+  getPriceSummaries,
   getTimeline,
   getEventImpact,
   getNews,
@@ -44,6 +45,11 @@ export function useCollectionHealth() {
 
 export function useItems() {
   return useQuery({ queryKey: ['items'], queryFn: getItems })
+}
+
+/** 모든 품목의 시세 요약. 품목마다 최신가를 따로 부르지 않고 한 번에 받는다. */
+export function usePriceSummaries() {
+  return useQuery({ queryKey: ['price-summaries'], queryFn: getPriceSummaries })
 }
 
 export function useLatestPrice(id: number) {
@@ -131,7 +137,7 @@ export function useAdminItems() {
   쿠폰 쿼리 훅(Phase 17.3, COUPON-01). useCoupons는 대시보드가 쓰는 공개 조회다(키 ['coupons'],
   staleTime 5분. 잘 바뀌지 않는 관리자 데이터라 폴링 없음). 관리자 쿼리 + mutation은 게임 이벤트와
   같은 방식이지만, 각 mutation이 ['admin-coupons']와 ['coupons']를 모두 무효화해 관리자가 바꾼
-  내용이 대시보드의 공개 패널에도 반영된다. COUPONS_KEY는 CouponSection과 NewsPanel이 함께 쓰므로
+  내용이 대시보드의 공개 패널에도 반영된다. COUPONS_KEY는 관리자 화면과 홈이 함께 쓰므로
   여기에 정의한다.
 */
 const COUPONS_KEY = ['coupons'] as const

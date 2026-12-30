@@ -9,8 +9,8 @@ import type { TrackedItem } from '@/lib/schemas'
 import { itemLabel } from '@/features/_shared/itemLabel'
 
 /*
-  TimelineItemTree — 타임라인 전용 좌측 아코디언 트리(quick-260811, 사용자 피드백). 대시보드의 flat
-  CategoryNav와 상호작용이 달라 공유하지 않고 별도로 둔다(대시보드는 카테고리로 중앙 카드를 필터,
+  TimelineItemTree — 타임라인 전용 좌측 아코디언 트리(quick-260811, 사용자 피드백). 홈의 분류
+  버튼과 상호작용이 달라 공유하지 않고 별도로 둔다(홈은 분류로 시세 표를 거르고,
   여기는 리프를 펼쳐 그 안의 품목을 직접 고른다). taxonomy·품목 목록은 여전히 _shared/categories에서
   파생된 값을 주입받으므로 두 화면의 분류가 갈라지지 않는다.
 

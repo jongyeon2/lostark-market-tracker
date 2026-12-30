@@ -1,8 +1,8 @@
 import type { CollectionHealth } from '@/lib/schemas'
 
 /*
-  17-01 / D-03: "수집 중"인지 "데이터 없음"인지 판단하는 유일한 곳. 대시보드의 ItemCard와
-  TimelinePage가 쓴다. 화면은 CollectionHealth.status 원래 값을 직접 해석하지 않고,
+  17-01 / D-03: "수집 중"인지 "데이터 없음"인지 판단하는 유일한 곳. TimelinePage가
+  쓴다. 화면은 CollectionHealth.status 원래 값을 직접 해석하지 않고,
   deriveCollectionEmptyKind()를 호출해 반환된 종류로 분기한다. 판단은 GET
   /api/health/collection(CollectionHealth)에서 바로 읽는다. HealthCard/StatusBadge가 이미 쓰는
   계약이라 백엔드 변경이 없다(D-08).

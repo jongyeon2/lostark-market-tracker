@@ -62,8 +62,8 @@ export function ThemeToggle() {
       aria-label={dark ? '라이트 모드로 전환' : '다크 모드로 전환'}
       aria-pressed={dark}
       className={cn(
-        'text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring',
-        'flex size-9 shrink-0 items-center justify-center rounded-md transition-colors',
+        'bg-muted hover:bg-border focus-visible:ring-ring',
+        'flex size-10 shrink-0 items-center justify-center rounded-full transition-colors',
         'focus-visible:ring-2 focus-visible:outline-none',
       )}
     >
