@@ -9,6 +9,7 @@ import java.util.List;
  *
  * <p>{@code downsampled}는 서버가 스냅샷을 집계했는지(원본 점 수 &gt; N) 알려 주고,
  * {@code bucketWidth}({@code "hour"}/{@code "day"}, 원본이면 null)는 선택된 {@code date_trunc} 단위다(D-08).
+ * {@code day}는 한국 날짜이고, 버킷의 시각은 한국 자정이라 UTC로는 전날 15:00으로 나간다.
  * 스냅샷은 {@link PricePoint}이므로 원본 점과 버킷 점의 형태가 같다.
  *
  * <p>{@code iconUrl}/{@code itemGroup}/{@code roleGroup}은 최상위 메타데이터로 담은 품목의 정적 부가 정보다(조회

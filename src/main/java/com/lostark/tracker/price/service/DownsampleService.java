@@ -59,7 +59,7 @@ public class DownsampleService {
 
     /**
      * 기간(시간 단위)이 목표 점 수 이내이면 시간 버킷, 아니면 일 버킷. 목표가 약 500이면 약 21일을 넘을 때 "day"로
-     * 바뀌므로 30일 범위는 일 단위로 묶인다.
+     * 바뀌므로 30일 범위는 일 단위(한국 날짜)로 묶인다.
      */
     private String chooseBucketUnit(OffsetDateTime from, OffsetDateTime to) {
         long spanHours = Duration.between(from, to).toHours();
@@ -67,7 +67,7 @@ public class DownsampleService {
     }
 
     private static PricePoint toPoint(PriceBucketView bucket) {
-        // 네이티브 timestamptz Instant에 UTC 오프셋을 다시 붙인다. 쿼리의 두 경계가 모두 UTC라 정확하다.
+        // Instant는 절대 시각이라 UTC로 적어도 같은 순간이다. 하루 버킷은 한국 자정(전날 15:00 UTC)에 시작한다.
         return new PricePoint(bucket.getBucketStart().atOffset(ZoneOffset.UTC),
                 Math.round(bucket.getAvgMinPrice()),
                 (int) bucket.getSampleCount());

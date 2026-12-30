@@ -90,6 +90,36 @@ class DownsamplePricesIT extends PostgresRedisContainers {
         assertThat(body.events()).hasSize(1);
     }
 
+    /**
+     * 30일처럼 긴 기간은 하루씩 묶는데, 하루는 한국 자정에 시작해야 한다. UTC 자정(한국 오전 9시)에 끊으면 다음 날
+     * 새벽 가격이 전날 평균에 섞인다.
+     */
+    @Test
+    void longRangeIsGroupedByKoreanDays() {
+        TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));
+        // 한국 시간 6월 22일 0시(START)부터 30일 동안 한 시간마다 하나씩. 가격은 한국 날짜가 바뀔 때마다 100씩 오른다.
+        List<PriceSnapshot> seed = new ArrayList<>();
+        for (int hour = 0; hour < 30 * 24; hour++) {
+            OffsetDateTime at = START.plusHours(hour);
+            seed.add(new PriceSnapshot(item, at, (hour / 24 + 1) * 100L, at));
+        }
+        priceSnapshotRepository.saveAll(seed);
+
+        ResponseEntity<TimelineResponse> resp = getTimeline(item.getId(), START, START.plusDays(30));
+
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        TimelineResponse body = resp.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.bucketWidth()).isEqualTo("day");
+        assertThat(body.snapshots()).hasSize(30);
+        for (int day = 0; day < 30; day++) {
+            PricePoint point = body.snapshots().get(day);
+            assertThat(point.collectedAt().toInstant()).isEqualTo(START.plusDays(day).toInstant());
+            assertThat(point.minPrice()).isEqualTo((day + 1) * 100L);
+            assertThat(point.sampleCount()).isEqualTo(24);
+        }
+    }
+
     @Test
     void smallRangeReturnsRawPointsNotDownsampled() {
         TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));

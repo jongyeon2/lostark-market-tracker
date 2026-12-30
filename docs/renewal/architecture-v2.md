@@ -33,7 +33,7 @@
 ```
 ┌──────────────── app (스프링 앱 1개) ─────────────────┐
 │ PriceCollector      @Scheduled 10분 (fixedDelay)      │
-│ DetailStatsBackfill 기동 +60s · 매일 04:30            │──┐
+│ DetailStatsBackfill 기동 +60s · 매일 13:30            │──┐
 │ NewsPoller          @Scheduled 6시간                  │  │  로스트아크 API
 │ MarketSearch        사용자 요청 시 (on-demand)          │──┤  (키당 분당 100회)
 │ 조회 API · 관리자 API · 헬스                           │  │
