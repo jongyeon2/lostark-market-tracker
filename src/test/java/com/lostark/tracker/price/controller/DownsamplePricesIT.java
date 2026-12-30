@@ -112,6 +112,45 @@ class DownsamplePricesIT extends PostgresRedisContainers {
         assertThat(body.events()).hasSize(1);
     }
 
+    /** 가격이 비어 있는 기록은 그래프에 그릴 값이 없다. 한 시간이 모두 비었다고 조회 전체가 실패하면 안 된다. */
+    @Test
+    void hourWithoutAnyPriceIsLeftOutOfTheBuckets() {
+        TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));
+        // 0번째 시간은 앞의 30개만 가격이 있고, 1번째 시간은 60개가 모두 비었다. 나머지는 가격이 있다.
+        List<PriceSnapshot> seed = new ArrayList<>();
+        for (int i = 0; i < 600; i++) {
+            OffsetDateTime at = START.plusMinutes(i);
+            boolean blank = i >= 30 && i < 120;
+            seed.add(new PriceSnapshot(item, at, blank ? null : 100L, at));
+        }
+        priceSnapshotRepository.saveAll(seed);
+
+        ResponseEntity<TimelineResponse> resp = getTimeline(item.getId(), START, START.plusHours(10));
+
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(resp.getBody()).isNotNull();
+        assertThat(resp.getBody().downsampled()).isTrue();
+        assertThat(resp.getBody().snapshots()).hasSize(9);
+        assertThat(resp.getBody().snapshots()).extracting(p -> p.collectedAt().toInstant())
+                .doesNotContain(START.plusHours(1).toInstant());
+        // 화면이 표본 수로 하루 평균을 내므로, 가격이 있는 기록만 세야 한다.
+        assertThat(resp.getBody().snapshots().get(0).sampleCount()).isEqualTo(30);
+        assertThat(resp.getBody().snapshots().get(0).minPrice()).isEqualTo(100L);
+    }
+
+    @Test
+    void rawPointsWithoutAPriceAreLeftOut() {
+        TrackedItem item = trackedItemRepository.save(new TrackedItem("1001", "itemA", "50010"));
+        snap(item, START, 100);
+        priceSnapshotRepository.save(new PriceSnapshot(item, START.plusMinutes(1), null, START.plusMinutes(1)));
+        snap(item, START.plusMinutes(2), 300);
+
+        ResponseEntity<TimelineResponse> resp = getTimeline(item.getId(), START, START.plusHours(1));
+
+        assertThat(resp.getBody()).isNotNull();
+        assertThat(resp.getBody().snapshots()).extracting(PricePoint::minPrice).containsExactly(100L, 300L);
+    }
+
     private ResponseEntity<TimelineResponse> getTimeline(long itemId, OffsetDateTime from, OffsetDateTime to) {
         return rest.getForEntity(
                 "/api/items/{id}/prices?from={from}&to={to}", TimelineResponse.class,

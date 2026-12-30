@@ -37,9 +37,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
- * 예약 실행되는 수집 틱(COLL-01/02). {@code fixedDelay}(10분, 이전 틱과 절대 겹치지 않도록 fixedDelay 사용)마다
- * 다음을 수행한다. {@code collection_run}을 RUNNING으로 열고, 틱 전체가 공유하는 정규화된 {@code collected_at}
- * 하나를 계산한다(D-15). {@link ItemFetchService}로 활성 품목 조회를 비동기로 fan-out하고,
+ * 예약 실행되는 수집 틱(COLL-01/02). {@code fixedDelay}(10분, 이전 틱과 절대 겹치지 않도록 fixedDelay 사용)마다,
+ * 그리고 매일 0시 8분에 한 번 더({@link #afterMidnightTick()}) 다음을 수행한다. {@code collection_run}을
+ * RUNNING으로 열고, 틱 전체가 공유하는 정규화된 {@code collected_at} 하나를 계산한다(D-15). {@link ItemFetchService}로 활성 품목 조회를 비동기로 fan-out하고,
  * {@code allOf().get(...)}으로 기다린다. 이때 호출별 타임아웃과 틱 간격보다 짧은 전체 타임아웃을 함께 건다(D-07,
  * 유일한 CRITICAL 실패 모드). 성공한 결과만 스냅샷으로 저장하고(멱등, UNIQUE, D-16), 느리거나 실패한 품목은 실행 건수에
  * 반영한다. 마지막으로 건수와 건수 기반 상태로 실행을 마무리하고(02-03에서 더 세분화), 품목마다 어떻게 끝났는지를
@@ -122,8 +122,24 @@ public class PriceCollector {
     }
 
     /**
+     * 자정 직후에 비는 시세를 한 번 더 받는다. 로스트아크는 자정부터 몇 분 동안 정상 응답(200)에 빈 목록을 준다. 운영 기록
+     * 두 달 치(2026-11~12)를 보면 0시 0~2분의 수집은 한 번도 시세를 받지 못했고, 3~6분은 비거나 일부만 온 날이 있었고,
+     * 7분부터는 전부 왔다. 몇 분씩 이어지므로 {@code RetryPolicy}의 짧은 재시도로는 받을 수 없다.
+     *
+     * <p>7분이 아니라 8분인 이유는, 6분대에 일부만 받은 수집과 1분 넘게 떨어뜨려 API 한도(분당 100회)를 지키기
+     * 위해서다. 예약 작업은 스레드 하나가 차례로 실행하므로 정규 틱과 동시에 돌지 않고, 방금 성공했으면 건너뛴다.
+     *
+     * <p>다음 수집 몫({@code reserveForNextCollection})은 10분 간격을 전제로 하므로 이 수집과 바로 다음 정규 틱에는
+     * 맞지 않는다. 그 직전에 이용자 검색이 몰리면 일부 품목이 호출 제한으로 빠질 수 있고, 다음 틱이 다시 받는다.
+     */
+    @Scheduled(cron = "${collection.after-midnight-cron:0 8 0 * * *}", zone = "Asia/Seoul")
+    public void afterMidnightTick() {
+        scheduledTick();
+    }
+
+    /**
      * 방금 수집했는지 DB의 실행 기록으로 판단한다. 평소 틱은 10분 간격이라 걸리지 않고, 배포로 프로세스가 바뀐 직후의
-     * 첫 틱만 걸린다(이전 프로세스가 막 수집을 끝낸 경우).
+     * 첫 틱(이전 프로세스가 막 수집을 끝낸 경우)과 {@link #afterMidnightTick()} 앞뒤의 틱만 걸린다.
      *
      * <p>일부라도 실패했거나, 중간에 끊겼거나, 품목이 없어 빈손으로 끝난 수집은 데이터가 비어 있으므로 바로 다시
      * 수집한다. 이때는 두 수집이 겹쳐 429가 날 수 있지만 다음 틱에서 회복된다.

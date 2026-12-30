@@ -43,6 +43,7 @@ public class DownsampleService {
                                        List<PriceSnapshot> rawSnapshots) {
         if (rawSnapshots.size() <= TARGET_MAX_POINTS) {
             List<PricePoint> raw = rawSnapshots.stream()
+                    .filter(s -> s.getMinPrice() != null) // 가격 선에 그릴 값이 없다. 버킷 집계도 똑같이 뺀다
                     .map(s -> new PricePoint(s.getCollectedAt(), s.getMinPrice(), null))
                     .toList();
             return new DownsampleResult(false, null, raw);

@@ -10,13 +10,20 @@ import com.lostark.tracker.price.service.LatestPriceCache;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.support.CronExpression;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -85,6 +92,44 @@ class PriceCollectorScheduleTest {
         collector.scheduledTick();
 
         verifyCollected(true);
+    }
+
+    /**
+     * 자정 직후 수집은 매일 한국 시간 0시 8분에 돈다. 서버는 UTC로 돌기 때문에 시간대를 빠뜨리면 아침 9시 8분에
+     * 돌게 된다.
+     */
+    @Test
+    void collectsOnceMoreAtEightPastMidnightInKorea() throws NoSuchMethodException {
+        Scheduled schedule = PriceCollector.class.getMethod("afterMidnightTick").getAnnotation(Scheduled.class);
+        String cron = new StandardEnvironment().resolvePlaceholders(schedule.cron());
+        ZonedDateTime beforeMidnight = ZonedDateTime.parse("2026-12-29T23:54:00+09:00")
+                .withZoneSameInstant(ZoneId.of(schedule.zone()));
+
+        ZonedDateTime next = CronExpression.parse(cron).next(beforeMidnight);
+
+        assertThat(next).isEqualTo(ZonedDateTime.parse("2026-12-30T00:08:00+09:00"));
+        assertThat(CronExpression.parse(cron).next(next)).isEqualTo(ZonedDateTime.parse("2026-12-31T00:08:00+09:00"));
+    }
+
+    /** 자정에 비었거나 일부만 받은 뒤라면 실제로 다시 수집한다. */
+    @ParameterizedTest
+    @ValueSource(strings = {"FAILED", "PARTIAL_SUCCESS"})
+    void theExtraTickCollectsWhenMidnightCameBackEmpty(String status) {
+        givenLatestRun(new CollectionRun(NOW.minusMinutes(5), NOW.minusMinutes(5).plusSeconds(2), 88, 0, 41, status));
+
+        collector.afterMidnightTick();
+
+        verifyCollected(true);
+    }
+
+    /** 정규 수집이 0시 7분대에 성공했으면 같은 시세를 곧바로 또 받지 않는다. */
+    @Test
+    void theExtraTickIsAlsoSkippedRightAfterASuccessfulRun() {
+        givenLatestRun(new CollectionRun(NOW.minusSeconds(32), NOW.minusSeconds(30), 88, 83, 0, "SUCCESS"));
+
+        collector.afterMidnightTick();
+
+        verifyCollected(false);
     }
 
     private void givenLatestRun(CollectionRun run) {
