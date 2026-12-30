@@ -12,10 +12,11 @@ import type { RoleGroup } from '@/features/_shared/roleGroup'
   lucide-react만 쓰고 외부 아이콘 라이브러리는 없다(D-02).
 */
 
-type IconSize = 'md' | 'sm'
+type IconSize = 'lg' | 'md' | 'sm'
 
 // 크기별 고정 치수: 자리 크기, <img> 고유 px, 대체 글리프 크기.
 const SIZE: Record<IconSize, { slot: string; px: number; glyph: string }> = {
+  lg: { slot: 'size-14', px: 56, glyph: 'size-8' },
   md: { slot: 'size-8', px: 32, glyph: 'size-5' },
   sm: { slot: 'size-5', px: 20, glyph: 'size-3' },
 }

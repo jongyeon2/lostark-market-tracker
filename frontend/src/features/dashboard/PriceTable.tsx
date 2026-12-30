@@ -1,12 +1,12 @@
 import { Fragment, useState, type ReactNode } from 'react'
 
-import { labelInCategory, itemLabel, tradeConditionLabel } from '@/features/_shared/itemLabel'
+import { ChangeRate } from '@/features/_shared/ChangeRate'
 import { ItemIcon } from '@/features/_shared/ItemIcon'
+import { labelInCategory, itemLabel, tradeConditionLabel } from '@/features/_shared/itemLabel'
+import type { PriceRow } from '@/features/_shared/priceRows'
 import { formatKstShort } from '@/lib/formatKst'
 import { cn } from '@/lib/utils'
 
-import { ChangeRate } from './ChangeRate'
-import type { PriceRow } from './priceRows'
 import { Sparkline } from './Sparkline'
 
 // 처음에 보여 줄 줄 수. 넓은 화면에서 옆 카드들과 높이가 비슷해지는 개수다.

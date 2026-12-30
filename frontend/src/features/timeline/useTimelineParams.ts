@@ -1,60 +1,62 @@
 import { useSearchParams } from 'react-router-dom'
 
-// 타임라인 상태를 URL에 둔다(D-04). ?item=&from=&to=가 URL에 있어 딥링크와 스크린샷이 그대로
-// 재현된다. Phase-7 D-04에서 미리 적어 둔 내용을 실현한 것이다. 라우터를 아는 코드는 모두 여기에
-// 있어, RangeControls와 TimelineItemTree는 라우터를 모르는 제어 컴포넌트로 남는다. from/to는
-// getTimeline이 바로 쓸 수 있는 ISO-8601 UTC 시점이다(백엔드 PricesController가 ISO.DATE_TIME
-// OffsetDateTime으로 파싱한다).
+import { addDays, kstDateOf } from '@/lib/formatKst'
 
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
+export const PRESET_DAYS = [7, 30, 90] as const
+const DEFAULT_DAYS = 30
+/** 시세가 있는 가장 이른 날. 그 앞은 고를 수 없다. */
+export const FIRST_DAY = '2026-06-27'
 
-export interface TimelineParams {
-  itemId: number | null
+/** 보여 줄 기간. 날짜는 한국 날짜이고 양 끝을 포함한다. */
+export interface TimelineRange {
   from: string
   to: string
-  setItem: (id: number) => void
-  setRange: (fromIso: string, toIso: string) => void
+  /** 7일, 30일, 90일 버튼으로 골랐으면 그 날수. 날짜를 직접 골랐으면 null. */
+  days: number | null
 }
 
-export function useTimelineParams(): TimelineParams {
-  const [searchParams, setSearchParams] = useSearchParams()
+/*
+  고른 품목과 기간을 주소에 둔다. 그래서 주소를 복사하면 같은 화면이 열린다.
+    /timeline?item=12&days=90
+    /timeline?item=12&from=2026-11-01&to=2026-11-30
+  주소는 누구나 고칠 수 있으므로, 읽을 수 없는 값은 최근 30일로 본다.
+*/
+export function useTimelineParams() {
+  const [params, setParams] = useSearchParams()
+  const today = kstDateOf(Date.now())
 
-  const itemRaw = searchParams.get('item')
-  const itemNum = itemRaw ? Number(itemRaw) : NaN
-  const itemId = Number.isNaN(itemNum) ? null : itemNum
-
-  const fromParam = searchParams.get('from')
-  const toParam = searchParams.get('to')
-
-  // D-03: URL에 from이나 to가 없으면 최근 30일을 기본값으로 쓴다. 이 기간은 시드의 8일 구간을
-  // 포함하므로, 시드 데이터로 띄워도 들어가자마자 차트와 데모 마커 2개가 비어 보이지 않는다.
-  // 기본값은 반환만 하고 URL에 미리 쓰지 않는다. from/to는 직접 바꿨을 때만 URL에 들어간다.
-  let from: string
-  let to: string
-  if (fromParam && toParam) {
-    from = fromParam
-    to = toParam
-  } else {
-    const now = Date.now()
-    to = new Date(now).toISOString()
-    from = new Date(now - THIRTY_DAYS_MS).toISOString()
-  }
-
-  // 함수형 갱신으로 기존 params에 합치므로 item/from/to를 각각 따로 공유할 수 있다.
-  const setItem = (id: number) => {
-    setSearchParams((prev) => {
-      prev.set('item', String(id))
+  function update(changes: Record<string, string | null>) {
+    setParams((prev) => {
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === null) prev.delete(key)
+        else prev.set(key, value)
+      }
       return prev
     })
   }
 
-  const setRange = (fromIso: string, toIso: string) => {
-    setSearchParams((prev) => {
-      prev.set('from', fromIso)
-      prev.set('to', toIso)
-      return prev
-    })
+  return {
+    itemId: Number(params.get('item')) || null,
+    range: readRange(params, today),
+    today,
+    setItem: (id: number) => update({ item: String(id) }),
+    setDays: (days: number) => update({ days: String(days), from: null, to: null }),
+    setDates: (from: string, to: string) => update({ days: null, from, to }),
   }
+}
 
-  return { itemId, from, to, setItem, setRange }
+function readRange(params: URLSearchParams, today: string): TimelineRange {
+  const from = readDate(params.get('from'))
+  const to = readDate(params.get('to'))
+  if (from !== null && to !== null && from <= to && from <= today && to >= FIRST_DAY) {
+    return { from: from > FIRST_DAY ? from : FIRST_DAY, to: to < today ? to : today, days: null }
+  }
+  const days = PRESET_DAYS.find((n) => String(n) === params.get('days')) ?? DEFAULT_DAYS
+  return { from: addDays(today, -days), to: today, days }
+}
+
+/** 예전 주소는 날짜 대신 시각(2026-11-01T00:00:00.000Z)을 담고 있어 둘 다 읽는다. */
+function readDate(value: string | null): string | null {
+  const time = value === null ? NaN : Date.parse(value)
+  return Number.isNaN(time) ? null : kstDateOf(time)
 }

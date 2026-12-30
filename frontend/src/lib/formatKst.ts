@@ -53,3 +53,26 @@ export function formatKstDay(value: string | number): string {
 export function toEpochMs(iso: string): number {
   return new Date(iso).getTime()
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const kstDateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' })
+
+/** "2026-12-30"처럼 적은 한국 날짜. 글자 그대로 앞뒤를 비교할 수 있다. */
+export function kstDateOf(value: string | number): string {
+  return kstDateFormatter.format(new Date(value))
+}
+
+/** 한국 날짜가 시작되는 순간(한국 자정)의 epoch ms. */
+export function kstMidnight(date: string): number {
+  return Date.parse(`${date}T00:00:00+09:00`)
+}
+
+/** 한국 날짜에 며칠을 더한다. 한국은 서머타임이 없어 하루가 늘 24시간이다. */
+export function addDays(date: string, days: number): string {
+  return kstDateOf(kstMidnight(date) + days * DAY_MS)
+}
+
+/** 두 한국 날짜 사이의 날수. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((kstMidnight(to) - kstMidnight(from)) / DAY_MS)
+}

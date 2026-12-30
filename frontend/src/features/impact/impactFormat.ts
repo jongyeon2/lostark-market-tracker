@@ -26,7 +26,7 @@ export function changeRateColorClass(rate: number): string {
   return 'text-change-flat' // 보합 = 중립
 }
 
-// 천 단위로 끊은 가격(D-06). LatestPriceCard의 관례를 다시 쓴다.
+// 천 단위로 끊은 가격(D-06).
 export function formatPrice(n: number): string {
   return `${n.toLocaleString('ko-KR')} G`
 }

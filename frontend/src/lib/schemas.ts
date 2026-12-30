@@ -65,19 +65,6 @@ export type TrackedItem = z.infer<typeof trackedItemSchema>
 export const trackedItemsSchema = z.array(trackedItemSchema)
 export type TrackedItems = z.infer<typeof trackedItemsSchema>
 
-// GET /api/items/{id}/latest
-export const latestPriceSchema = z.object({
-  itemId: z.number(),
-  minPrice: z.number(),
-  collectedAt: z.string(),
-  // 캐시 MISS 때 부가 정보를 가격과 함께 캐시에 넣어 두므로, HIT이면 추가 DB 조회 없이
-  // 반환된다(API-02의 DB 조회 0회를 유지한다).
-  iconUrl: z.string().nullable(),
-  itemGroup: z.string().nullable(),
-  roleGroup: roleGroupSchema.nullable(),
-})
-export type LatestPrice = z.infer<typeof latestPriceSchema>
-
 // GET /api/items/summary -> 시세 표의 한 줄에 필요한 값. 가격이 한 번도 없던 품목은 목록에 없다.
 // 모든 값의 기준은 지금이 아니라 collectedAt(그 품목의 마지막 가격을 모은 시각)이다.
 export const priceSummarySchema = z.object({

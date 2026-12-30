@@ -1,251 +1,114 @@
-import { useEffect, useMemo } from 'react'
-import { PackageSearch, TriangleAlert } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { ChevronDown } from 'lucide-react'
 
-import { useCollectionHealth, useItems, useTimeline } from '@/lib/queries'
-import { deriveCollectionEmptyKind } from '@/lib/collectionEmptyState'
-import { ApiError } from '@/lib/api'
-import { sortByRole } from '@/features/_shared/roleGroup'
-import { deriveCategories, filterByCategory, type Category } from '@/features/_shared/categories'
-import { LatestPriceCard } from '@/features/_shared/LatestPriceCard'
-import { useTimelineParams } from '@/features/timeline/useTimelineParams'
-import { TimelineItemTree } from '@/features/timeline/TimelineItemTree'
-import { RangeControls } from '@/features/timeline/RangeControls'
-import { PriceTimelineChart } from '@/features/timeline/PriceTimelineChart'
-import { aggregateDailyAverage } from '@/features/timeline/dailyBuckets'
-import { EventMarkerLegend } from '@/features/timeline/EventMarkerLegend'
-import { DownsampleBadge } from '@/features/timeline/DownsampleBadge'
+import { EmptyState } from '@/components/state/EmptyState'
 import { ErrorState } from '@/components/state/ErrorState'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { TrackedItem } from '@/lib/schemas'
-import { itemLabel } from '@/features/_shared/itemLabel'
+import { categoryIdOf, deriveCategories, firstCategoryId } from '@/features/_shared/categories'
+import { buildPriceRows } from '@/features/_shared/priceRows'
+import { useItems, usePriceSummaries } from '@/lib/queries'
+import { useIsWide } from '@/lib/useIsWide'
+import { cn } from '@/lib/utils'
 
-// 최근 30일 기간을 ISO 시점으로 만든다. 200인데 빈 결과일 때 기간을 되돌리는 버튼이
-// 쓴다(D-03/D-09).
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
-function last30Days(): [string, string] {
-  const now = Date.now()
-  return [new Date(now - THIRTY_DAYS_MS).toISOString(), new Date(now).toISOString()]
-}
-
-/*
-  어느 leaf에도 안 잡히는 물품을 담는 가상 카테고리(ItemPicker에서 계승). 지금은 비어 있지만, 시드가
-  늘어 분류가 밀렸을 때 물품이 조용히 사라지는 대신 여기 뜬다(ICON-07 "누락 0" 보장 승계).
-*/
-const OTHER_CATEGORY_ID = 'other'
+import { ItemPicker } from './ItemPicker'
+import { ItemTimeline } from './ItemTimeline'
+import { useTimelineParams } from './useTimelineParams'
+import { groupByName, variantsOf } from './variants'
 
 /*
-  ChartArea: 차트 영역. 자체 오류 경계에 두어 차트가 실패해도 LatestPriceCard를 가리지 않고, 그
-  반대도 마찬가지다(Phase-7 D-08 / Phase-8 D-07). 모든 결과를 정직하게 알린다(D-09, TIME-05).
-  뭉뚱그린 오류 하나 대신 ApiError.status를 읽어 400(to≤from) / 404(모르는 품목) / 200인데 빈
-  결과(기간에 데이터 없음)에 서로 다른 문구와 각각의 다음 행동을 보여준다.
+  품목 타임라인: 왼쪽에서 품목을 고르고 오른쪽에서 기간별 시세를 본다. 휴대폰에서는 품목 고르기를 접어 두었다가 누르면 편다.
+
+  고른 품목과 기간은 주소에 있다(useTimelineParams). 지금 가격은 홈과 같은 요약(/api/items/summary)을 쓰고, 이를 받지
+  못해도 그래프는 보여 준다.
 */
-function ChartArea({
-  itemId,
-  from,
-  to,
-  onResetRange,
-}: {
-  itemId: number
-  from: string
-  to: string
-  onResetRange: () => void
-}) {
-  const timeline = useTimeline(itemId, from, to)
-  // 17-01(D-04 Timeline): 공유 상태 훅(queryKey를 공유해 캐시가 있으면 다시 요청하지 않는다)이,
-  // 200인데 빈 기간을 '이 품목 시계열 수집 중'(파이프라인이 살아 있음)으로 볼지 데이터 없음으로
-  // 볼지 정한다. 아래의 기간 되돌리기 버튼과 400/404/네트워크 분기는 손대지 않았다(스냅샷이 빈
-  // 경우의 문구만 바꿨다).
-  const { data: health } = useCollectionHealth()
+export function TimelinePage() {
+  const items = useItems()
+  const summaries = usePriceSummaries()
+  const wide = useIsWide()
+  const { itemId, range, today, setItem, setDays, setDates } = useTimelineParams()
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const pickerButtonRef = useRef<HTMLButtonElement>(null)
 
-  if (timeline.status === 'pending') {
-    return (
-      <div className="space-y-3" role="status" aria-busy="true">
-        <Skeleton className="h-[360px] w-full" />
-        <p className="text-muted-foreground text-sm">불러오는 중…</p>
-      </div>
-    )
-  }
+  const rows = useMemo(
+    () => (items.data && !summaries.isPending ? buildPriceRows(items.data, summaries.data ?? []) : []),
+    [items.data, summaries.data, summaries.isPending],
+  )
 
-  if (timeline.status === 'error') {
-    const err = timeline.error
-    const status = err instanceof ApiError ? err.status : null
-    if (status === 400) {
-      return (
-        <Alert variant="destructive" className="max-w-md">
-          <TriangleAlert />
-          <AlertTitle>조회 기간을 다시 확인해 주세요</AlertTitle>
-          <AlertDescription>
-            종료일이 시작일보다 같거나 빠릅니다. 시작일 이후의 종료일을 선택하고 다시 불러오세요.
-          </AlertDescription>
-        </Alert>
-      )
+  if (items.isPending || summaries.isPending) return <PageSkeleton />
+  if (!items.data) return <ErrorState onRetry={() => items.refetch()} />
+  if (rows.length === 0) return <EmptyState />
+
+  // 주소에 품목이 없거나 지금은 모으지 않는 품목이면 첫 분류의 첫 품목을 보여 준다.
+  const categories = deriveCategories(rows.map((r) => r.item))
+  const firstCategory = firstCategoryId(categories)
+  const requested = rows.find((r) => r.item.id === itemId)
+  const selected = requested ?? groupByName(rows.filter((r) => categoryIdOf(r.item) === firstCategory))[0] ?? rows[0]
+
+  const categoryLabel = categories.find((c) => c.id === categoryIdOf(selected.item))?.label ?? '품목'
+
+  function select(id: number) {
+    if (wide || !pickerOpen) {
+      setItem(id)
+      return
     }
-    if (status === 404) {
-      return (
-        <Alert className="max-w-md">
-          <PackageSearch />
-          <AlertTitle>존재하지 않는 품목이에요</AlertTitle>
-          <AlertDescription>
-            선택한 품목을 찾을 수 없습니다. 왼쪽 목록에서 다른 품목을 선택해 주세요.
-          </AlertDescription>
-        </Alert>
-      )
-    }
-    // 네트워크 등 그 밖의 오류. 공용 오류 문구를 그대로 쓴다.
-    return <ErrorState onRetry={() => timeline.refetch()} />
+    // 휴대폰에서는 고르면 목록을 접는다. 누른 줄이 사라지므로 키보드 초점을 여는 버튼으로 옮긴다.
+    flushSync(() => {
+      setItem(id)
+      setPickerOpen(false)
+    })
+    pickerButtonRef.current?.focus()
   }
-
-  const { snapshots, events, backfill } = timeline.data
-
-  // 두 시리즈가 모두 비었을 때만 빈 상태다. 백필만 있는 기간(서버가 꺼져 실시간 스냅샷이 없음)도
-  // 이어지는 일평균 선을 그린다. 이것이 Phase 17.4 백필의 목적이다(D-04).
-  if (snapshots.length === 0 && backfill.length === 0) {
-    // 17-01 D-04 Timeline: 200인데 빈 기간의 문구를 수집 상태에 맞춰 바꾸고, '최근 30일'로 되돌리는
-    // 버튼은 유지한다. 'collecting' → 수집기가 살아 있고 이 품목의 시계열이 아직 쌓이는 중이다.
-    const collecting = deriveCollectionEmptyKind(health) === 'collecting'
-    return (
-      <div className="flex flex-col items-center gap-4 py-16 text-center">
-        <h2 className="text-xl font-semibold">
-          {collecting ? '이 품목 시계열 수집 중' : '이 기간에는 표시할 시세가 없어요'}
-        </h2>
-        <p className="text-muted-foreground max-w-md text-base">
-          {collecting
-            ? '수집기가 이 품목의 시세를 모으는 중입니다. 잠시 후 다시 확인하거나, 아래 "최근 30일"로 기간을 넓혀보세요.'
-            : '선택한 기간에 수집된 가격이 없습니다. 기간을 넓히거나 아래 "최근 30일"을 눌러보세요.'}
-        </p>
-        <Button onClick={onResetRange}>최근 30일 보기</Button>
-      </div>
-    )
-  }
-
-  // 타임라인은 항상 KST 하루에 점 하나를 그린다(일별 평균 최저가, quick 260630-h16). 백엔드의
-  // downsampled/bucketWidth 값은 여기서 쓰지 않는다. 일별로 다시 집계하면 원본이 얼마나 있든 항상
-  // 하루 버킷 평균이므로, 배지와 툴팁을 그에 맞게 고정한다('버킷 평균 · 1일' + 'N개 평균').
-  // 이벤트는 자기 시점을 유지한다.
-  const dailySnapshots = aggregateDailyAverage(snapshots)
 
   return (
-    <div className="space-y-4">
-      {/* 왼쪽은 범례, 오른쪽 위는 다운샘플 배지(09-UI-SPEC Layout). */}
-      <div className="flex items-start justify-between gap-4">
-        <EventMarkerLegend />
-        <DownsampleBadge downsampled bucketWidth="day" />
+    <>
+      <h1 className="sr-only">품목 타임라인</h1>
+      {itemId !== null && !requested && (
+        <p className="bg-muted mb-4 rounded-xl px-4 py-3 text-sm break-keep" role="status">
+          지금은 모으지 않는 품목이라 다른 품목을 보여 드려요.
+        </p>
+      )}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6">
+        <div className="bg-card rounded-2xl border p-3 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
+          {!wide && (
+            <button
+              ref={pickerButtonRef}
+              type="button"
+              aria-expanded={pickerOpen}
+              onClick={() => setPickerOpen(!pickerOpen)}
+              className="focus-visible:ring-ring flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <span className="min-w-0 flex-1 truncate font-semibold">{categoryLabel}</span>
+              <span className="text-primary shrink-0 text-sm font-semibold">{pickerOpen ? '닫기' : '품목 바꾸기'}</span>
+              <ChevronDown className={cn('text-primary size-4 shrink-0', pickerOpen && 'rotate-180')} aria-hidden="true" />
+            </button>
+          )}
+          {(wide || pickerOpen) && (
+            <div className={cn(!wide && 'mt-3')}>
+              <ItemPicker rows={rows} selected={selected} onSelect={select} onCategory={setItem} />
+            </div>
+          )}
+        </div>
+        <ItemTimeline
+          row={selected}
+          variants={variantsOf(rows, selected)}
+          priceFailed={summaries.isError && !summaries.data}
+          range={range}
+          today={today}
+          onSelect={setItem}
+          onDays={setDays}
+          onDates={setDates}
+        />
       </div>
-      <PriceTimelineChart
-        snapshots={dailySnapshots}
-        events={events}
-        downsampled
-        bucketWidth="day"
-        backfill={backfill}
-      />
-    </div>
+    </>
   )
 }
 
-/*
-  TimelinePage: 대표 화면인 타임라인(TIME-01/05). quick-260811: 품목 선택기를 좌측 세로 아코디언
-  트리로 바꿨다(사용자 피드백). 좌(lg) TimelineItemTree — 그룹→리프 카테고리 토글→펼치면 품목
-  목록에서 직접 선택. 우 [기간] + [LatestPriceCard] + [차트](우측 품목 칩은 제거). 모바일은 1열
-  stack(트리 → 차트). 홈의 분류 버튼과 taxonomy(_shared/categories)만 공유하고 컴포넌트는
-  분리한다.
-
-  URL searchParams가 단일 출처(useTimelineParams, D-04). D-06 기본 선택: ?item=이 있으면 그것이
-  우선이고, 없으면 첫 품목(역할군 정렬)이 자동 선택돼 진입 시 빈 '품목을 선택하세요'가 없다. 트리의
-  펼침은 선택 품목의 카테고리를 자동으로 따르므로(TimelineItemTree 참조) 진입·자동선택 후에도 열려
-  있다.
-*/
-export function TimelinePage() {
-  const { itemId, from, to, setItem, setRange } = useTimelineParams()
-  const { status, data } = useItems()
-
-  const sorted = useMemo(() => (data ? sortByRole(data) : []), [data])
-
-  // 카테고리 목록 = 대시보드와 동일한 leaf들 + (있다면) 기타.
-  const categories = useMemo<Category[]>(() => {
-    const leaves = deriveCategories(sorted)
-    const matched = new Set(leaves.flatMap((c) => filterByCategory(sorted, c.id).map((i) => i.id)))
-    const others = sorted.filter((i) => !matched.has(i.id))
-    return others.length > 0
-      ? [...leaves, { id: OTHER_CATEGORY_ID, label: '기타', group: null, count: others.length }]
-      : leaves
-  }, [sorted])
-
-  const itemsOf = useMemo(() => {
-    const matched = new Set(
-      deriveCategories(sorted).flatMap((c) => filterByCategory(sorted, c.id).map((i) => i.id)),
-    )
-    return (categoryId: string): TrackedItem[] =>
-      categoryId === OTHER_CATEGORY_ID
-        ? sorted.filter((i) => !matched.has(i.id))
-        : filterByCategory(sorted, categoryId)
-  }, [sorted])
-
-  // D-06: URL에 ?item=이 없으면 첫 품목(역할군 정렬)을 자동 선택한다. itemId가 정해진 뒤에는 이
-  // 조건 때문에 아무 일도 하지 않는다(그래서 ?item=이 있으면 항상 그것이 우선이고 선택이
-  // 오락가락하지 않는다).
-  useEffect(() => {
-    if (itemId == null && sorted.length > 0) {
-      setItem(sorted[0].id)
-    }
-  }, [itemId, sorted, setItem])
-
-  const selected = sorted.find((i) => i.id === itemId)
-  const displayName = selected ? itemLabel(selected) : ''
-
+function PageSkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-12">
-      {/* 좌(lg)/상단(모바일) — 품목 아코디언 트리. 스크롤해도 따라오는 카드.
-          top-20 = TopNav 높이(h-16) + 여백, self-start라야 셀이 행 높이로 늘지 않아 sticky가 동작한다. */}
-      <div className="lg:sticky lg:top-20 lg:self-start">
-        <div className="lg:bg-card lg:rounded-xl lg:border lg:px-6 lg:py-6 lg:shadow-sm">
-          {/* 선택기 실패가 화면을 비우면 안 된다 — pending/error는 여기서 인라인 처리(ItemPicker 규칙 계승). */}
-          {status === 'pending' ? (
-            <div className="space-y-2" role="status" aria-busy="true">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-4/5" />
-              <Skeleton className="h-8 w-3/5" />
-            </div>
-          ) : status === 'error' || categories.length === 0 ? (
-            <p className="text-muted-foreground text-sm">품목을 불러오지 못했어요</p>
-          ) : (
-            <TimelineItemTree
-              categories={categories}
-              itemsOf={itemsOf}
-              selectedItemId={itemId}
-              onSelectItem={setItem}
-            />
-          )}
-        </div>
-      </div>
-
-      {/* 우 — [기간] + [최신가] + [차트]. 품목 선택은 좌측 트리가 전담(우측 품목 칩 없음). */}
-      <div className="flex min-w-0 flex-col gap-6">
-        <div className="flex flex-wrap items-end gap-4">
-          <RangeControls from={from} to={to} onRangeChange={setRange} />
-        </div>
-
-        {/* 최신가 카드. 선택이 정해진 뒤에만 렌더링한다(자체 AsyncBoundary). */}
-        {itemId != null && (
-          <LatestPriceCard
-            itemId={itemId}
-            displayName={displayName}
-            iconUrl={selected?.iconUrl ?? null}
-            roleGroup={selected?.roleGroup ?? null}
-          />
-        )}
-
-        {/* 차트 영역. 자체 오류 범위를 가지며, 선택이 정해진 뒤에만(itemId != null) 조회한다. */}
-        {itemId != null && (
-          <ChartArea
-            itemId={itemId}
-            from={from}
-            to={to}
-            onResetRange={() => setRange(...last30Days())}
-          />
-        )}
-      </div>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6" role="status" aria-label="불러오는 중">
+      <Skeleton className="h-17 rounded-2xl lg:h-160" />
+      <Skeleton className="h-140 rounded-2xl" />
     </div>
   )
 }

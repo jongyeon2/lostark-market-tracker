@@ -98,10 +98,11 @@
   --change-flat: #56655c; /* 보합 */
 
   /*
-    타임라인 차트 — Recharts가 SVG 속성으로 받는 색. 두 지표를 색으로 구분한다(백필 vs 실측).
+    타임라인 차트의 두 선. 색을 구분하기 어려운 사람에게는 두 색이 비슷해 보일 수 있어, 최저가는 면이 있는 실선으로
+    평균 거래가는 점선으로 그려 모양으로도 구분한다.
   */
-  --chart-min: #2563eb; /* blue-600  — 실측 최저호가 */
-  --chart-backfill: #d97706; /* amber-600 — 일별 평균가 백필 */
+  --chart-min: #15803d; /* 최저가. 강조색과 같다 */
+  --chart-avg: #b45309; /* 평균 거래가 */
 
   /*
     이벤트 종류 색 — 차트의 세로 마커 · 범례 스와치 · 이벤트 배지가 공유한다. 색 단독으로 의미를
@@ -180,8 +181,8 @@
   --change-down: #8ab8ff;
   --change-flat: #a3b0c4;
 
-  --chart-min: #60a5fa; /* blue-400   7.02:1 */
-  --chart-backfill: #fbbf24; /* amber-400 10.69:1 */
+  --chart-min: #4ade80;
+  --chart-avg: #fbbf24;
 
   --event-loa-on: #a78bfa; /* violet-400  6.56:1 */
   --event-major-update: #fb923c; /* orange-400  7.89:1 */
@@ -236,6 +237,8 @@
   --color-change-up: var(--change-up);
   --color-change-down: var(--change-down);
   --color-change-flat: var(--change-flat);
+  --color-chart-min: var(--chart-min);
+  --color-chart-avg: var(--chart-avg);
 
   --font-sans: 'Noto Sans KR Variable', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
 

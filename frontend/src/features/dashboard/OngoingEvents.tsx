@@ -1,8 +1,7 @@
 import { useState } from 'react'
 
+import { koreanDate } from '@/lib/dateText'
 import { useNews } from '@/lib/queries'
-
-import { koreanDate } from './newsDate'
 
 const COLLAPSED_EVENTS = 3
 

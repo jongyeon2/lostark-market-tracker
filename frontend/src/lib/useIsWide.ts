@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-// Tailwind의 lg와 같은 값. 이 폭부터 표 옆에 고른 품목 카드를 둔다.
+// Tailwind의 lg와 같은 값. 이 폭부터 홈은 표 옆에 고른 품목 카드를, 타임라인은 그래프 옆에 품목 목록을 둔다.
 const query = window.matchMedia('(min-width: 64rem)')
 
 function subscribe(onChange: () => void) {
