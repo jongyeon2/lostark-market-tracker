@@ -160,7 +160,8 @@ class EventImpactBackfillAnchorIT extends PostgresRedisContainers {
 
     @Test
     void stillInsufficientWhenOneDayIsMissing() {
-        daily(EVENT_DAY_KST, "45877.9", DailyStatSource.DETAIL_STATS); // 전일 없음
+        daily(EVENT_DAY_KST.minusDays(2), "32000", DailyStatSource.DETAIL_STATS); // 시세는 있었지만
+        daily(EVENT_DAY_KST, "45877.9", DailyStatSource.DETAIL_STATS); // 이벤트 전일만 없음
 
         EventImpactItem item = only(24);
 
@@ -205,14 +206,14 @@ class EventImpactBackfillAnchorIT extends PostgresRedisContainers {
         assertThat(response.totalCount()).isEqualTo(1);
     }
 
-    /** 시작 날짜는 한국 날짜로 센다. 12월 23일 0시 30분(KST)의 이벤트는 UTC로는 22일이지만 첫날에 든다. */
+    /** 시세가 시작된 날의 이벤트까지 빼고 다음 날부터 보여 준다. 날짜는 한국 날짜로 센다. */
     @Test
-    void theFirstDayIsCountedInKorea() {
+    void showsEventsFromTheDayAfterTheFirstPriceInKorea() {
         gameEventRepository.deleteAll();
         gameEventRepository.save(new GameEvent(
-                EventType.GENERAL_PATCH, "첫날 0시 30분", OffsetDateTime.parse("2026-12-22T15:30:00Z"), null));
+                EventType.GENERAL_PATCH, "첫날 23시 59분", OffsetDateTime.parse("2026-12-23T14:59:00Z"), null));
         gameEventRepository.save(new GameEvent(
-                EventType.GENERAL_PATCH, "전날 23시 59분", OffsetDateTime.parse("2026-12-22T14:59:00Z"), null));
+                EventType.GENERAL_PATCH, "다음 날 0시", OffsetDateTime.parse("2026-12-23T15:00:00Z"), null));
         OffsetDateTime firstPriceAt = OffsetDateTime.parse("2026-12-22T16:00:00Z");
         priceSnapshotRepository.save(new PriceSnapshot(
                 trackedItemRepository.findById(itemId).orElseThrow(), firstPriceAt, 900L, firstPriceAt));
@@ -220,7 +221,7 @@ class EventImpactBackfillAnchorIT extends PostgresRedisContainers {
         EventImpactResponse response = all();
 
         assertThat(response.firstDataDate()).isEqualTo(LocalDate.parse("2026-12-23"));
-        assertThat(response.events()).extracting(EventImpactItem::title).containsExactly("첫날 0시 30분");
+        assertThat(response.events()).extracting(EventImpactItem::title).containsExactly("다음 날 0시");
     }
 
     /** 직접 모으기 전의 일별 평균이 있으면 그날부터 센다. */
@@ -233,6 +234,17 @@ class EventImpactBackfillAnchorIT extends PostgresRedisContainers {
 
         assertThat(all().firstDataDate()).isEqualTo(DAY_BEFORE_KST);
         assertThat(all().events()).hasSize(1);
+    }
+
+    /** 가격이 없거나 0인 기록은 시세가 시작된 것으로 보지 않는다. */
+    @Test
+    void recordsWithoutAPriceDoNotStartTheHistory() {
+        TrackedItem item = trackedItemRepository.findById(itemId).orElseThrow();
+        priceSnapshotRepository.save(new PriceSnapshot(item, EVENT_AT.minusDays(2), null, EVENT_AT.minusDays(2)));
+        priceSnapshotRepository.save(new PriceSnapshot(item, EVENT_AT.minusDays(1), 0L, EVENT_AT.minusDays(1)));
+        priceSnapshotRepository.save(new PriceSnapshot(item, EVENT_AT, 900L, EVENT_AT));
+
+        assertThat(all().firstDataDate()).isEqualTo(EVENT_DAY_KST);
     }
 
     @Test

@@ -118,6 +118,20 @@ class PriceSummaryIT extends PostgresRedisContainers {
         assertThat(summary.dayAgoPrice()).isEqualTo(100L);
     }
 
+    /** 가격이 없는 기록만 몇 시간째 쌓여도 마지막 가격을 보여 준다. */
+    @Test
+    void keepsTheLastPriceWhenLaterRecordsHaveNone() {
+        TrackedItem item = saveItem("1001");
+        snap(item, NOW, 110L);
+        snap(item, NOW.plusHours(7), null);
+        snap(item, NOW.plusHours(8), 0L);
+
+        PriceSummaryResponse summary = only();
+
+        assertThat(summary.minPrice()).isEqualTo(110L);
+        assertThat(summary.collectedAt().toInstant()).isEqualTo(NOW.toInstant());
+    }
+
     @Test
     void returnsEveryActiveItemThatHasAPrice() {
         TrackedItem first = saveItem("1001");

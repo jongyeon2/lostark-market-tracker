@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 
@@ -133,6 +134,8 @@ class ItemEnrichmentReadIT extends PostgresRedisContainers {
         assertThat(resp.getBody().iconUrl()).isEqualTo(ICON_URL);
         assertThat(resp.getBody().itemGroup()).isEqualTo(ITEM_GROUP);
         assertThat(resp.getBody().roleGroup()).isEqualTo(ROLE_GROUP);
+        // 시드한 스냅샷의 한국 날짜(UTC로는 6월 21일).
+        assertThat(resp.getBody().firstDataDate()).isEqualTo(LocalDate.parse("2026-06-22"));
         // 시드한 이벤트 없음 -> (null이 아닌) 빈 events 배열을 담은 200(형태 유지).
         assertThat(resp.getBody().events()).isNotNull().isEmpty();
     }

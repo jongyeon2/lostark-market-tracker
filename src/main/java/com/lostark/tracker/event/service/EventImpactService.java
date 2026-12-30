@@ -66,8 +66,9 @@ import java.util.Map;
  * 수집 시작 이전까지 거슬러 올라가는 소스이므로(이 대체가 메우려는 공백이 바로 그 구간이다) {@code pre}와
  * {@code post}를 같은 기준으로 유지할 수 있다.
  *
- * <p><b>시세가 시작되기 전의 이벤트는 뺀다 (2026-12-30).</b> 2부에서 새로 나온 품목은 그 전 이벤트와 비교할 가격이 있을
- * 수 없는데도 모두 "데이터 부족"으로 나와, 수집이 고장 난 것처럼 보였다.
+ * <p><b>시세가 시작된 다음 날의 이벤트부터 보여 준다 (2026-12-30).</b> 2부에서 새로 나온 품목은 그 전 이벤트와 비교할
+ * 가격이 있을 수 없는데도 모두 "데이터 부족"으로 나와, 수집이 고장 난 것처럼 보였다. 첫날의 이벤트도 전날 가격이 없어
+ * 비교할 수 없으므로 함께 뺀다.
  */
 @Service
 public class EventImpactService {
@@ -121,7 +122,7 @@ public class EventImpactService {
         LocalDate firstDataDate = priceSnapshotRepository.findFirstDataDate(itemId).orElse(null);
         OffsetDateTime from = firstDataDate == null
                 ? BEFORE_ANY_EVENT
-                : firstDataDate.atStartOfDay(KST).toOffsetDateTime();
+                : firstDataDate.plusDays(1).atStartOfDay(KST).toOffsetDateTime();
         Page<GameEvent> page = gameEventRepository.findByEventTypeInAndOccurredAtGreaterThanEqual(
                 types, from, PageRequest.of(0, limit, Sort.by(direction, "occurredAt")));
         List<GameEvent> events = page.getContent();

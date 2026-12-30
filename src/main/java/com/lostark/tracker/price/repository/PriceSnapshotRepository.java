@@ -86,14 +86,15 @@ public interface PriceSnapshotRepository extends JpaRepository<PriceSnapshot, Lo
                                                       @Param("lookbackHours") int lookbackHours);
 
     /**
-     * 품목의 시세가 시작된 날짜(한국 시간). 직접 모은 시세와 일별 평균 가운데 더 이른 쪽이다. 둘 다 없으면 비어 있다.
+     * 품목의 시세가 시작된 날짜(한국 시간). 직접 모은 시세와 일별 평균 가운데 더 이른 쪽이다. 가격이 없거나 0인 기록은
+     * 세지 않는다. 둘 다 없으면 비어 있다.
      */
     @Query(value = """
             SELECT least(
                 (SELECT min(stat_date) FROM item_daily_stats WHERE tracked_item_id = :id),
                 (SELECT (min(collected_at) AT TIME ZONE 'Asia/Seoul')::date
                  FROM price_snapshot
-                 WHERE tracked_item_id = :id AND min_price IS NOT NULL))
+                 WHERE tracked_item_id = :id AND min_price > 0))
             """, nativeQuery = true)
     Optional<LocalDate> findFirstDataDate(@Param("id") long trackedItemId);
 }

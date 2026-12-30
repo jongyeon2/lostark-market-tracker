@@ -248,7 +248,7 @@ function ImpactResults({
 
   const { events, totalCount, firstDataDate } = impact.data
 
-  // 새로 나온 품목은 서버가 시세가 시작되기 전의 이벤트를 빼므로 목록이 빌 수 있다. 등록된 이벤트가 없는
+  // 새로 나온 품목은 서버가 시세가 시작된 날까지의 이벤트를 빼므로 목록이 빌 수 있다. 등록된 이벤트가 없는
   // 것과는 다르므로 이유를 따로 말한다.
   if (events.length === 0 && firstDataDate) {
     return (

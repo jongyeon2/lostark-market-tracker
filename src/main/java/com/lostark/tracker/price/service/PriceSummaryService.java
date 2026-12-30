@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
  * 시세 표에 보여 줄 모든 품목의 가격, 24시간 전 대비 변동률, 최근 7일 흐름을 쿼리 한 번으로 만든다.
  *
  * <p><b>왜 24시간 전 가격과 비교하는가.</b> 어제 마지막 가격과 비교하면 자정 직후에는 비교할 시간이 몇 분뿐이라 대부분
- * 0%가 된다. 24시간 전과 비교하면 언제 보아도 하루 동안의 변화다. 흐름의 점도 같은 간격으로 고르므로 선의 마지막
+ * 0%가 된다. 24시간 전과 비교하면 몇 시에 보아도 하루 동안의 변화다. 흐름의 점도 같은 간격으로 고르므로 선의 마지막
  * 구간과 변동률이 서로 어긋나지 않는다.
  *
  * <p>결과를 캐시하지 않는다. 품목마다 인덱스로 한 행씩만 찾아서 시세 200만 건에서도 몇 ms면 끝난다(2026-12-30 측정).
@@ -49,7 +49,7 @@ public class PriceSummaryService {
         return byItem.values().stream().map(PriceSummaryService::toSummary).toList();
     }
 
-    /** @param prices 한 품목의 가격(오래된 순). 마지막이 지금 가격이다. */
+    /** @param prices 한 품목의 가격(오래된 순). 마지막이 가장 최근 가격이다. */
     private static PriceSummaryResponse toSummary(List<DailyPriceView> prices) {
         List<SnapshotPoint> trend = prices.stream().map(SnapshotPoint::from).toList();
         SnapshotPoint latest = trend.getLast();
