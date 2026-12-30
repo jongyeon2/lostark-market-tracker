@@ -35,7 +35,7 @@ public class MarketController {
         this.service = service;
     }
 
-    /** 아바타 직업 드롭다운에 쓰는 플레이 가능 직업 30종. */
+    /** 아바타 화면에서 고르는 직업 이름 전체. */
     @GetMapping("/classes")
     public List<String> classes() {
         return service.getClasses();

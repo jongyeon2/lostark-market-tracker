@@ -1,20 +1,19 @@
 /*
   아바타 직업 선택기의 직업군 분류 + 아이콘 매핑 (단일 출처).
 
-  🔑 왜 하드코딩인가: 로스트아크 공식 API는 `GET /markets/options`에서 **한글 직업명 30개 문자열만**
+  🔑 왜 하드코딩인가: 로스트아크 공식 API는 `GET /markets/options`에서 **한글 직업명 문자열만**
   준다(실측 2026-07-20). 직업군(전사/무도가/…) 분류도, 아이콘 URL도 응답에 없다. 아이템 아이콘은
   API가 iconUrl을 주지만(그래서 GemCard·MarketRow는 데이터에서 파생한다) 직업은 줄 게 없다.
 
   아래 표는 추측이 아니라 **공식 웹사이트 자산에서 추출**했다:
   - 직업군↔클래스: `.../2018/obt/assets/js/pc.js` 의 `{root_ko, root_en, list:[{name_ko, name_en}]}`
   - 아이콘 파일명: `.../2018/obt/assets/css/pc.css` 의 `.icon--*` 배경 이미지 경로
-  추출 결과 30개가 API의 30개와 1:1로 맞았다. 파일명은 규칙적이지 않아서 유추하면 404가 난다 —
+  추출 결과가 API의 직업 31개와 1:1로 맞는다(2026-12-30, 트레이서 추가). 파일명은 규칙적이지 않아서 유추하면 404가 난다 —
   소울이터는 `souleater`(언더바 없음)인데 차원술사는 `dimension_master`(있음)이고,
   가디언나이트의 아이콘 파일은 `dragon_knight.svg`다.
 
   공식 데이터는 성별까지 쪼갠 11개 root(전사(남)/전사(여)/무도가(남)/…)지만, 화면에선 성별을 병합해
-  7그룹으로 둔다. "전사(남)" 4개 + "전사(여)" 2개를 따로 세우면 3열 2줄 블록이 깨지고, 유저가 직업을
-  찾는 단위는 성별이 아니라 전사/무도가다. 그룹 안의 구성원과 순서는 공식 그대로 유지한다.
+  7그룹으로 둔다. 유저가 직업을 찾는 단위는 성별이 아니라 전사/무도가다. 그룹 안의 구성원과 순서는 공식 그대로 유지한다.
 */
 
 export interface ClassEntry {
@@ -63,6 +62,7 @@ const OFFICIAL_GROUPS: readonly { label: string; classes: readonly ClassEntry[] 
       { name: '호크아이', iconSlug: 'hawkeye' },
       { name: '스카우터', iconSlug: 'scouter' },
       { name: '건슬링어', iconSlug: 'gunslinger' },
+      { name: '트레이서', iconSlug: 'tracer' },
     ],
   },
   {
@@ -114,14 +114,14 @@ const CLASS_ICON_BASE = 'https://cdn-lostark.game.onstove.com/2018/obt/assets/im
   저장소일 땐 '보관'이었지만 public은 '타인에게 제공'이 된다 — 그리고 키가 정지되면 사이트가
   통째로 멈춘다. 링크가 깨지는 쪽이 훨씬 가벼운 사고라 트레이드오프가 뒤집혔다.
 
-  깨짐 대비는 `ClassIcon`의 onError 폴백이 받는다(아이콘 자리 24px를 유지해 레이아웃이 안 밀린다).
+  깨짐 대비는 `ClassIcon`의 onError 폴백이 받는다(아이콘 자리를 유지해 레이아웃이 안 밀린다).
 */
 export function classIconUrl(iconSlug: string): string {
   return `${CLASS_ICON_BASE}/${iconSlug}.svg`
 }
 
 /**
- * API가 준 직업 목록을 화면에 그릴 직업군 블록으로 묶는다.
+ * API가 준 직업 목록을 화면에 그릴 직업군으로 묶는다.
  *
  * **API 응답이 단일 출처다.** 위 표에만 있고 API에 없는 직업은 그리지 않는다(서버가 400을 낼 선택지를
  * 보여줄 이유가 없다). 반대로 **API에 새로 등장했는데 표에 없는 직업은 버리지 않고** `기타` 그룹에

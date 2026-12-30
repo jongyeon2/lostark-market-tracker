@@ -8,7 +8,7 @@ import type { MarketSearchItem } from '@/lib/schemas'
 import { gradeBadgeClass } from './grades'
 
 /*
-  거래소 검색 결과 목록 (아바타·모험의 서 공용). 한 행 = [아이콘][이름·등급][최저가·최근거래가].
+  모험의 서 시세 목록. 한 행 = [아이콘][이름·등급][최저가·최근거래가].
   GemCard의 규율을 따른다: 가격이 없으면(즉시구매 매물 없음) 값을 지어내지 않고 "즉시구매 매물 없음"으로
   정직히 표기한다(currentMinPrice=null). 클릭 불가 — 이 품목들은 시계열을 저장하지 않아 열 곳이 없다.
 
@@ -21,17 +21,14 @@ import { gradeBadgeClass } from './grades'
 */
 export function MarketResultList({
   items,
-  // 목록 배치는 호출부가 정한다. 모험의 서는 좁은 1열(max-w-3xl)이라 기본값이 맞고, 아바타는 넓은
-  // 폭을 2열로 쓴다 — 행 자체는 양쪽이 같아야 하므로 컴포넌트를 쪼개는 대신 컨테이너만 열어둔다.
-  className = 'space-y-2',
+  className,
 }: {
   items: MarketSearchItem[]
   className?: string
 }) {
   return (
     <ul className={className}>
-      {/* key에 index를 섞는다 — 같은 id가 한 페이지에 여러 번 올 수 있다(같은 아이템을 서로 다른
-          가격에 여러 명이 등록). id만으로는 React 키가 충돌한다(실측: 아바타 무기에서 동일 id 중복). */}
+      {/* 거래소는 같은 품목을 거래 가능 횟수마다 따로 줄 수 있어 id가 겹칠 수 있다. 그래서 순서를 함께 쓴다. */}
       {items.map((item, i) => (
         <li key={`${item.id}-${i}`}>
           <MarketRow item={item} />

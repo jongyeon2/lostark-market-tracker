@@ -1,10 +1,5 @@
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { ChevronDown } from 'lucide-react'
+
 import type { MarketDir, MarketSort } from '@/lib/api'
 
 /*
@@ -34,17 +29,20 @@ export function SortSelect({
   onChange: (value: SortValue) => void
 }) {
   return (
-    <Select value={value} onValueChange={(v) => onChange(v as SortValue)}>
-      <SelectTrigger className="w-44" aria-label="정렬 기준">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
+    <div className="relative shrink-0">
+      <select
+        aria-label="정렬 기준"
+        value={value}
+        onChange={(e) => onChange(e.target.value as SortValue)}
+        className="bg-card focus-visible:ring-ring h-12 w-full appearance-none rounded-xl border pr-10 pl-4 font-medium outline-none focus-visible:ring-2"
+      >
         {OPTIONS.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
+          <option key={o.value} value={o.value}>
             {o.label}
-          </SelectItem>
+          </option>
         ))}
-      </SelectContent>
-    </Select>
+      </select>
+      <ChevronDown className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2" aria-hidden="true" />
+    </div>
   )
 }

@@ -6,6 +6,8 @@ import com.lostark.tracker.lostark.error.AuthApiException;
 import com.lostark.tracker.lostark.error.NonRetryableApiException;
 import com.lostark.tracker.lostark.error.RateLimitedApiException;
 import com.lostark.tracker.lostark.error.TransientApiException;
+import com.lostark.tracker.market.dto.MarketSearchItem;
+import com.lostark.tracker.market.dto.MarketSearchResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -61,6 +63,31 @@ class LostarkApiClientTest {
         assertThat(res.items().get(0).name()).isEqualTo("수호석 조각");
         assertThat(res.items().get(0).currentMinPrice()).isEqualTo(1L);
         assertThat(res.items().get(0).recentPrice()).isEqualTo(2L);
+        f.server().verify();
+    }
+
+    /** 거래소 화면(아바타)이 쓰는 검색. 같은 아바타가 거래 가능 횟수마다 다른 가격으로 온다(2026-12-30 실제 응답). */
+    @Test
+    void parsesMarketSearchRowsPerTradeRemainCount() {
+        Fixture f = fixture();
+        f.server().expect(requestTo(BASE + "/markets/items"))
+                .andRespond(withSuccess("""
+                        {"PageNo":1,"PageSize":10,"TotalCount":3,
+                         "Items":[{"Id":372099041,"Name":"신비로운 영혼의 꽃","Grade":"전설","Icon":"https://cdn/x.png",
+                                   "BundleCount":1,"TradeRemainCount":2,"YDayAvgPrice":0.0,"RecentPrice":15000,
+                                   "CurrentMinPrice":15000},
+                                  {"Id":372099041,"Name":"신비로운 영혼의 꽃","Grade":"전설","Icon":"https://cdn/x.png",
+                                   "BundleCount":1,"TradeRemainCount":0,"YDayAvgPrice":0.0,"RecentPrice":0,
+                                   "CurrentMinPrice":21000},
+                                  {"Id":210041,"Name":"경계의 미궁 아바타 머리 상자","Grade":"영웅","Icon":"https://cdn/y.png",
+                                   "BundleCount":1,"TradeRemainCount":null,"YDayAvgPrice":19.3,"RecentPrice":19,
+                                   "CurrentMinPrice":19}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        MarketSearchResponse res = f.client().searchMarket("21600", "바드", null, 1, "CURRENT_MIN_PRICE", "ASC");
+
+        assertThat(res.items()).extracting(MarketSearchItem::tradeRemainCount).containsExactly(2, 0, null);
+        assertThat(res.items()).extracting(MarketSearchItem::currentMinPrice).containsExactly(15000L, 21000L, 19L);
         f.server().verify();
     }
 

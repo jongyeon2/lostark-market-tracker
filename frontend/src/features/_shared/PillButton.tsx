@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 
-/** 여러 개 가운데 하나를 고르는 둥근 버튼. 분류와 주문서 등급에 쓴다. */
+/** 여러 개 가운데 하나를 고르는 둥근 버튼. 홈의 분류와 주문서 등급, 아바타의 부위에 쓴다. */
 export function PillButton({
   active,
   onClick,

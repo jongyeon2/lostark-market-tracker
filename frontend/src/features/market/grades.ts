@@ -12,10 +12,10 @@
 */
 
 /*
-  색은 **배지에만** 칠한다(사용자 결정 2026-07-20). 게임은 아이템 이름 자체를 등급색으로 칠하지만,
+  색은 **등급에만** 칠한다(사용자 결정 2026-07-20). 게임은 아이템 이름 자체를 등급색으로 칠하지만,
   그 방식은 검은 배경에 아이템만 떠 있는 화면에서 성립한다. 흰 카드에 이름·등급·최저가·최근가가
   한 줄로 늘어선 우리 행에서는 이름까지 색이 들어가면 행마다 본문 색이 달라져 목록이 산만해진다.
-  등급을 말하는 자리는 어차피 배지 하나이므로 색도 거기 모은다 — 이름은 전부 기본 본문색.
+  등급을 말하는 자리는 어차피 한 곳이므로 색도 거기 모은다 — 이름은 전부 기본 본문색.
 */
 const GRADE_BADGE: Record<string, string> = {
   일반: 'bg-grade-normal/10 text-grade-normal border-grade-normal/20',
@@ -23,6 +23,20 @@ const GRADE_BADGE: Record<string, string> = {
   희귀: 'bg-grade-rare/10 text-grade-rare border-grade-rare/20',
   영웅: 'bg-grade-epic/10 text-grade-epic border-grade-epic/20',
   전설: 'bg-grade-legendary/10 text-grade-legendary border-grade-legendary/20',
+}
+
+/** 배지 없이 등급 글자만 적을 때(아바타 카드)의 색. */
+const GRADE_TEXT: Record<string, string> = {
+  일반: 'text-grade-normal',
+  고급: 'text-grade-uncommon',
+  희귀: 'text-grade-rare',
+  영웅: 'text-grade-epic',
+  전설: 'text-grade-legendary',
+}
+
+/** 등급 글자의 색 클래스. 모르는 등급은 보조 글자색으로 둔다. */
+export function gradeTextClass(grade: string): string {
+  return GRADE_TEXT[grade] ?? 'text-muted-foreground'
 }
 
 /** 등급 배지의 색 클래스, 또는 모르는 등급이면 null(호출부가 기본 outline으로 떨어뜨린다). */

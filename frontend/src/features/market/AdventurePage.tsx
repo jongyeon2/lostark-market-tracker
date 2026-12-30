@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Map as MapIcon, Search } from 'lucide-react'
+import { Map as MapIcon } from 'lucide-react'
 
 import { useAdventure } from '@/lib/queries'
 import { AsyncBoundary } from '@/components/state/AsyncBoundary'
-import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import type { MarketSearchItem } from '@/lib/schemas'
 
 import { MarketResultList } from './MarketResultList'
+import { SearchField } from './SearchField'
 import { SortSelect, parseSortValue, type SortValue } from './SortSelect'
 import { ALL_LABEL, groupByContinent, type ContinentGroup } from './tomes'
 import { useDebouncedValue } from './useDebouncedValue'
@@ -50,7 +50,6 @@ export function AdventurePage() {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <div className="lg:sticky lg:top-20 lg:self-start">
-        {/* 제목·부제 없음 — 사유는 AvatarPage와 동일(사용자 결정 2026-07-20). */}
         {/* 대륙 네비는 목록이 있어야 그릴 수 있다 — 로딩·실패 시엔 우측 boundary만 말하게 두고
             여기선 아무것도 그리지 않는다(빈 카테고리 껍데기가 뜨는 것보다 낫다). */}
         {groups.length > 0 ? (
@@ -60,16 +59,12 @@ export function AdventurePage() {
 
       <div className="min-w-0 space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={selected === ALL_LABEL ? '수집품 이름 검색' : `${selected} 안에서 검색`}
-              className="pl-9"
-              aria-label="수집품 이름 검색"
-            />
-          </div>
+          <SearchField
+            label="수집품 이름 검색"
+            placeholder={selected === ALL_LABEL ? '수집품 이름 검색' : `${selected} 안에서 검색`}
+            value={query}
+            onChange={setQuery}
+          />
           <SortSelect value={sortValue} onChange={setSortValue} />
         </div>
 
