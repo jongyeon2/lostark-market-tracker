@@ -4,6 +4,7 @@ import com.lostark.tracker.event.domain.EventType;
 import com.lostark.tracker.event.domain.GameEvent;
 import com.lostark.tracker.event.dto.AnchorSource;
 import com.lostark.tracker.event.dto.EventImpactItem;
+import com.lostark.tracker.event.dto.EventImpactResponse;
 import com.lostark.tracker.event.repository.GameEventRepository;
 import com.lostark.tracker.item.domain.TrackedItem;
 import com.lostark.tracker.item.repository.TrackedItemRepository;
@@ -82,10 +83,16 @@ class EventImpactBackfillAnchorIT extends PostgresRedisContainers {
       같은 한 건이 나오고, 그래서 이 테스트가 검증하는 성질은 그대로다.
     */
     private EventImpactItem only(int windowHours) {
+        return impact(windowHours).events().get(0);
+    }
+
+    private EventImpactResponse all() {
+        return impact(24);
+    }
+
+    private EventImpactResponse impact(int windowHours) {
         return eventImpactService
-                .eventImpact(itemId, windowHours, EnumSet.allOf(EventType.class), Sort.Direction.DESC, 50)
-                .events()
-                .get(0);
+                .eventImpact(itemId, windowHours, EnumSet.allOf(EventType.class), Sort.Direction.DESC, 50);
     }
 
     @Test
@@ -153,7 +160,8 @@ class EventImpactBackfillAnchorIT extends PostgresRedisContainers {
 
     @Test
     void stillInsufficientWhenOneDayIsMissing() {
-        daily(EVENT_DAY_KST, "45877.9", DailyStatSource.DETAIL_STATS); // 전일 없음
+        daily(EVENT_DAY_KST.minusDays(2), "32000", DailyStatSource.DETAIL_STATS); // 시세는 있었지만
+        daily(EVENT_DAY_KST, "45877.9", DailyStatSource.DETAIL_STATS); // 이벤트 전일만 없음
 
         EventImpactItem item = only(24);
 
@@ -168,6 +176,81 @@ class EventImpactBackfillAnchorIT extends PostgresRedisContainers {
 
         assertThat(item.status()).isEqualTo("insufficient_data");
         assertThat(item.anchorSource()).isNull();
+    }
+
+    /** 평균 0은 거래가 없던 날이다. 넣으면 -100% 폭락으로 보인다. */
+    @Test
+    void zeroAverageOnTheEventDayIsNotAPrice() {
+        daily(DAY_BEFORE_KST, "32628.5", DailyStatSource.DETAIL_STATS);
+        daily(EVENT_DAY_KST, "0", DailyStatSource.DETAIL_STATS);
+
+        EventImpactItem item = only(24);
+
+        assertThat(item.status()).isEqualTo("insufficient_data");
+        assertThat(item.changeRate()).isNull();
+    }
+
+    /** 새로 나온 품목은 그 전 이벤트와 비교할 가격이 있을 수 없다. "데이터 부족"이 아니라 아예 빼야 한다. */
+    @Test
+    void eventsBeforeTheFirstPriceAreLeftOut() {
+        gameEventRepository.save(new GameEvent(
+                EventType.GENERAL_PATCH, "출시 뒤 패치", OffsetDateTime.parse("2026-12-24T01:00:00Z"), null));
+        daily(LocalDate.parse("2026-12-23"), "900", DailyStatSource.DETAIL_STATS);
+        daily(LocalDate.parse("2026-12-24"), "990", DailyStatSource.DETAIL_STATS);
+
+        EventImpactResponse response = all();
+
+        assertThat(response.firstDataDate()).isEqualTo(LocalDate.parse("2026-12-23"));
+        assertThat(response.events()).extracting(EventImpactItem::title).containsExactly("출시 뒤 패치");
+        assertThat(response.events().getFirst().status()).isEqualTo("ok");
+        assertThat(response.totalCount()).isEqualTo(1);
+    }
+
+    /** 시세가 시작된 날의 이벤트까지 빼고 다음 날부터 보여 준다. 날짜는 한국 날짜로 센다. */
+    @Test
+    void showsEventsFromTheDayAfterTheFirstPriceInKorea() {
+        gameEventRepository.deleteAll();
+        gameEventRepository.save(new GameEvent(
+                EventType.GENERAL_PATCH, "첫날 23시 59분", OffsetDateTime.parse("2026-12-23T14:59:00Z"), null));
+        gameEventRepository.save(new GameEvent(
+                EventType.GENERAL_PATCH, "다음 날 0시", OffsetDateTime.parse("2026-12-23T15:00:00Z"), null));
+        OffsetDateTime firstPriceAt = OffsetDateTime.parse("2026-12-22T16:00:00Z");
+        priceSnapshotRepository.save(new PriceSnapshot(
+                trackedItemRepository.findById(itemId).orElseThrow(), firstPriceAt, 900L, firstPriceAt));
+
+        EventImpactResponse response = all();
+
+        assertThat(response.firstDataDate()).isEqualTo(LocalDate.parse("2026-12-23"));
+        assertThat(response.events()).extracting(EventImpactItem::title).containsExactly("다음 날 0시");
+    }
+
+    /** 직접 모으기 전의 일별 평균이 있으면 그날부터 센다. */
+    @Test
+    void dailyAveragesOlderThanSnapshotsDecideTheFirstDay() {
+        daily(DAY_BEFORE_KST, "32628.5", DailyStatSource.DETAIL_STATS);
+        OffsetDateTime laterPriceAt = EVENT_AT.plusDays(2);
+        priceSnapshotRepository.save(new PriceSnapshot(
+                trackedItemRepository.findById(itemId).orElseThrow(), laterPriceAt, 900L, laterPriceAt));
+
+        assertThat(all().firstDataDate()).isEqualTo(DAY_BEFORE_KST);
+        assertThat(all().events()).hasSize(1);
+    }
+
+    /** 가격이 없거나 0인 기록은 시세가 시작된 것으로 보지 않는다. */
+    @Test
+    void recordsWithoutAPriceDoNotStartTheHistory() {
+        TrackedItem item = trackedItemRepository.findById(itemId).orElseThrow();
+        priceSnapshotRepository.save(new PriceSnapshot(item, EVENT_AT.minusDays(2), null, EVENT_AT.minusDays(2)));
+        priceSnapshotRepository.save(new PriceSnapshot(item, EVENT_AT.minusDays(1), 0L, EVENT_AT.minusDays(1)));
+        priceSnapshotRepository.save(new PriceSnapshot(item, EVENT_AT, 900L, EVENT_AT));
+
+        assertThat(all().firstDataDate()).isEqualTo(EVENT_DAY_KST);
+    }
+
+    @Test
+    void anItemThatNeverHadAPriceKeepsItsEvents() {
+        assertThat(all().firstDataDate()).isNull();
+        assertThat(all().events()).hasSize(1);
     }
 
     @Test

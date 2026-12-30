@@ -1,18 +1,16 @@
 package com.lostark.tracker.price.dto;
 
-import com.lostark.tracker.price.domain.PriceSnapshot;
+import com.lostark.tracker.price.repository.DailyPriceView;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 
-/**
- * 가격 선의 한 점: {@code collectedAt}(UTC ISO-8601, D-11) + {@code minPrice}. 타임라인의 {@code snapshots} 배열은
- * 이 점들을 {@code collectedAt} 오름차순으로 담는다(D-04).
- */
+/** 가격 선의 한 점: 모은 시각(UTC)과 그때의 최저가. */
 public record SnapshotPoint(
         OffsetDateTime collectedAt,
         Long minPrice
 ) {
-    public static SnapshotPoint from(PriceSnapshot snapshot) {
-        return new SnapshotPoint(snapshot.getCollectedAt(), snapshot.getMinPrice());
+    public static SnapshotPoint from(DailyPriceView price) {
+        return new SnapshotPoint(price.getCollectedAt().atOffset(ZoneOffset.UTC), price.getMinPrice());
     }
 }

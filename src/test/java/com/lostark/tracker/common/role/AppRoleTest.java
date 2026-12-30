@@ -50,7 +50,7 @@ class AppRoleTest {
         Set<Class<?>> components = componentsFor("api");
 
         assertThat(components).filteredOn(STARTS_WORK).isEmpty();
-        assertThat(components).filteredOn(IS_CONTROLLER).hasSize(10);
+        assertThat(components).filteredOn(IS_CONTROLLER).hasSize(11);
     }
 
     @Test

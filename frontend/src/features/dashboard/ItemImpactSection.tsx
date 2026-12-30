@@ -55,6 +55,12 @@ const SORT_OPTIONS: { value: EventImpactSort; label: string }[] = [
   { value: 'occurred_asc', label: '오래된순' },
 ]
 
+/** "2026-12-23" → "2026년 12월 23일". 이미 한국 날짜라서 시간대를 바꾸지 않는다. */
+function formatKoreanDate(date: string): string {
+  const [year, month, day] = date.split('-').map(Number)
+  return `${year}년 ${month}월 ${day}일`
+}
+
 export function ItemImpactSection({ itemId }: { itemId: number }) {
   const [types, setTypes] = useState<EventType[]>([])
   const [sort, setSort] = useState<EventImpactSort>('occurred_desc')
@@ -240,7 +246,21 @@ function ImpactResults({
     return <ErrorState onRetry={() => impact.refetch()} />
   }
 
-  const { events, totalCount } = impact.data
+  const { events, totalCount, firstDataDate } = impact.data
+
+  // 새로 나온 품목은 서버가 시세가 시작된 날까지의 이벤트를 빼므로 목록이 빌 수 있다. 등록된 이벤트가 없는
+  // 것과는 다르므로 이유를 따로 말한다.
+  if (events.length === 0 && firstDataDate) {
+    return (
+      <div className="flex flex-col items-center gap-4 py-16 text-center">
+        <h2 className="text-xl font-semibold">비교할 이벤트가 아직 없어요</h2>
+        <p className="text-muted-foreground max-w-md text-base">
+          이 품목은 {formatKoreanDate(firstDataDate)}부터 시세가 있어요. 그 뒤에 일어난 이벤트가 없거나, 고른
+          종류에 맞는 이벤트가 없습니다.
+        </p>
+      </div>
+    )
+  }
 
   // D-11 / 17-01 D-04 Impact: 200 + 빈 events(등록된 이벤트가 없거나, 고른 종류에 맞는 이벤트가
   // 없음). 행 단위의 insufficient_data와는 다르다(그쪽은 EventImpactTable/Cards가 처리하며 손대지

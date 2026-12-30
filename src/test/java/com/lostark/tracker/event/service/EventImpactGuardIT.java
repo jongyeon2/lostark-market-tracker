@@ -81,7 +81,8 @@ class EventImpactGuardIT extends PostgresRedisContainers {
     void postOnlyWindowIsInsufficientWithNullPreAnchor() {
         TrackedItem item = saveItem();
         saveEvent(E);
-        saveSnap(item, E.plusMinutes(10), 1200L); // post만 있음. E 시점이나 이전에는 없음
+        saveSnap(item, E.minusDays(3), 900L);     // 전부터 시세가 있던 품목이지만 기간 밖이라 기준점이 아니다
+        saveSnap(item, E.plusMinutes(10), 1200L); // 기간 안에는 post만 있음
 
         EventImpactItem event = single(item);
 
