@@ -8,8 +8,7 @@ import java.time.Instant;
  * {@link PriceSnapshotRepository#aggregateByBucket}의 (따옴표로 감싼) 컬럼 별칭과 일치한다.
  *
  * <p>Hibernate가 네이티브 {@code timestamptz} 컬럼을 {@code Instant}로 반환하므로 {@code bucketStart}의 타입은
- * {@link Instant}이고, 서비스가 UTC 오프셋을 다시 붙인다. 바인딩하는 두 시각이 모두 UTC라 정확하다(9시간 오차 방지,
- * D-11).
+ * {@link Instant}이고, 서비스가 UTC 오프셋을 붙인다. {@code Instant}는 절대 시각이라 어느 시간대로 적어도 같은 순간이다.
  */
 public interface PriceBucketView {
 

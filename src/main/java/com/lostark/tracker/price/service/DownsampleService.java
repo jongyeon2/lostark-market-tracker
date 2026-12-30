@@ -67,7 +67,7 @@ public class DownsampleService {
     }
 
     private static PricePoint toPoint(PriceBucketView bucket) {
-        // 네이티브 timestamptz Instant에 UTC 오프셋을 다시 붙인다. 쿼리의 두 경계가 모두 UTC라 정확하다.
+        // Instant는 절대 시각이라 UTC로 적어도 같은 순간이다. 하루 버킷은 한국 자정(전날 15:00 UTC)에 시작한다.
         return new PricePoint(bucket.getBucketStart().atOffset(ZoneOffset.UTC),
                 Math.round(bucket.getAvgMinPrice()),
                 (int) bucket.getSampleCount());
