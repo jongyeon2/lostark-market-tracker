@@ -263,21 +263,6 @@
     scrollbar-gutter: stable;
   }
 
-  /*
-    큰 모니터에서는 글자와 간격을 함께 키운다. 거의 모든 치수가 rem이라 기준 글자 크기만 바꾸면 비율이 유지된다.
-    1920px 화면은 1.125배, 2560px 화면은 1.25배다. %로 적어 브라우저의 글자 크기 설정도 따른다.
-  */
-  @media (min-width: 1800px) {
-    html {
-      font-size: 112.5%;
-    }
-  }
-  @media (min-width: 2400px) {
-    html {
-      font-size: 125%;
-    }
-  }
-
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
@@ -300,6 +285,7 @@
   @media (width >= 80rem) {
     --side: 6.25rem;
   }
+  /* 2560px 모니터에서는 양옆이 많이 비므로 본문을 조금 더 넓게 쓴다. */
   @media (width >= 2400px) {
     --max: 92rem;
   }
