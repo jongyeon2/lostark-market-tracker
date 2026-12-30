@@ -79,8 +79,8 @@
     - 나머지는 같은 색상 계열을 어둡게 낮춰 흰 배경 대비를 확보했다. 전부 #FFFFFF·#F8FAFC 양쪽에서
       본문 대비 ≥ 4.79:1 (AA) — 실측값은 아래 주석.
 
-    초록은 강조색(--primary)과 같은 값이다. 이 색들은 **거래소 검색 결과 행(아바타·모험의 서)에서만** 쓰이는데,
-    그 행은 누를 수 없고 등락 글자도 없어서 다른 뜻과 섞이지 않는다. 다른 화면으로 넓히지 않는다.
+    초록은 강조색(--primary)과 같은 값이다. 이 색들은 **아바타와 모험의 서의 등급 글자에만** 쓰는데,
+    두 화면에는 등락 글자가 없어서 다른 뜻과 섞이지 않는다. 다른 화면으로 넓히지 않는다.
   */
   --grade-normal: #475569; /* slate-600  — 일반   (게임 흰색 대체) 7.24:1 */
   --grade-uncommon: #15803d; /* green-700  — 고급              4.79:1 */
@@ -226,7 +226,7 @@
   --color-role-support: var(--role-support);
   --color-role-material: var(--role-material);
 
-  /* 등급 유틸 (text-grade-epic / bg-grade-rare/10 …) — 거래소 검색 결과 행 전용 */
+  /* 등급 글자색 (text-grade-epic …) — 아바타와 모험의 서 전용 */
   --color-grade-normal: var(--grade-normal);
   --color-grade-uncommon: var(--grade-uncommon);
   --color-grade-rare: var(--grade-rare);

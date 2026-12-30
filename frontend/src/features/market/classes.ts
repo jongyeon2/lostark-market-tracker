@@ -3,7 +3,7 @@
 
   🔑 왜 하드코딩인가: 로스트아크 공식 API는 `GET /markets/options`에서 **한글 직업명 문자열만**
   준다(실측 2026-07-20). 직업군(전사/무도가/…) 분류도, 아이콘 URL도 응답에 없다. 아이템 아이콘은
-  API가 iconUrl을 주지만(그래서 GemCard·MarketRow는 데이터에서 파생한다) 직업은 줄 게 없다.
+  API가 iconUrl을 주지만(그래서 아이템 그림은 응답의 주소를 쓴다) 직업은 줄 게 없다.
 
   아래 표는 추측이 아니라 **공식 웹사이트 자산에서 추출**했다:
   - 직업군↔클래스: `.../2018/obt/assets/js/pc.js` 의 `{root_ko, root_en, list:[{name_ko, name_en}]}`

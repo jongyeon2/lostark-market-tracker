@@ -5,6 +5,7 @@ import { changeRateColorClass } from '@/features/impact/impactFormat'
 import type { MarketSearchItem } from '@/lib/schemas'
 import { cn } from '@/lib/utils'
 
+import { GoldPrice } from './GoldPrice'
 import { gradeTextClass } from './grades'
 
 /** 아바타 하나. 넓은 화면에서는 그림 아래에, 휴대폰에서는 그림 옆에 이름과 가격을 놓는다. */
@@ -26,11 +27,7 @@ export function AvatarCard({ item }: { item: MarketSearchItem }) {
           {item.currentMinPrice === null ? (
             <p className="font-semibold">즉시 구매 매물 없음</p>
           ) : (
-            <p className="flex items-center gap-1.5 text-xl font-bold tabular-nums">
-              <span className="size-4 shrink-0 rounded-full border-2 border-amber-600 bg-amber-400" aria-hidden="true" />
-              {item.currentMinPrice.toLocaleString('ko-KR')}
-              <span className="sr-only">골드</span>
-            </p>
+            <GoldPrice value={item.currentMinPrice} />
           )}
           <RecentPrice price={item.currentMinPrice} recent={item.recentPrice} />
         </div>

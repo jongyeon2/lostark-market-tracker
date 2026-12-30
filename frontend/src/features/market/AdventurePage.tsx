@@ -1,181 +1,207 @@
-import { useMemo, useState } from 'react'
-import { Map as MapIcon } from 'lucide-react'
+import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
+import { EmptyState } from '@/components/state/EmptyState'
+import { ErrorState } from '@/components/state/ErrorState'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAdventure } from '@/lib/queries'
-import { AsyncBoundary } from '@/components/state/AsyncBoundary'
-import { cn } from '@/lib/utils'
 import type { MarketSearchItem } from '@/lib/schemas'
+import { cn } from '@/lib/utils'
 
-import { MarketResultList } from './MarketResultList'
+import { ContinentPicker } from './ContinentPicker'
 import { SearchField } from './SearchField'
 import { SortSelect, parseSortValue, type SortValue } from './SortSelect'
-import { ALL_LABEL, groupByContinent, type ContinentGroup } from './tomes'
-import { useDebouncedValue } from './useDebouncedValue'
+import { TomeRow } from './TomeRow'
+import { ALL_LABEL, groupByContinent } from './tomes'
+import { useCollected } from './useCollected'
 
 /*
-  모험의 서 실시간 시세 — 대륙별 조회. 모험의 서는 대륙마다 달성도를 채우는 수집품 묶음이라,
-  "이름으로 찾기"가 아니라 "루테란 서부를 채우려면 뭐가 얼마인지"가 실제 질문이다. 그래서 좌측에
-  대시보드와 같은 카테고리 네비(대륙 20개 + 전체)를 두고 고른 대륙의 7개만 보여준다.
+  모험의 서: 대륙마다 수집품을 채우는 책이다. 대륙을 고르면 수집품의 1개 가격을 보여 주고, 다 모은 것은 체크해 둔다.
 
-  🔑 서버가 한 번에 전량(~140)을 준다. 대륙 필터·이름 검색·정렬이 **전부 이 140행 위 로컬 연산**이라
-  대륙을 아무리 눌러도 네트워크 요청이 0이고 페이지네이션도 없다. 대륙 매핑을 서버가 아니라 여기
-  두는 이유와 그 매핑의 출처·검증은 tomes.ts 주석에 있다.
-
-  저장하지 않는 온디맨드 조회라 차트·이벤트 영향은 없고 현재 시세만 보여준다.
+  서버가 수집품 140종을 한 번에 준다. 대륙을 바꾸거나 검색하고 정렬하는 일은 모두 화면에서 하므로 요청을 더 보내지
+  않는다. 수집품마다 필요한 개수가 다르고 거래소는 그 개수를 알려 주지 않으므로 드는 비용의 합계는 적지 않는다.
 */
 export function AdventurePage() {
-  const { status, data, refetch } = useAdventure()
-  const [continent, setContinent] = useState(ALL_LABEL)
-  const [query, setQuery] = useState('')
-  const [sortValue, setSortValue] = useState<SortValue>('min_price:asc')
-  const debouncedQuery = useDebouncedValue(query)
-  const { sort, dir } = parseSortValue(sortValue)
-
-  const items = useMemo(() => data?.items ?? [], [data])
-  const groups = useMemo(() => groupByContinent(items), [items])
-
-  /*
-    선택 대륙이 사라지면(표 갱신·데이터 변화) 전체로 되돌린다. useEffect로 동기화하지 않고 매 렌더
-    유효값을 파생하는 건 대시보드 selectedId와 같은 이유 — 죽은 선택이 남을 수 없다.
-  */
-  const selected = groups.some((g) => g.name === continent) ? continent : ALL_LABEL
-  const scope = selected === ALL_LABEL ? items : (groups.find((g) => g.name === selected)?.items ?? [])
-
-  const visible = useMemo(() => {
-    const q = debouncedQuery.trim()
-    const filtered = q === '' ? scope : scope.filter((i) => i.name.includes(q))
-    return [...filtered].sort(compareBy(sort, dir))
-  }, [scope, debouncedQuery, sort, dir])
-
+  const { data, status, refetch } = useAdventure()
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-      <div className="lg:sticky lg:top-20 lg:self-start">
-        {/* 대륙 네비는 목록이 있어야 그릴 수 있다 — 로딩·실패 시엔 우측 boundary만 말하게 두고
-            여기선 아무것도 그리지 않는다(빈 카테고리 껍데기가 뜨는 것보다 낫다). */}
-        {groups.length > 0 ? (
-          <ContinentNav groups={groups} total={items.length} selected={selected} onSelect={setContinent} />
-        ) : null}
-      </div>
-
-      <div className="min-w-0 space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <SearchField
-            label="수집품 이름 검색"
-            placeholder={selected === ALL_LABEL ? '수집품 이름 검색' : `${selected} 안에서 검색`}
-            value={query}
-            onChange={setQuery}
-          />
-          <SortSelect value={sortValue} onChange={setSortValue} />
-        </div>
-
-        <AsyncBoundary
-          status={status}
-          isEmpty={visible.length === 0}
-          onRetry={() => refetch()}
-          emptyHeading="결과가 없어요"
-          emptyBody="다른 대륙이나 이름으로 찾아보세요."
-        >
-          <MarketResultList items={visible} className="grid grid-cols-1 gap-2 xl:grid-cols-2" />
-        </AsyncBoundary>
-      </div>
+    <div className="flex flex-col gap-5 md:gap-6">
+      {data ? (
+        <Tomes items={data.items} />
+      ) : (
+        <>
+          <Title />
+          {status === 'error' ? (
+            <ErrorState onRetry={() => refetch()} message="거래소에서 수집품을 받지 못했어요. 잠시 뒤에 다시 불러와 주세요." />
+          ) : (
+            <ListSkeleton />
+          )}
+        </>
+      )}
     </div>
   )
 }
 
-/*
-  가격 정렬. 🔑 가격이 없는 행(즉시구매 매물 없음, null)은 방향과 무관하게 **항상 뒤로** 보낸다.
-  null을 0으로 취급하면 낮은가격순에서 "제일 싼 물건"으로 맨 위에 올라오는데, 그건 값이 없다는
-  사실을 0원이라고 지어내는 것이다(MarketResultList가 null을 "매물 없음"으로 정직히 쓰는 규율).
-*/
-function compareBy(sort: 'min_price' | 'recent_price', dir: 'asc' | 'desc') {
-  const pick = (i: MarketSearchItem) =>
-    sort === 'min_price' ? i.currentMinPrice : i.recentPrice
+function Title({ saveFailed = false }: { saveFailed?: boolean }) {
+  return (
+    <div>
+      <h1 className="text-2xl font-bold md:text-3xl">모험의 서 수집품</h1>
+      <p className="text-muted-foreground mt-1 break-keep">
+        가격은 1개 기준이에요.{' '}
+        {saveFailed
+          ? '이 브라우저는 저장이 막혀 있어, 체크한 것이 다른 화면으로 가면 사라져요.'
+          : '다 모은 수집품을 체크해 두면 이 브라우저에 저장돼요.'}
+      </p>
+    </div>
+  )
+}
+
+function Tomes({ items }: { items: MarketSearchItem[] }) {
+  const [params, setParams] = useSearchParams()
+  const { collected, mark, saveFailed } = useCollected()
+  const [query, setQuery] = useState('')
+  const [sortValue, setSortValue] = useState<SortValue>('min_price:asc')
+
+  const all = { name: ALL_LABEL, items }
+  const groups = [all, ...groupByContinent(items)]
+  // 고른 대륙은 주소에 둔다(/adventure?continent=유디아). 없거나 모르는 이름이면 전체를 보여 준다.
+  const selected = groups.find((g) => g.name === params.get('continent')) ?? all
+
+  /*
+    "안 모은 것만"을 켠 순간에 이미 모은 것을 적어 두고 그것만 숨긴다. 지금 모은 것을 모두 숨기면 체크하자마자 줄이
+    사라져, 잘못 눌렀을 때 되돌릴 수 없고 다음에 누를 줄도 위로 밀린다. 대륙을 옮기면 다시 적는다.
+  */
+  const [hidden, setHidden] = useState<ReadonlySet<number> | null>(null)
+  const [seen, setSeen] = useState(selected.name)
+  if (selected.name !== seen) {
+    setSeen(selected.name)
+    if (hidden) setHidden(collected)
+  }
+
+  const isDone = (item: MarketSearchItem) => collected.has(item.id)
+  const progress = groups.map((g) => ({ name: g.name, done: g.items.filter(isDone).length, total: g.items.length }))
+  const done = selected.items.filter(isDone).length
+  const total = selected.items.length
+  const q = query.trim()
+  const found = selected.items.filter((item) => item.name.includes(q))
+  const visible = found.filter((item) => !(hidden?.has(item.id) && isDone(item))).sort(byPrice(sortValue))
+
+  /** 보여 줄 줄이 없는 까닭. 모아서 숨긴 것과 다른 대륙에 있는 것을 "없다"고 하지 않는다. */
+  function emptyText() {
+    if (q === '') return `${selected.name} 수집품을 모두 모았어요.`
+    if (found.length > 0) return `‘${q}’에 맞는 수집품은 이미 모았어요.`
+    if (items.some((item) => item.name.includes(q))) return `‘${q}’에 맞는 수집품은 다른 대륙에 있어요. 전체에서 찾아보세요.`
+    return `‘${q}’에 맞는 수집품이 없어요. 이름의 일부만 입력해 보세요.`
+  }
+
+  function setDone(ids: number[], next: boolean) {
+    mark(ids, next)
+    // 체크를 풀면 숨길 것에서도 뺀다. 남겨 두면 다시 체크하는 순간 사라진다.
+    if (!next && hidden) setHidden(new Set([...hidden].filter((id) => !ids.includes(id))))
+  }
+
+  function select(name: string) {
+    if (name === selected.name) return
+    setParams(name === ALL_LABEL ? {} : { continent: name })
+  }
+
+  if (items.length === 0) return <EmptyState />
+
+  return (
+    <>
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <Title saveFailed={saveFailed} />
+        <div className="md:w-80 lg:w-105">
+          <p className="flex items-baseline justify-between gap-3" aria-live="polite" aria-atomic="true">
+            <span className="font-semibold">{selected.name}</span>
+            <span className="tabular-nums">
+              <span className="text-primary text-xl font-bold">{done}</span> / {total}종 모음
+            </span>
+          </p>
+          <div className="bg-muted mt-2 h-2.5 overflow-hidden rounded-full" aria-hidden="true">
+            <div className="bg-primary h-full rounded-full" style={{ width: `${(done / total) * 100}%` }} />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6">
+        <ContinentPicker continents={progress} selected={selected.name} onSelect={select} />
+
+        <section className="flex min-w-0 flex-col gap-4" aria-label={`${selected.name} 수집품`}>
+          <div className="flex flex-wrap gap-2 md:gap-3">
+            <div className="flex w-full sm:w-auto sm:flex-1">
+              <SearchField
+                label="수집품 이름 검색"
+                placeholder={selected === all ? '수집품 이름 검색' : `${selected.name} 안에서 검색`}
+                value={query}
+                onChange={setQuery}
+              />
+            </div>
+            {selected !== all && (
+              <ToolButton active={done === total} onClick={() => setDone(selected.items.map((i) => i.id), done < total)}>
+                모두 모음
+              </ToolButton>
+            )}
+            <ToolButton active={hidden !== null} onClick={() => setHidden(hidden ? null : collected)}>
+              안 모은 것만
+            </ToolButton>
+            <SortSelect value={sortValue} onChange={setSortValue} />
+          </div>
+
+          <p role="status" className="sr-only">
+            {visible.length === 0 ? emptyText() : `${visible.length}종 표시`}
+          </p>
+          {visible.length === 0 ? (
+            <p className="text-muted-foreground py-16 text-center break-keep">{emptyText()}</p>
+          ) : (
+            <ul className="grid gap-3 xl:grid-cols-2">
+              {visible.map((item) => (
+                <TomeRow key={item.id} item={item} collected={isDone(item)} onChange={(next) => setDone([item.id], next)} />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </>
+  )
+}
+
+function ToolButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'focus-visible:ring-ring focus-visible:ring-offset-background h-12 shrink-0 rounded-xl px-4 max-sm:grow font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none',
+        active ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-border',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** 가격순. 가격이 없는 것(null, 최근 거래가 0)은 어느 방향이든 맨 뒤에 둔다. 0골드로 보면 가장 싼 물건이 된다. */
+function byPrice(sortValue: SortValue) {
+  const { sort, dir } = parseSortValue(sortValue)
+  const priceOf = (item: MarketSearchItem) => (sort === 'min_price' ? item.currentMinPrice : item.recentPrice) || null
   return (a: MarketSearchItem, b: MarketSearchItem) => {
-    const x = pick(a)
-    const y = pick(b)
-    if (x === null && y === null) return a.name.localeCompare(b.name, 'ko-KR')
-    if (x === null) return 1
-    if (y === null) return -1
+    const x = priceOf(a)
+    const y = priceOf(b)
+    if (x === null || y === null) return Number(x === null) - Number(y === null)
     return dir === 'asc' ? x - y : y - x
   }
 }
 
-/*
-  대륙 네비 — 화면 폭에 따라 두 모습: lg 흰 카드 안 세로 목록 / 모바일 가로 스크롤 칩.
-  상위 그룹은 `대륙` 하나뿐이라 지도 글리프를 단다(재료의 Hammer·보석의 Gem 선례 — 그룹 구성원이
-  공유하는 게임 아이콘이 없을 땐 그린 글리프를 쓴다).
-
-  활성 상태는 색만이 아니라 배경+굵기+aria-current로도 표시한다(색 하나에 의존 금지).
-*/
-function ContinentNav({
-  groups,
-  total,
-  selected,
-  onSelect,
-}: {
-  groups: ContinentGroup[]
-  total: number
-  selected: string
-  onSelect: (name: string) => void
-}) {
-  const leaves = [{ name: ALL_LABEL, count: total }, ...groups.map((g) => ({ name: g.name, count: g.items.length }))]
+function ListSkeleton() {
   return (
-    <nav aria-label="대륙">
-      <div className="lg:bg-card lg:rounded-xl lg:border lg:px-4 lg:py-4 lg:shadow-sm">
-        <h2 className="text-muted-foreground mb-2 hidden items-center gap-1.5 text-xs font-semibold lg:flex">
-          <MapIcon className="size-4 shrink-0" aria-hidden="true" />
-          대륙
-        </h2>
-        <ul className="hidden gap-0.5 lg:block">
-          {leaves.map((leaf) => (
-            <li key={leaf.name}>
-              <ContinentButton leaf={leaf} active={leaf.name === selected} onSelect={onSelect} full />
-            </li>
-          ))}
-        </ul>
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 lg:hidden">
-          {leaves.map((leaf) => (
-            <ContinentButton key={leaf.name} leaf={leaf} active={leaf.name === selected} onSelect={onSelect} />
-          ))}
-        </div>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6" role="status" aria-label="불러오는 중">
+      <Skeleton className="h-12 rounded-2xl lg:h-160" />
+      <div className="grid content-start gap-3 xl:grid-cols-2">
+        {Array.from({ length: 14 }, (_, i) => (
+          <Skeleton key={i} className="h-19 rounded-2xl" />
+        ))}
       </div>
-    </nav>
-  )
-}
-
-function ContinentButton({
-  leaf,
-  active,
-  onSelect,
-  full = false,
-}: {
-  leaf: { name: string; count: number }
-  active: boolean
-  onSelect: (name: string) => void
-  full?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      aria-current={active ? 'true' : undefined}
-      onClick={() => onSelect(leaf.name)}
-      className={cn(
-        'focus-visible:ring-ring rounded-md text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none',
-        full
-          ? 'flex w-full items-center justify-between gap-2 border-l-2 px-2 py-1.5 text-left'
-          : 'shrink-0 rounded-full px-3 py-1.5',
-        active
-          ? full
-            ? 'border-primary text-primary bg-muted font-semibold'
-            : 'bg-primary text-primary-foreground font-medium'
-          : full
-            ? 'text-foreground hover:bg-muted/60 border-transparent font-medium'
-            : 'bg-muted text-foreground font-medium',
-      )}
-    >
-      <span className="truncate">{leaf.name}</span>
-      {/* 개수는 데스크톱 목록에서만 — 칩에 붙이면 가로 폭만 먹고 스크롤을 늘린다. */}
-      {full ? <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{leaf.count}</span> : null}
-    </button>
+    </div>
   )
 }
