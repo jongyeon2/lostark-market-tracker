@@ -65,7 +65,7 @@ export function PriceTimelineChart({
   const rows: ChartRow[] = prices.map((p, i) => ({
     ...p,
     t: kstMidnight(p.day),
-    minAlone: p.min !== null && !prices[i - 1]?.min && !prices[i + 1]?.min,
+    minAlone: p.min !== null && prices[i - 1]?.min == null && prices[i + 1]?.min == null,
     // 평균 거래가는 빈 날을 건너 이어 그리므로, 값이 하나뿐일 때만 혼자 남는다.
     avgAlone: p.avg !== null && avgDays === 1,
   }))
@@ -171,8 +171,8 @@ function EventLines({ events }: { events: EventPoint[] }) {
     )
     .map((event) => {
       const x = Number(scale(kstMidnight(kstDateOf(event.occurredAt))))
-      // 차트가 처음 그려지는 순간에는 가로축의 범위가 아직 정해지지 않아 위치를 알 수 없다.
-      if (!Number.isFinite(x)) return null
+      // 처음 그려지거나 기간이 바뀌는 순간에는 가로축이 아직 맞지 않아, 위치가 없거나 그래프 밖으로 나온다.
+      if (!(x >= plot.x - 1 && x <= right + 1)) return null
       const text = EVENT_MARKERS[event.eventType].koLabel
       const width = (text.length * 0.75 + 1.1) * rem
       const left = Math.min(Math.max(x - width / 2, 0), right + 16 - width)

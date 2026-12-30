@@ -116,7 +116,7 @@ function DateInput({
       value={draft ?? value}
       min={FIRST_DAY}
       max={max}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => setDraft(e.target.value === value ? null : e.target.value)}
       onBlur={leave}
       className="bg-card focus-visible:ring-ring h-10 min-w-0 flex-1 rounded-lg border px-2 tabular-nums outline-none focus-visible:ring-2"
     />
