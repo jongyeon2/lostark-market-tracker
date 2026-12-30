@@ -35,11 +35,14 @@ public interface PriceSnapshotRepository extends JpaRepository<PriceSnapshot, Lo
      * 고르는 화이트리스트 값({@code 'hour'}/{@code 'day'}, D-09)이며 클라이언트 입력이 아니므로, 파라미터로
      * 바인딩해도 인젝션 여지가 없다. 읽기 전용이며 Phase 2의 삽입 경로는 건드리지 않는다. 가격이 없는 스냅샷은 뺀다.
      * 넣으면 전부 빈 버킷의 평균이 null이 되어 조회가 실패한다.
+     *
+     * <p>하루는 한국 자정에 시작한다. 시간대를 적지 않으면 PostgreSQL이 접속의 시간대(운영은 UTC)로 끊어, 한국 오전
+     * 9시부터 다음 날 오전 9시까지가 하루가 된다.
      */
     @Query(value = """
-            SELECT date_trunc(:unit, collected_at) AS "bucketStart",
-                   avg(min_price)                  AS "avgMinPrice",
-                   count(*)                        AS "sampleCount"
+            SELECT date_trunc(:unit, collected_at, 'Asia/Seoul') AS "bucketStart",
+                   avg(min_price)                                AS "avgMinPrice",
+                   count(*)                                      AS "sampleCount"
             FROM price_snapshot
             WHERE tracked_item_id = :id AND collected_at BETWEEN :from AND :to
               AND min_price IS NOT NULL

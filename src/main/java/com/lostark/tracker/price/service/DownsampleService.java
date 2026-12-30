@@ -59,7 +59,7 @@ public class DownsampleService {
 
     /**
      * 기간(시간 단위)이 목표 점 수 이내이면 시간 버킷, 아니면 일 버킷. 목표가 약 500이면 약 21일을 넘을 때 "day"로
-     * 바뀌므로 30일 범위는 일 단위로 묶인다.
+     * 바뀌므로 30일 범위는 일 단위(한국 날짜)로 묶인다.
      */
     private String chooseBucketUnit(OffsetDateTime from, OffsetDateTime to) {
         long spanHours = Duration.between(from, to).toHours();

@@ -50,6 +50,9 @@ tasks.named('test') {
     if (apiVer?.trim()) {
         systemProperty 'api.version', apiVer.trim()
     }
+    // 운영 서버와 CI는 UTC인데 개발 컴퓨터는 한국 시간이다. PostgreSQL 접속도 JVM의 시간대를 따르므로, 맞춰 두지
+    // 않으면 날짜를 잘못 끊는 버그가 개발 컴퓨터에서만 보이지 않는다.
+    systemProperty 'user.timezone', 'UTC'
 }
 
 tasks.named('bootRun') {
