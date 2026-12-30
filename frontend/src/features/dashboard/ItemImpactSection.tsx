@@ -6,7 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EVENT_MARKERS } from '@/features/_shared/eventMarkers'
-import { itemLabel } from '@/features/_shared/itemLabel'
+import { itemLabel, tradeConditionLabel } from '@/features/_shared/itemLabel'
 import { CorrelationBanner } from '@/features/impact/CorrelationBanner'
 import { EventImpactCards } from '@/features/impact/EventImpactCards'
 import { EventImpactTable } from '@/features/impact/EventImpactTable'
@@ -52,6 +52,7 @@ function formatKoreanDate(date: string): string {
 
 export function ItemImpactSection({ item, onClose }: { item: TrackedItem; onClose: () => void }) {
   const itemId = item.id
+  const condition = tradeConditionLabel(item.tradeRemainCount)
   const [types, setTypes] = useState<EventType[]>([])
   const [sort, setSort] = useState<EventImpactSort>('occurred_desc')
   const [limit, setLimit] = useState(INITIAL_LIMIT)
@@ -83,7 +84,12 @@ export function ItemImpactSection({ item, onClose }: { item: TrackedItem; onClos
   return (
     <section className="bg-card space-y-4 rounded-2xl border p-4 md:p-6">
       <div className="flex items-start justify-between gap-3">
-        <h2 className="text-lg font-bold break-keep md:text-xl">{itemLabel(item)} 이벤트 전후 변화</h2>
+        <div>
+          <h2 className="text-lg font-bold break-keep md:text-xl">
+            {itemLabel({ ...item, tradeRemainCount: null })} 이벤트 전후 변화
+          </h2>
+          {condition !== null && <p className="text-muted-foreground mt-0.5 text-sm">{condition}</p>}
+        </div>
         <Button variant="ghost" size="sm" onClick={onClose}>
           닫기
         </Button>

@@ -1,8 +1,8 @@
-import type { PriceRow } from '@/features/_shared/priceRows'
+import type { PriceRow } from './priceRows'
 
 /*
-  주문서와 에스더의 기운은 이름이 같고 거래 조건만 다른 품목이 여러 개 있다. 목록에서는 이름 하나로 묶고, 거래 조건은 고른
-  뒤에 버튼으로 바꾼다.
+  주문서와 에스더의 기운은 이름이 같고 거래 조건만 다른 품목이 여러 개 있다. 타임라인의 목록에서는 이름 하나로 묶고,
+  고른 뒤에 버튼으로 거래 조건을 바꾼다. 홈의 고른 품목 카드에도 같은 버튼이 있다.
 */
 export function variantsOf(rows: readonly PriceRow[], row: PriceRow): PriceRow[] {
   if (row.item.tradeRemainCount === null) return [row]

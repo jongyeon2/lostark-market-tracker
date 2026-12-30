@@ -6,6 +6,7 @@ import { categoryIdOf, deriveCategories, firstCategoryId } from '@/features/_sha
 import { PillButton } from '@/features/_shared/PillButton'
 import { buildPriceRows, byPriceDesc, latestCollectedAt, searchRows } from '@/features/_shared/priceRows'
 import { defaultGrade, fitsGrid, SCROLL_CATEGORY_ID, scrollGrades, scrollsOfGrade } from '@/features/_shared/scrollGrid'
+import { variantsOf } from '@/features/_shared/variants'
 import { formatKstShort } from '@/lib/formatKst'
 import { useItems, usePriceSummaries } from '@/lib/queries'
 import { useIsWide } from '@/lib/useIsWide'
@@ -34,6 +35,8 @@ export function DashboardPage() {
   const [pickedCategory, setPickedCategory] = useState<string | null>(null)
   const [pickedGrade, setPickedGrade] = useState<number | null>(null)
   const [pickedItemId, setPickedItemId] = useState<number | null>(null)
+  // 카드의 버튼으로 바꾼 거래 조건. 바꾸지 않았으면 null이고, 표에서 누른 품목을 그대로 보여 준다.
+  const [pickedVariantId, setPickedVariantId] = useState<number | null>(null)
   // 휴대폰에서 고른 줄 아래에 내용을 펼쳤는지. 넓은 화면에서는 옆 카드가 늘 보이므로 쓰지 않는다.
   const [detailOpen, setDetailOpen] = useState(false)
   const [impactOpen, setImpactOpen] = useState(false)
@@ -58,10 +61,18 @@ export function DashboardPage() {
     ? scrollsOfGrade(inCategory, grade)
     : [...(searching ? searchRows(rows, query) : inCategory)].sort(byPriceDesc)
   // 고른 것이 없거나 목록에서 사라졌으면 첫 줄을 보여 준다.
-  const selected = visible.find((r) => r.item.id === pickedItemId) ?? visible[0] ?? null
+  const pickedRow = visible.find((r) => r.item.id === pickedItemId) ?? visible[0] ?? null
+  // 거래 조건은 모든 품목에서 찾는다. "거래 불가"로 검색한 목록에는 다른 조건이 없다.
+  const variants = pickedRow ? variantsOf(rows, pickedRow) : []
+  const selected = variants.find((r) => r.item.id === pickedVariantId) ?? pickedRow
 
-  // 휴대폰에서는 줄을 눌러 펼쳤을 때만 고른 표시를 한다. 펼친 것이 없는데 첫 줄이 칠해져 있으면 이유를 알 수 없다.
-  const markedId = selected && (wide || detailOpen) ? selected.item.id : null
+  /*
+    표에서 칠할 품목. 휴대폰에서는 줄을 눌러 펼쳤을 때만 칠한다. 펼친 것이 없는데 첫 줄이 칠해져 있으면 이유를 알 수 없다.
+    휴대폰의 한 줄 표는 누른 줄 아래에 카드가 붙어 있으므로, 거래 조건을 바꿔도 그 줄에 둔다. 옮기면 누르던 버튼이
+    다른 줄 아래로 달아난다.
+  */
+  const marked = wide || showGrid ? selected : pickedRow
+  const markedId = marked && (wide || detailOpen) ? marked.item.id : null
 
   const title = searching ? `검색 결과 ${visible.length}개` : `${categories.find((c) => c.id === categoryId)?.label ?? ''} 시세`
   const collectedAt = latestCollectedAt(visible)
@@ -69,6 +80,7 @@ export function DashboardPage() {
   /** 보는 목록이 바뀌면 고른 품목과 그 아래 펼친 것을 함께 정리한다. */
   function resetSelection() {
     setPickedItemId(null)
+    setPickedVariantId(null)
     setDetailOpen(false)
     setImpactOpen(false)
   }
@@ -96,8 +108,10 @@ export function DashboardPage() {
   function pickItem(id: number, line?: HTMLElement) {
     const before = line?.getBoundingClientRect().top ?? 0
     flushSync(() => {
-      setDetailOpen(wide || id !== selected?.item.id || !detailOpen)
+      setDetailOpen(wide || id !== markedId)
       setPickedItemId(id)
+      // 칠한 줄을 다시 눌러 접을 때는 둔다. 비우면 아래에 열어 둔 이벤트 구역이 다른 거래 조건으로 바뀐다.
+      if (id !== markedId) setPickedVariantId(null)
     })
     if (line && !wide) window.scrollBy(0, line.getBoundingClientRect().top - before)
   }
@@ -122,8 +136,10 @@ export function DashboardPage() {
     else titleRef.current?.focus()
   }
 
-  const detail =
-    !wide && detailOpen && selected ? <SelectedItemCard row={selected} onShowImpact={showImpact} /> : null
+  const card = selected && (
+    <SelectedItemCard row={selected} variants={variants} onVariant={setPickedVariantId} onShowImpact={showImpact} />
+  )
+  const detail = !wide && detailOpen ? card : null
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
@@ -193,7 +209,7 @@ export function DashboardPage() {
         {wide ? (
           // 표를 모두 펼쳐 아래쪽 줄을 골라도 카드가 보이도록 따라 내려온다.
           <div className="sticky top-20 space-y-6">
-            {selected && <SelectedItemCard row={selected} onShowImpact={showImpact} />}
+            {card}
             <NoticeCard />
           </div>
         ) : (
