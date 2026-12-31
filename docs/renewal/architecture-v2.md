@@ -201,6 +201,25 @@
   - `postgres`와 `redis` 이미지는 배포할 때 받지 않는다. 새 패치가 나온 날의 화면 배포가 DB를 재시작시키지 않게 하기 위해서다. 올릴 때는 직접 한다(런북 §10).
   - 이미지를 매번 새로 만들지 않으므로, 베이스 이미지의 보안 패치는 그쪽 파일이 바뀔 때 함께 들어간다.
 
+### D7. 이벤트 자동 등록 — 주간 업데이트 공지
+- **결정:**
+  - worker가 한 시간마다 공식 공지 목록을 훑어, 주간 업데이트 공지("○월 ○일(수) 업데이트 내역 안내", "정기 점검 완료 안내") 중 아직 없는 것을 게임 이벤트로 등록한다(`UpdateEventRegistrar`).
+  - 종류와 이름은 공지 본문으로 정한다(`UpdateNoticeClassifier`). 공지가 새로 나온 것을 "○○ 추가"라는 한 줄 제목으로 알리므로 제목 줄만 본다. API는 공지의 제목과 주소만 주므로 본문은 공식 홈페이지에서 읽는다.
+  - 공지 주소를 `game_event.source_url`(V15)에 남겨 같은 공지를 두 번 등록하지 않는다. 관리자가 그날의 패치를 이미 등록했으면 건너뛴다.
+  - 한 번 등록한 이벤트는 다시 건드리지 않는다. 종류가 틀리면 관리자가 고치고, 고친 내용은 그대로 남는다.
+  - 본문을 읽지 못하면 한 시간마다 다시 시도하고, 공지가 올라온 지 하루가 지나도 못 읽으면 일반 패치로 등록한 뒤 경고 로그를 남긴다. 날짜는 공지 목록에 있으므로 맞다.
+- **이유:**
+  - 손으로 등록하니 빠졌다. 2026년 12월의 수요일 다섯 번 중 세 번(9일, 16일, 30일)이 비어 있었다.
+  - 규칙은 2025-07-30부터 2026-12-30까지의 주간 공지 75개로 만들었다. 직접 등록해 둔 23개(2026-07-08 이후)와 종류가 모두 같았다.
+- **기각한 대안:**
+  - (a) 제목만 보고 모두 일반 패치로 등록: 이벤트 전후의 가격 변화를 종류별로 볼 수 없다.
+  - (b) 수요일 10시에 한 번만 확인: 점검이 길어지거나 그때 서버가 꺼져 있으면 그 주가 빠진다.
+- **남는 한계:**
+  - 규칙을 만든 공지로 규칙을 확인했다. 공지를 쓰는 방식이 바뀌면 틀릴 수 있고, 대규모 업데이트는 예가 하나뿐이다.
+  - 여러 가지가 같은 날 나오면 하나만 등록한다. 신규 클래스, 레이드, 밸런스 패치 순으로 고른다.
+  - 로아ON과 시즌 종료는 주간 공지에 나오지 않아 직접 등록한다.
+  - 자동으로 등록한 이벤트를 지우면 다음 확인 때 다시 등록된다.
+
 ---
 
 ## 5. 패키지 구조 (② 개편 목표)
@@ -232,14 +251,14 @@ com.lostark.tracker
 │   └── config/       CollectionConfig, MonitoringConfig
 ├── event/         게임 이벤트 · 이벤트 영향
 │   ├── controller/   EventImpactController, admin/AdminEventController
-│   ├── service/      EventImpactService, AdminEventService
+│   ├── service/      EventImpactService, AdminEventService, UpdateEventRegistrar · UpdateNoticeClassifier(D7)
 │   ├── repository/   GameEventRepository
 │   ├── domain/       GameEvent, EventType
 │   └── dto/          EventPoint, EventImpactItem, EventImpactResponse, EnrichedEventImpactResponse,
 │                     GameEventRequest, GameEventResponse, AnchorSource
 ├── coupon/        controller(CouponController, admin/AdminCouponController) · service(AdminCouponService)
 │                  · repository(CouponRepository) · domain(Coupon) · dto(CouponRequest, CouponResponse)
-├── news/          controller(NewsController) · service(NewsService, NewsPoller) · client(LostarkNewsClient) · dto(NewsDtos)
+├── news/          controller(NewsController) · service(NewsService, NewsPoller) · client(LostarkNewsClient, NoticePageClient(D7)) · dto(NewsDtos)
 ├── market/        거래소 실시간 검색 — controller(MarketController) · service(MarketSearchService)
 │                  · dto(MarketOptionsResponse, MarketSearchItem, MarketSearchResponse)
 ├── lostark/       외부 API 연동 (도메인 아님)

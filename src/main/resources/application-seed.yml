@@ -10,3 +10,6 @@ collection:
   initial-delay-ms: 3600000
   after-midnight-cron: "-"
 
+# 합성 이벤트에 실제 공지로 만든 이벤트가 섞이지 않게 한다.
+event:
+  auto-register-cron: "-"

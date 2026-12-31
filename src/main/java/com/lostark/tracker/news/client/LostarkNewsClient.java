@@ -30,8 +30,9 @@ import java.util.List;
  * camelCase다.
  *
  * <p>이벤트는 종료임박순({@code endDate} 오름차순), 공지는 최신순({@code date} 내림차순)으로 반환하고 각각
- * {@link #MAX_ITEMS}개로 제한한다(D-04). HTTP·파싱 실패는 {@link com.lostark.tracker.news.service.NewsService}로
- * 전파되고, 그쪽이 마지막 캐시를 유지한다(D-07). 가격이나 키 데이터는 읽거나 기록하지 않는다(D-06). 모르는 추가
+ * {@link #MAX_ITEMS}개로 제한한다(D-04). 이벤트 자동 등록에는 자르지 않은 목록({@link #fetchAllNotices()})을 준다.
+ * HTTP·파싱 실패는 부른 쪽으로 전파된다. {@link com.lostark.tracker.news.service.NewsService}는 이때 마지막 캐시를
+ * 유지한다(D-07). 가격이나 키 데이터는 읽거나 기록하지 않는다(D-06). 모르는 추가
  * 필드(예: {@code RewardDate})는 무시하므로 스키마에 필드가 늘어도 조회 경로가 깨지지 않는다.
  */
 @Component
@@ -88,14 +89,18 @@ public class LostarkNewsClient {
                 .toList();
     }
 
-    /** GET {@code /news/notices} -> 공지 최신순(date 내림차순), 최대 {@link #MAX_ITEMS}개. */
+    /** 공지 최신순(date 내림차순), 최대 {@link #MAX_ITEMS}개. */
     public List<NewsNotice> fetchNotices() {
-        List<NewsNotice> notices = readArray("/news/notices", new TypeReference<List<NewsNotice>>() {
-        });
-        return notices.stream()
+        return fetchAllNotices().stream()
                 .sorted(Comparator.comparing(NewsNotice::date, Comparator.nullsLast(Comparator.naturalOrder())).reversed())
                 .limit(MAX_ITEMS)
                 .toList();
+    }
+
+    /** GET {@code /news/notices} -> API가 주는 공지 전부(최근 석 달 치). */
+    public List<NewsNotice> fetchAllNotices() {
+        return readArray("/news/notices", new TypeReference<List<NewsNotice>>() {
+        });
     }
 
     /**
