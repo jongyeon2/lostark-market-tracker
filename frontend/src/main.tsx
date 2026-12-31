@@ -11,6 +11,9 @@ import { TimelinePage } from '@/features/timeline/TimelinePage'
 import { AvatarPage } from '@/features/market/AvatarPage'
 import { AdventurePage } from '@/features/market/AdventurePage'
 import { AdminRoute } from '@/features/admin/AdminRoute'
+import { CouponPage } from '@/features/admin/CouponPage'
+import { EventPage } from '@/features/admin/EventPage'
+import { StatusPage } from '@/features/admin/StatusPage'
 import './index.css'
 
 /*
@@ -36,9 +39,18 @@ const router = createBrowserRouter([
       { path: 'gems', element: <Navigate to="/dashboard" replace /> },
     ],
   },
-  // 관리자 콘솔(D-04): 형제 최상위 라우트다. 공개 TopNav가 없는 별도 셸이며 URL을 직접 입력해야만
-  // 들어간다. 위의 공개 화면 가지와는 서로 영향을 주지 않는다.
-  { path: '/admin', element: <AdminRoute /> },
+  // 관리자 화면. 공개 화면과 틀이 다르고, 주소를 직접 입력해야 들어간다. 공개 도메인에서는 Caddy가 /admin과 그 아래를
+  // 모두 404로 막는다.
+  {
+    path: '/admin',
+    element: <AdminRoute />,
+    errorElement: <RootErrorBoundary />,
+    children: [
+      { index: true, element: <StatusPage /> },
+      { path: 'coupons', element: <CouponPage /> },
+      { path: 'events', element: <EventPage /> },
+    ],
+  },
 ])
 
 createRoot(document.getElementById('root')!).render(

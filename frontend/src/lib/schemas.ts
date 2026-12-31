@@ -32,17 +32,41 @@ export type EventType = z.infer<typeof eventTypeSchema>
 export const roleGroupSchema = z.enum(['DEALER', 'SUPPORT', 'MATERIAL'])
 export type RoleGroup = z.infer<typeof roleGroupSchema>
 
-// GET /api/health/collection
-export const collectionHealthSchema = z.object({
-  lastRunAt: z.string().nullable(),
-  startedAt: z.string().nullable(),
-  itemsAttempted: z.number(),
-  itemsSucceeded: z.number(),
-  itemsFailed: z.number(),
-  status: z.string(), // NO_RUNS | RUNNING | SUCCESS | PARTIAL_SUCCESS | FAILED
-  summaryMessage: z.string().nullable(), // AUTH_ERROR | RATE_LIMITED | null
+// ---- 관리자 화면의 현황 ----
+
+// GET /api/admin/collection/runs: 최근 24시간에 끝난 수집(오래된 순). noListing은 매물이 없던 품목 수로 실패가 아니다.
+export const collectionRunSchema = z.object({
+  startedAt: z.string(),
+  status: z.string(),
+  succeeded: z.number(),
+  noListing: z.number(),
+  failed: z.number(),
+  reason: z.string().nullable(), // AUTH_ERROR | RATE_LIMITED | null
 })
-export type CollectionHealth = z.infer<typeof collectionHealthSchema>
+export type CollectionRun = z.infer<typeof collectionRunSchema>
+
+// GET /api/admin/collection/missing-prices: collectedAt에 한 수집에서 시세를 받지 못한 품목. 오류가 먼저 온다.
+export const missingPriceSchema = z.object({
+  itemId: z.number(),
+  name: z.string(),
+  tradeRemainCount: z.number().nullable(),
+  reason: z.string(), // NO_LISTING이면 매물이 없을 뿐이고 나머지는 오류다
+  lastPricedAt: z.string().nullable(),
+})
+export type MissingPrice = z.infer<typeof missingPriceSchema>
+export const missingPricesSchema = z.object({
+  collectedAt: z.string().nullable(),
+  items: z.array(missingPriceSchema),
+})
+export type MissingPrices = z.infer<typeof missingPricesSchema>
+
+// GET /api/admin/visits: 최근 14일. date는 한국 날짜 "YYYY-MM-DD"이고, 아무도 오지 않은 날은 빠진다.
+export const dailyVisitSchema = z.object({ date: z.string(), visitors: z.number() })
+export type DailyVisit = z.infer<typeof dailyVisitSchema>
+
+// GET /api/admin/events/auto-registration: 공지 목록을 마지막으로 읽은 시각. 기록이 없으면 null.
+export const autoRegistrationSchema = z.object({ lastCheckedAt: z.string().nullable() })
+export type AutoRegistration = z.infer<typeof autoRegistrationSchema>
 
 // GET /api/items  ->  배열
 export const trackedItemSchema = z.object({
@@ -179,6 +203,7 @@ export const gameEventResponseSchema = z.object({
   title: z.string(),
   occurredAt: z.string(),
   description: z.string().nullable(),
+  sourceUrl: z.string().nullable(), // 자동으로 등록한 이벤트가 읽은 공지. 직접 등록했으면 null
   createdAt: z.string(),
   updatedAt: z.string(),
 })
