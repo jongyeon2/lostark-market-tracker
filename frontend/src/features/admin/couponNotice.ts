@@ -5,6 +5,8 @@ export type NoticeCoupon = { code: string; startsAt: string; expiresAt: string }
 const QUOTED_CODE = /['‘"“「]([^'‘’"“”「」\s]{2,30})['’"”」]\s*쿠폰/
 // "쿠폰 번호: ABCD-1234(계정당 1회)"
 const LABELED_CODE = /쿠폰\s*(?:번호|코드)\s*[:：]\s*['‘"“]?([A-Za-z0-9가-힣-]{2,30})/
+// 안내 글 없이 코드만 붙여 넣은 것. 따옴표까지 함께 복사했을 수도 있다.
+const ONLY_CODE = /^\s*['‘"“「]?([A-Za-z0-9가-힣-]{2,30})['’"”」]?\s*$/
 // "2026-11-06(금) ~ 2027-03-17(수) 정기점검 전 까지". 끝나는 해는 적지 않을 때도 있다.
 const PERIOD =
   /(20\d{2})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})[^~\n]*~\s*(?:(20\d{2})\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})/
@@ -14,6 +16,8 @@ const PERIOD_WITHIN_LINES = 3
 
 /** 공식 쿠폰 안내 글에서 쿠폰을 찾는다. 기간을 못 찾으면 잘못 채우지 않고 빈칸으로 둔다. */
 export function findCoupons(notice: string): NoticeCoupon[] {
+  const onlyCode = notice.match(ONLY_CODE)?.[1]
+  if (onlyCode !== undefined) return [{ code: onlyCode, startsAt: '', expiresAt: '' }]
   const lines = notice.split('\n').filter((line) => line.trim() !== '')
   const coupons: NoticeCoupon[] = []
   lines.forEach((line, index) => {

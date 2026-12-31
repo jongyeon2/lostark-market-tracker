@@ -50,7 +50,7 @@ export function RunHistoryCard({ runs, now }: { runs: CollectionRun[]; now: numb
       <BarPicker
         count={bars.length}
         selected={selected}
-        onSelect={(index) => setPickedAt(bars[index].at)}
+        onSelect={(index) => setPickedAt(index === null ? null : bars[index].at)}
         label="최근 24시간 수집 기록"
         valueText={bars[selected].text}
         className="mt-5 h-14"

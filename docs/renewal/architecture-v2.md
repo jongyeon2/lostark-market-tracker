@@ -145,7 +145,7 @@
     - 명단에만 있으면 insert한다.
     - 둘 다 있으면 메타를 갱신하고 `active=true`로 둔다. 뺐던 품목을 다시 넣으면 같은 행이 켜져 시세가 이어진다.
     - 명단에 없으면 `active=false`로 둔다. 행과 시세는 지우지 않는다(1부 품목도 이 상태로 보관).
-  - 관리자 화면의 품목 등록, 중단, 재활성(`POST`, `DELETE /api/admin/items`)을 없앤다. 이벤트와 쿠폰 관리는 그대로 둔다.
+  - 관리자 화면의 품목 등록, 중단, 재활성과 목록(`/api/admin/items`)을 없앤다. 이벤트와 쿠폰 관리는 그대로 둔다.
   - 안전장치 두 개: ① 명단이 비었거나 한 줄이라도 잘못되면 아무것도 바꾸지 않는다. ② 한 번에 `catalog.max-deactivations`(10)개보다 많이 멈추게 되면 적용하지 않는다. 두 경우 모두 오류 로그를 남기고, 수집은 DB에 있는 품목으로 계속한다.
   - 처음 배포할 때는 `catalog.apply=false`로 비교만 했다. 2026-12-29 운영 로그에서 바뀔 것이 0건임을 확인하고 켰다.
 - **이유:**
@@ -243,8 +243,8 @@
 ```
 com.lostark.tracker
 ├── item/          수집 대상(카탈로그)
-│   ├── controller/   ItemController, admin/AdminItemController
-│   ├── service/      AdminItemService, CatalogReconciler · WatchlistCatalog · CatalogItem(D4)
+│   ├── controller/   ItemController
+│   ├── service/      CatalogReconciler · WatchlistCatalog · CatalogItem(D4)
 │   ├── repository/   TrackedItemRepository
 │   ├── domain/       TrackedItem
 │   └── dto/          TrackedItemResponse

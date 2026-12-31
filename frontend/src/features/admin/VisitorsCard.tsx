@@ -23,7 +23,7 @@ export function VisitorsCard({ days }: { days: VisitorDay[] }) {
       <BarPicker
         count={days.length}
         selected={selected}
-        onSelect={(index) => setPickedDate(days[index].date)}
+        onSelect={(index) => setPickedDate(index === null ? null : days[index].date)}
         label="최근 14일 방문자"
         valueText={text}
         className="mt-5 h-44 border-b"

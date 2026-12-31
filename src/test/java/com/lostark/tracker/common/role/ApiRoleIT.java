@@ -28,7 +28,7 @@ class ApiRoleIT extends PostgresRedisContainers {
     @Test
     void servesRequestsWithoutScheduledTasks() throws Exception {
         mockMvc.perform(get("/api/items")).andExpect(status().isOk());
-        mockMvc.perform(get("/api/admin/items")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/admin/events")).andExpect(status().isUnauthorized());
 
         assertThat(scheduling.getScheduledTasks()).isEmpty();
     }
