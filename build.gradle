@@ -30,6 +30,9 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.flywaydb:flyway-database-postgresql'
 
+    // 공식 홈페이지 공지의 본문을 읽는다(NoticePageClient)
+    implementation 'org.jsoup:jsoup:1.24.1'
+
     // PostgreSQL 드라이버
     runtimeOnly 'org.postgresql:postgresql'
 

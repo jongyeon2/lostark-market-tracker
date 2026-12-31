@@ -17,6 +17,9 @@ collection:
 news:
   initial-delay-ms: 3600000
 
+event:
+  auto-register-cron: "-"   # IT가 직접 호출한다
+
 # 민감하지 않은 고정 테스트 비밀값. 04-01 관리자 IT는 @Value("${admin.api.secret:test-admin-secret}")를
 # 주입받아 X-Admin-Secret으로 보내므로, 테스트를 고치지 않아도 게이트를 통과한다.
 admin:

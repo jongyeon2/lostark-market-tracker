@@ -11,7 +11,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * 관리자가 등록한 {@code game_event} 조회(CRUD는 Phase 4). 기간 조회 메서드는 공용
+ * {@code game_event} 조회. 기간 조회 메서드는 공용
  * {@link com.lostark.tracker.price.service.WindowQueryService}를 통해 타임라인 오버레이와 Phase 5의 이벤트 영향
  * 상관에 쓰인다.
  */
@@ -22,6 +22,9 @@ public interface GameEventRepository extends JpaRepository<GameEvent, Long> {
      * {@code Between}은 양 끝을 포함한다, D-05). 경계는 UTC 시각이며 시간대 변환은 하지 않는다.
      */
     List<GameEvent> findByOccurredAtBetween(OffsetDateTime from, OffsetDateTime to);
+
+    /** 이 공지로 이미 등록한 이벤트가 있는지. */
+    boolean existsBySourceUrl(String sourceUrl);
 
     /**
      * Phase 5 이벤트 영향의 유일한 일괄 조회(D-06, D-09)로, 종류로 필터링하고 페이지를 나눈다. {@code game_event}는
