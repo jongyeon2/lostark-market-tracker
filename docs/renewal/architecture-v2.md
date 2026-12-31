@@ -72,7 +72,7 @@
         │                └──────────────┬──────────────────────────────────────┘
         │                               │ write
         │                PostgreSQL ◀───┤ price_snapshot(+recent_price) · item_daily_stats(+trade_count) (D3)
-        │                Redis ◀────────┘ 토큰 버킷 · 최신가 캐시 삭제 · 뉴스 스냅샷
+        │                Redis ◀────────┘ 토큰 버킷 · 최신가 캐시 삭제 · 뉴스 스냅샷 · 공지 확인 시각
         │                               │ read
         │                ┌──────────────┴─────────── api (role=api) ─────────────┐
         └────────────────┤ 조회 · 타임라인 · event-impact · 관리자 · 헬스           │
@@ -83,7 +83,7 @@
 ```
 
 - **같은 jar, 같은 이미지**를 쓴다. 프로세스마다 켜는 빈만 다르다(D1). 마이크로서비스가 아니다. DB, 스키마, 코드베이스가 모두 하나다.
-- 두 프로세스가 공유하는 상태는 이미 전부 외부에 있다. 토큰 버킷, 최신가 캐시, 뉴스, 검색 캐시는 Redis에, 나머지는 PostgreSQL에 있다. 그래서 분리해도 **프로세스 메모리에 있던 상태가 깨질 일이 없다**(2026-12-29 코드로 확인).
+- 두 프로세스가 공유하는 상태는 이미 전부 외부에 있다. 토큰 버킷, 최신가 캐시, 뉴스, 검색 캐시, 공지 확인 시각은 Redis에, 나머지는 PostgreSQL에 있다. 그래서 분리해도 **프로세스 메모리에 있던 상태가 깨질 일이 없다**(2026-12-29 코드로 확인).
 
 ---
 
@@ -157,7 +157,7 @@
   - (b) API 카테고리 전체 크롤링으로 자동 발견: 페이지당 10건이라 호출 비용이 크다. 추적 대상은 사람의 큐레이션(인터뷰 결정)이다.
   - (c) 관리자 화면만 원본으로 삼기: 리뷰할 수 없고, 새 환경(dev, seed, 테스트)을 재현하기 어렵다.
   - (d) 명단과 관리자 등록을 함께 두고 `managed` 컬럼으로 구분하기(이 문서의 처음 결정): 쓰지 않는 기능 때문에 컬럼과 우선순위 규칙이 늘어난다. 2026-12-29에 사용자와 다시 정했다.
-- **나중에:** 읽기 전용 목록은 UI 개편 때 `collection_item_result`(D2)로 "어떤 품목이 언제, 왜 비었는지" 보여주는 수집 현황 화면으로 바꾼다.
+- **수집 현황:** 읽기 전용 목록 대신 `collection_item_result`(D2)로 "어떤 품목이 왜 비었고 마지막 시세가 언제인지"를 관리자에게 알려 준다(`CollectionStatusService`, `/api/admin/collection`).
 
 ### D5. API 호출 게이트 — 예산 규칙 한 곳에
 - **결정:** 로스트아크 호출은 재시도와 소식까지 모두 `ApiCallGate`를 지난다. 공용 HTTP 클라이언트의 인터셉터(`ApiCallGateInterceptor`)가 실제 호출마다 부르므로 호출하는 쪽이 잊을 수 없고, 종류(`Priority`)를 표시하지 않은 호출은 바로 실패한다.
@@ -219,6 +219,20 @@
   - 여러 가지가 같은 날 나오면 하나만 등록한다. 신규 클래스, 레이드, 밸런스 패치 순으로 고른다.
   - 로아ON과 시즌 종료는 주간 공지에 나오지 않아 직접 등록한다.
   - 자동으로 등록한 이벤트를 지우면 다음 확인 때 다시 등록된다.
+- **살아 있는지 확인:** 공지 목록을 마지막으로 읽은 시각을 Redis에 남겨(`NoticeCheckTime`) 관리자 화면에 보여 준다. 새 공지가 없는 주에도 멈췄는지 알 수 있다.
+
+### D8. 방문자 수 — 하루에 숫자 하나
+- **결정:** 브라우저가 그날 처음 사이트를 열면 `POST /api/visits`를 한 번 부르고, 서버는 `daily_visit`(V16)의 그날 숫자를 1 늘린다. "오늘 이미 알렸는지"는 브라우저가 날짜 하나로 기억한다.
+- **이유:**
+  - 누가 왔는지 알 필요가 없다. IP나 쿠키를 저장하지 않으므로 개인정보를 다루지 않는다.
+  - 숫자를 읽고 쓰는 일을 DB가 한 문장(`ON CONFLICT DO UPDATE`)으로 하므로, 여러 명이 동시에 들어와도 빠지지 않는다.
+- **기각한 대안:**
+  - (a) 구글 애널리틱스 같은 외부 도구: 외부 스크립트를 허용하도록 보안 정책(CSP)을 넓혀야 하고, 방문자 정보가 밖으로 나간다.
+  - (b) IP로 중복 제거: 휴대폰은 IP가 자주 바뀌고 한 IP를 여럿이 쓰기도 해서 정확하지 않은데, 개인정보만 다루게 된다.
+- **남는 한계:**
+  - 사람이 아니라 브라우저를 센다. 한 사람이 PC와 휴대폰으로 들어오면 2명이다.
+  - 탭을 열어 둔 채 날이 바뀌면, 새로고침하기 전까지 다음 날 방문자로 세지 않는다.
+  - 일부러 여러 번 부르면 숫자를 부풀릴 수 있다. 운영 참고용 숫자라 막지 않는다. 검색 로봇은 이름을 보고 뺀다.
 
 ---
 
@@ -241,24 +255,27 @@ com.lostark.tracker
 │   ├── domain/       PriceSnapshot, ItemDailyStat, DailyStatSource
 │   └── dto/          PricePoint, SnapshotPoint, DailyStatPoint, TimelineResponse, LatestPriceResponse
 ├── collection/    수집 실행 (worker)
-│   ├── controller/   HealthController
+│   ├── controller/   HealthController, admin/AdminCollectionController
 │   ├── service/      PriceCollector, ItemFetchService(+ItemFetchResult), BackfillCaptureService,
 │   │                 DetailStatsBackfillRunner, RawResponseRecorder · CollectionRecordCleaner(D2),
-│   │                 CollectionHealthService, CollectionHeartbeat
-│   ├── repository/   CollectionRunRepository, CollectionItemResultRepository · ApiRawResponseRepository(D2)
+│   │                 CollectionHealthService, CollectionStatusService, CollectionHeartbeat
+│   ├── repository/   CollectionRunRepository, CollectionItemResultRepository · ApiRawResponseRepository(D2), MissingPriceView
 │   ├── domain/       CollectionRun, CollectionItemResult · ItemOutcome · ApiRawResponse(D2)
-│   ├── dto/          CollectionHealthResponse
+│   ├── dto/          CollectionHealthResponse, CollectionRunResponse, MissingPriceResponse · MissingPricesResponse
 │   └── config/       CollectionConfig, MonitoringConfig
 ├── event/         게임 이벤트 · 이벤트 영향
 │   ├── controller/   EventImpactController, admin/AdminEventController
-│   ├── service/      EventImpactService, AdminEventService, UpdateEventRegistrar · UpdateNoticeClassifier(D7)
+│   ├── service/      EventImpactService, AdminEventService,
+│   │                 UpdateEventRegistrar · UpdateNoticeClassifier · NoticeCheckTime(D7)
 │   ├── repository/   GameEventRepository
 │   ├── domain/       GameEvent, EventType
 │   └── dto/          EventPoint, EventImpactItem, EventImpactResponse, EnrichedEventImpactResponse,
-│                     GameEventRequest, GameEventResponse, AnchorSource
+│                     GameEventRequest, GameEventResponse, AutoRegistrationResponse, AnchorSource
 ├── coupon/        controller(CouponController, admin/AdminCouponController) · service(AdminCouponService)
 │                  · repository(CouponRepository) · domain(Coupon) · dto(CouponRequest, CouponResponse)
 ├── news/          controller(NewsController) · service(NewsService, NewsPoller) · client(LostarkNewsClient, NoticePageClient(D7)) · dto(NewsDtos)
+├── visit/         방문자 수(D8) — controller(VisitController, admin/AdminVisitController) · service(VisitService)
+│                  · repository(DailyVisitRepository) · domain(DailyVisit) · dto(DailyVisitResponse)
 ├── market/        거래소 실시간 검색 — controller(MarketController) · service(MarketSearchService)
 │                  · dto(MarketOptionsResponse, MarketSearchItem, MarketSearchResponse)
 ├── lostark/       외부 API 연동 (도메인 아님)

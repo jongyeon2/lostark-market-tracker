@@ -2,9 +2,11 @@ package com.lostark.tracker.event.controller.admin;
 
 import com.lostark.tracker.common.role.AppRole;
 import com.lostark.tracker.common.role.RunsOn;
+import com.lostark.tracker.event.dto.AutoRegistrationResponse;
 import com.lostark.tracker.event.dto.GameEventRequest;
 import com.lostark.tracker.event.dto.GameEventResponse;
 import com.lostark.tracker.event.service.AdminEventService;
+import com.lostark.tracker.event.service.NoticeCheckTime;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -31,9 +33,11 @@ import java.util.List;
 public class AdminEventController {
 
     private final AdminEventService adminEventService;
+    private final NoticeCheckTime noticeCheckTime;
 
-    public AdminEventController(AdminEventService adminEventService) {
+    public AdminEventController(AdminEventService adminEventService, NoticeCheckTime noticeCheckTime) {
         this.adminEventService = adminEventService;
+        this.noticeCheckTime = noticeCheckTime;
     }
 
     @PostMapping
@@ -45,6 +49,12 @@ public class AdminEventController {
     @GetMapping
     public List<GameEventResponse> list() {
         return adminEventService.list().stream().map(GameEventResponse::from).toList();
+    }
+
+    /** 이벤트 자동 등록이 살아 있는지. */
+    @GetMapping("/auto-registration")
+    public AutoRegistrationResponse autoRegistration() {
+        return new AutoRegistrationResponse(noticeCheckTime.find().orElse(null));
     }
 
     @PutMapping("/{id}")

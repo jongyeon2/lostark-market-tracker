@@ -60,13 +60,16 @@ public class UpdateEventRegistrar {
     private final LostarkNewsClient newsClient;
     private final NoticePageClient noticePageClient;
     private final GameEventRepository gameEventRepository;
+    private final NoticeCheckTime noticeCheckTime;
     private final Clock clock;
 
     public UpdateEventRegistrar(LostarkNewsClient newsClient, NoticePageClient noticePageClient,
-                                GameEventRepository gameEventRepository, Clock clock) {
+                                GameEventRepository gameEventRepository, NoticeCheckTime noticeCheckTime,
+                                Clock clock) {
         this.newsClient = newsClient;
         this.noticePageClient = noticePageClient;
         this.gameEventRepository = gameEventRepository;
+        this.noticeCheckTime = noticeCheckTime;
         this.clock = clock;
     }
 
@@ -84,6 +87,7 @@ public class UpdateEventRegistrar {
             log.warn("update notices not read ({})", e.getClass().getSimpleName());
             return;
         }
+        noticeCheckTime.save(clock.instant());
         for (NewsNotice notice : notices) {
             if (!isWeeklyNotice(notice)) {
                 continue;

@@ -3,6 +3,7 @@ package com.lostark.tracker.event.controller.admin;
 import com.lostark.tracker.common.web.error.ApiErrorResponse;
 import com.lostark.tracker.event.domain.EventType;
 import com.lostark.tracker.event.domain.GameEvent;
+import com.lostark.tracker.event.dto.AutoRegistrationResponse;
 import com.lostark.tracker.event.dto.GameEventRequest;
 import com.lostark.tracker.event.dto.GameEventResponse;
 import com.lostark.tracker.event.repository.GameEventRepository;
@@ -17,11 +18,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
@@ -52,6 +55,8 @@ class AdminEventControllerIT extends PostgresRedisContainers {
     TrackedItemRepository trackedItemRepository;
     @Autowired
     PriceSnapshotRepository priceSnapshotRepository;
+    @Autowired
+    StringRedisTemplate redis;
 
     @Value("${admin.api.secret:test-admin-secret}")
     String adminSecret;
@@ -114,6 +119,35 @@ class AdminEventControllerIT extends PostgresRedisContainers {
         assertThat(listed.getBody())
                 .extracting(GameEventResponse::occurredAt)
                 .containsExactly(MAR, FEB, JAN);
+    }
+
+    @Test
+    void autoRegisteredEventKeepsItsNoticeAfterEditing() {
+        String notice = "https://lostark.game.onstove.com/News/Notice/Views/13645";
+        Long id = gameEventRepository.save(GameEvent.fromNotice(EventType.GENERAL_PATCH, "일반 패치", JAN, notice)).getId();
+        assertThat(create(new GameEventRequest(EventType.LOA_ON, "직접 등록", FEB, null)).sourceUrl()).isNull();
+
+        GameEventResponse edited = rest.exchange("/api/admin/events/" + id, HttpMethod.PUT,
+                AdminAuth.entity(new GameEventRequest(EventType.NEW_RAID, "신규 레이드", JAN, null), adminSecret),
+                GameEventResponse.class).getBody();
+
+        assertThat(edited).isNotNull();
+        assertThat(edited.eventType()).isEqualTo(EventType.NEW_RAID);
+        assertThat(edited.sourceUrl()).isEqualTo(notice);
+    }
+
+    @Test
+    void autoRegistrationTellsWhenTheNoticesWereLastRead() {
+        redis.delete("event:notice-checked-at");
+        assertThat(autoRegistration().lastCheckedAt()).isNull();
+
+        redis.opsForValue().set("event:notice-checked-at", "2026-12-31T01:05:00Z");
+        assertThat(autoRegistration().lastCheckedAt()).isEqualTo(Instant.parse("2026-12-31T01:05:00Z"));
+    }
+
+    private AutoRegistrationResponse autoRegistration() {
+        return rest.exchange("/api/admin/events/auto-registration", HttpMethod.GET, AdminAuth.entity(adminSecret),
+                AutoRegistrationResponse.class).getBody();
     }
 
     @Test
