@@ -218,6 +218,7 @@ src/main/java/com/lostark/tracker/
 ├── event/       # 게임 이벤트 · 이벤트 전후 가격 변화
 ├── coupon/      # 쿠폰
 ├── news/        # 로스트아크 공식 소식
+├── visit/       # 방문자 수
 ├── market/      # 아바타 · 모험의 서 조회
 ├── lostark/     # Open API 연동 · 호출 제한 관리
 ├── common/      # 관리자 인증 · 예외 처리 · 공통 설정

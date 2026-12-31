@@ -37,6 +37,8 @@ class UpdateEventRegistrarIT extends PostgresRedisContainers {
 
     @Autowired
     GameEventRepository gameEventRepository;
+    @Autowired
+    NoticeCheckTime noticeCheckTime;
 
     private final LostarkNewsClient newsClient = mock(LostarkNewsClient.class);
     private final NoticePageClient noticePageClient = mock(NoticePageClient.class);
@@ -51,10 +53,14 @@ class UpdateEventRegistrarIT extends PostgresRedisContainers {
         return new NewsNotice(title, "https://lostark.game.onstove.com/News/Notice/Views/" + number, date, "공지");
     }
 
+    private UpdateEventRegistrar registrarAt(Instant now) {
+        return new UpdateEventRegistrar(newsClient, noticePageClient, gameEventRepository, noticeCheckTime,
+                Clock.fixed(now, ZoneOffset.UTC));
+    }
+
     private void runAt(Instant now, NewsNotice... notices) {
         when(newsClient.fetchAllNotices()).thenReturn(List.of(notices));
-        new UpdateEventRegistrar(newsClient, noticePageClient, gameEventRepository, Clock.fixed(now, ZoneOffset.UTC))
-                .registerNewUpdates();
+        registrarAt(now).registerNewUpdates();
     }
 
     @Test
@@ -72,6 +78,16 @@ class UpdateEventRegistrarIT extends PostgresRedisContainers {
                                 UPDATE.link()),
                         tuple(EventType.GENERAL_PATCH, "일반 패치", Instant.parse("2026-12-16T01:00:00Z"),
                                 "https://lostark.game.onstove.com/News/Notice/Views/13619"));
+    }
+
+    /** 관리자 화면이 "마지막 확인"으로 보여 준다. 목록을 읽지 못한 때는 확인한 것으로 치지 않는다. */
+    @Test
+    void remembersWhenTheNoticesWereLastRead() {
+        runAt(FIVE_PAST_TEN);
+        when(newsClient.fetchAllNotices()).thenThrow(new IllegalStateException("notice API down"));
+        registrarAt(FIVE_PAST_TEN.plusSeconds(3600)).registerNewUpdates();
+
+        assertThat(noticeCheckTime.find()).contains(FIVE_PAST_TEN);
     }
 
     @Test
@@ -157,8 +173,7 @@ class UpdateEventRegistrarIT extends PostgresRedisContainers {
     void doesNothingWhenNoticesCannotBeRead() {
         when(newsClient.fetchAllNotices()).thenThrow(new IllegalStateException("API 오류"));
 
-        new UpdateEventRegistrar(newsClient, noticePageClient, gameEventRepository, Clock.systemUTC())
-                .registerNewUpdates();
+        registrarAt(FIVE_PAST_TEN).registerNewUpdates();
 
         assertThat(gameEventRepository.findAll()).isEmpty();
     }
