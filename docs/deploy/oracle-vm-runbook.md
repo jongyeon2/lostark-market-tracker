@@ -15,7 +15,7 @@
                                                   ├── postgres:16 (내부망·포트 미공개)
                                                   └── redis:7 (requirepass·포트 미공개)
                                                         ▲
-                        worker (10분마다 수집 · 백필 · 소식 · Flyway) ─┘  HTTP로 도달할 길 없음
+                        worker (10분마다 수집 · 백필 · 소식 · 이벤트 등록 · Flyway) ─┘  HTTP로 도달할 길 없음
 ```
 
 `api`와 `worker`는 **같은 이미지**이고 `APP_ROLE`만 다르다(설계: `docs/renewal/architecture-v2.md` D1). 그래서 `api`를 재시작해도 수집은 멈추지 않는다. **`worker`는 항상 1개만** 띄운다. 둘이 되면 API 한도(분당 100회)를 넘긴다.
@@ -411,7 +411,7 @@ curl -fsS https://loaket.kr/api/health/collection    # 200 + 수집 상태
 ### 10.3 컨테이너 로그
 
 ```bash
-docker compose -f docker-compose.prod.yml logs -f worker     # 수집·백필·소식·Flyway
+docker compose -f docker-compose.prod.yml logs -f worker     # 수집·백필·소식·이벤트 자동 등록·Flyway
 docker compose -f docker-compose.prod.yml logs -f api        # 조회·관리자 요청 에러
 docker compose -f docker-compose.prod.yml logs -f caddy      # TLS·프록시
 docker compose -f docker-compose.prod.yml logs worker | grep -i collection   # 수집 축적

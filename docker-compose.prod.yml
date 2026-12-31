@@ -7,7 +7,7 @@
 # 시크릿(DEPLOY-04)은 .env.prod(gitignore)에서만 주입. redis는 requirepass로 심층 방어.
 #
 # 앱은 같은 이미지를 역할만 바꿔 두 컨테이너로 띄운다(docs/renewal/architecture-v2.md D1):
-#   worker = 수집·백필·소식·시드 + Flyway / api = 조회·관리자
+#   worker = 수집·백필·소식·이벤트 자동 등록·시드 + Flyway / api = 조회·관리자
 # 그래서 api를 재시작하거나 api가 죽어도 수집은 계속된다.
 
 # 두 앱 컨테이너의 공통 설정.

@@ -30,7 +30,7 @@ spring:
   flyway:
     enabled: true
 
-# 이 프로세스의 역할: api(조회·관리자) | worker(수집·백필·소식·시드) | all(둘 다).
+# 이 프로세스의 역할: api(조회·관리자) | worker(수집·백필·소식·이벤트 자동 등록·시드) | all(둘 다).
 # 로컬 개발과 테스트는 all이고, 운영은 docker-compose.prod.yml이 컨테이너마다 api 또는 worker로 정한다.
 app:
   role: ${APP_ROLE:all}
@@ -57,6 +57,10 @@ catalog:
 news:
   poll-interval-ms: ${NEWS_POLL_INTERVAL_MS:21600000}   # 갱신 간격 6시간(fixedDelay)
   initial-delay-ms: ${NEWS_INITIAL_DELAY_MS:0}          # 부팅 시 갱신. 테스트는 이 값을 멀리 미룬다
+
+# 주간 업데이트 공지를 보고 게임 이벤트를 자동으로 등록한다(UpdateEventRegistrar). 매시 5분에 한 번 확인한다.
+event:
+  auto-register-cron: "0 5 * * * *"
 
 # /api/admin/**를 지키는 공유 비밀값(X-Admin-Secret 헤더). lostark.api.key처럼 환경 변수로만 받고 절대 커밋하지
 # 않는다. 비어 있거나 없으면 관리자 게이트는 fail-closed로 동작해 모든 /api/admin/**가 401이 되고, 공개 조회와

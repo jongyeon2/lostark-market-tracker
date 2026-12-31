@@ -3,6 +3,7 @@ package com.lostark.tracker.common.role;
 import com.lostark.tracker.collection.service.CollectionRecordCleaner;
 import com.lostark.tracker.collection.service.DetailStatsBackfillRunner;
 import com.lostark.tracker.collection.service.PriceCollector;
+import com.lostark.tracker.event.service.UpdateEventRegistrar;
 import com.lostark.tracker.item.service.CatalogReconciler;
 import com.lostark.tracker.news.service.NewsPoller;
 import com.lostark.tracker.seed.SeedDataRunner;
@@ -60,7 +61,7 @@ class AppRoleTest {
         assertThat(components).filteredOn(IS_CONTROLLER).isEmpty();
         assertThat(components).filteredOn(STARTS_WORK).containsExactlyInAnyOrder(
                 PriceCollector.class, DetailStatsBackfillRunner.class, CollectionRecordCleaner.class, NewsPoller.class,
-                CatalogReconciler.class, SeedDataRunner.class);
+                CatalogReconciler.class, SeedDataRunner.class, UpdateEventRegistrar.class);
     }
 
     @ParameterizedTest

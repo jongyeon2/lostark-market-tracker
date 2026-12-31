@@ -15,8 +15,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
- * 관리자가 등록하는, 발생 시각이 하나인 게임 이벤트. CRUD는 Phase 4에서 추가되며, 스키마를 walking skeleton의
- * 일부로 확정하고 검증하기 위해 여기서 정의한다.
+ * 발생 시각이 하나인 게임 이벤트. 주간 업데이트는 공식 공지를 보고 자동으로 등록하고
+ * ({@link com.lostark.tracker.event.service.UpdateEventRegistrar}), 나머지는 관리자가 직접 등록한다.
  */
 @Entity
 @Table(name = "game_event")
@@ -39,6 +39,10 @@ public class GameEvent {
     @Column(name = "description")
     private String description;
 
+    /** 자동으로 등록한 이벤트의 근거가 된 공지 주소(V15). 관리자가 직접 등록했으면 null. */
+    @Column(name = "source_url", length = 500)
+    private String sourceUrl;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -53,6 +57,14 @@ public class GameEvent {
         this.title = title;
         this.occurredAt = occurredAt;
         this.description = description;
+    }
+
+    /** 공식 공지를 보고 자동으로 등록하는 이벤트. */
+    public static GameEvent fromNotice(EventType eventType, String title, OffsetDateTime occurredAt,
+                                       String sourceUrl) {
+        GameEvent event = new GameEvent(eventType, title, occurredAt, null);
+        event.sourceUrl = sourceUrl;
+        return event;
     }
 
     @PrePersist
@@ -100,6 +112,10 @@ public class GameEvent {
 
     public String getDescription() {
         return description;
+    }
+
+    public String getSourceUrl() {
+        return sourceUrl;
     }
 
     public OffsetDateTime getCreatedAt() {
