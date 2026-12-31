@@ -2,7 +2,10 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 
 import { ApiError } from '@/lib/api'
 import {
-  getCollectionHealth,
+  getCollectionRuns,
+  getMissingPrices,
+  getDailyVisits,
+  getAutoRegistration,
   getItems,
   getPriceSummaries,
   getTimeline,
@@ -12,7 +15,6 @@ import {
   createAdminEvent,
   replaceAdminEvent,
   deleteAdminEvent,
-  getAdminItems,
   getCoupons,
   getMarketClasses,
   getAdventure,
@@ -37,10 +39,6 @@ import type {
   검증한다)를 고정된 queryKey로 감싼다. 마운트할 때 조회하는 D-02 정책은 QueryClient 기본값이
   정한다.
 */
-
-export function useCollectionHealth() {
-  return useQuery({ queryKey: ['collection-health'], queryFn: getCollectionHealth })
-}
 
 export function useItems() {
   return useQuery({ queryKey: ['items'], queryFn: getItems })
@@ -90,12 +88,18 @@ export function useNews() {
 /*
   관리자 게임 이벤트 쿼리 + 이 프로젝트의 첫 TanStack mutation(D-10). 각 mutation의 onSuccess가
   ['admin-events'] 키를 무효화해 다시 조회하므로 서버 상태가 단일 출처로 남는다(낙관적 업데이트
-  없음). EventSection이 isPending/isError/isSuccess를 읽어 결과를 인라인으로 알린다.
+  없음).
 */
 const ADMIN_EVENTS_KEY = ['admin-events'] as const
 
+/*
+  관리자 화면이 읽는 것들. 켜 두고 보는 화면이라 다른 화면과 달리 1분마다 새로 받는다. 들어올 때도 저장해 둔 값을 쓰지 않고
+  새로 받는다.
+*/
+const LIVE = { staleTime: 0, refetchInterval: 60 * 1000 } as const
+
 export function useAdminEvents() {
-  return useQuery({ queryKey: ADMIN_EVENTS_KEY, queryFn: getAdminEvents })
+  return useQuery({ queryKey: ADMIN_EVENTS_KEY, queryFn: getAdminEvents, ...LIVE })
 }
 
 function invalidateAdminEvents() {
@@ -123,9 +127,20 @@ export function useDeleteEvent() {
   })
 }
 
-// 관리자 품목 목록(읽기 전용, 수집이 멈춘 품목 포함).
-export function useAdminItems() {
-  return useQuery({ queryKey: ['admin-items'], queryFn: getAdminItems })
+export function useCollectionRuns() {
+  return useQuery({ queryKey: ['admin-collection-runs'], queryFn: getCollectionRuns, ...LIVE })
+}
+
+export function useMissingPrices() {
+  return useQuery({ queryKey: ['admin-missing-prices'], queryFn: getMissingPrices, ...LIVE })
+}
+
+export function useDailyVisits() {
+  return useQuery({ queryKey: ['admin-visits'], queryFn: getDailyVisits, ...LIVE })
+}
+
+export function useAutoRegistration() {
+  return useQuery({ queryKey: ['admin-auto-registration'], queryFn: getAutoRegistration, ...LIVE })
 }
 
 /*
@@ -223,7 +238,7 @@ export function useAvatar(params: MarketSearchParams & { characterClass: string;
 const ADMIN_COUPONS_KEY = ['admin-coupons'] as const
 
 export function useAdminCoupons() {
-  return useQuery({ queryKey: ADMIN_COUPONS_KEY, queryFn: getAdminCoupons })
+  return useQuery({ queryKey: ADMIN_COUPONS_KEY, queryFn: getAdminCoupons, ...LIVE })
 }
 
 function invalidateCoupons() {

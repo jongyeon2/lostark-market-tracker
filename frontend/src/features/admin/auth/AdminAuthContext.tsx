@@ -21,11 +21,10 @@ type AdminAuthValue = {
   logout: (reason?: string) => void
 }
 
-// UI-SPEC Copywriting Contract에 적힌 로그인 게이트 문구 그대로다.
-const REJECTED_COPY = '시크릿이 올바르지 않습니다. 다시 확인해 주세요.'
-const CONNECTION_COPY =
-  '백엔드에 연결하지 못했어요. admin 백엔드(:8080)가 켜져 있는지 확인하고 다시 시도하세요.'
-const SESSION_EXPIRED_COPY = '세션이 만료되어 로그아웃되었습니다. 시크릿을 다시 입력해 주세요.'
+// 로그인 화면에 나오는 문구.
+const REJECTED_COPY = '비밀번호가 맞지 않아요. 다시 확인해 주세요.'
+const CONNECTION_COPY = '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'
+const SESSION_EXPIRED_COPY = '비밀번호가 바뀌어 로그아웃했어요. 다시 입력해 주세요.'
 
 const AdminAuthContext = createContext<AdminAuthValue | null>(null)
 

@@ -1,7 +1,10 @@
 import { z } from 'zod'
 
 import {
-  collectionHealthSchema,
+  collectionRunSchema,
+  missingPricesSchema,
+  dailyVisitSchema,
+  autoRegistrationSchema,
   trackedItemsSchema,
   priceSummarySchema,
   timelineSchema,
@@ -15,7 +18,10 @@ import {
   marketClassesSchema,
   type MarketSearchResponse,
   type MarketClasses,
-  type CollectionHealth,
+  type CollectionRun,
+  type MissingPrices,
+  type DailyVisit,
+  type AutoRegistration,
   type TrackedItems,
   type PriceSummary,
   type Timeline,
@@ -57,10 +63,6 @@ async function request(path: string): Promise<unknown> {
     throw new ApiError(res.status, path)
   }
   return res.json()
-}
-
-export async function getCollectionHealth(): Promise<CollectionHealth> {
-  return collectionHealthSchema.parse(await request('/api/health/collection'))
 }
 
 export async function getItems(): Promise<TrackedItems> {
@@ -196,11 +198,22 @@ export async function deleteAdminEvent(id: number): Promise<void> {
   await adminRequest(`/api/admin/events/${id}`, { method: 'DELETE' })
 }
 
-// ---- 관리자 품목 목록 (읽기 전용) ----
-// 공개 목록과 달리 수집이 멈춘 품목까지 준다. 품목은 백엔드의 catalog/watchlist.yml로만 바꾼다.
+export async function getAutoRegistration(): Promise<AutoRegistration> {
+  return autoRegistrationSchema.parse(await adminRequest('/api/admin/events/auto-registration', { method: 'GET' }))
+}
 
-export async function getAdminItems(): Promise<TrackedItems> {
-  return trackedItemsSchema.parse(await adminRequest('/api/admin/items', { method: 'GET' }))
+// ---- 관리자 현황 ----
+
+export async function getCollectionRuns(): Promise<CollectionRun[]> {
+  return z.array(collectionRunSchema).parse(await adminRequest('/api/admin/collection/runs', { method: 'GET' }))
+}
+
+export async function getMissingPrices(): Promise<MissingPrices> {
+  return missingPricesSchema.parse(await adminRequest('/api/admin/collection/missing-prices', { method: 'GET' }))
+}
+
+export async function getDailyVisits(): Promise<DailyVisit[]> {
+  return z.array(dailyVisitSchema).parse(await adminRequest('/api/admin/visits', { method: 'GET' }))
 }
 
 // ---- 쿠폰 조회 + 관리자 CRUD (Phase 17.3, COUPON-01) ----
