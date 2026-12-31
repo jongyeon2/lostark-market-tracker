@@ -63,7 +63,13 @@ export function CouponPage() {
         startsAt: coupon.startsAt || (registered.startsAt ?? ''),
         expiresAt: coupon.expiresAt || registered.expiresAt,
       })
-      setMessage({ icon: 'ok', text: '이미 등록한 쿠폰이라 기간만 새로 채웠어요. 확인하고 저장해 주세요.' })
+      setMessage({
+        icon: 'ok',
+        text:
+          coupon.expiresAt === ''
+            ? '이미 등록한 쿠폰이에요. 바꿀 것이 있으면 고치고 저장해 주세요.'
+            : '이미 등록한 쿠폰이라 기간만 새로 채웠어요. 확인하고 저장해 주세요.',
+      })
       return
     }
     setDraft({ ...EMPTY, ...coupon })
@@ -119,7 +125,7 @@ export function CouponPage() {
             공지 붙여넣기
           </label>
           <p id="coupon-notice-help" className="text-muted-foreground mb-3 text-sm">
-            공식 쿠폰 안내 글을 붙여 넣으면 코드와 기간을 채워 드려요
+            공식 쿠폰 안내 글을 붙여 넣으면 코드와 기간을 채워 드려요. 코드만 넣어도 돼요
           </p>
           <textarea
             id="coupon-notice"
